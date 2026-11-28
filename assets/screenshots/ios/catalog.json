@@ -5,7 +5,7 @@
   "catalogSha256": "66ac4a0f9ddbb84176984ddb7e9d2d837e4ea9ee40443b4afb270b81b064bc11",
   "catalogRecords": 45,
   "uniqueGames": 44,
-  "previewPolicy": "Attached iOS screenshot when present; LSX4 logo otherwise.",
+  "previewPolicy": "README lists the iOS catalog as text without previews; Islets keeps its attached iOS screenshot.",
   "games": [
     {
       "title": "Islets",

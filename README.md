@@ -371,108 +371,56 @@ The Playable gallery mirrors the games marked **Playable** in the Vivo test-devi
 
 #### Playable iOS
 
-**44 games (40+)** from the iOS app catalog. Sonic Mania's two regional entries are shown as one game. Community-reported entries are labelled separately.
+**44 games (40+)** from the iOS app catalog. Sonic Mania's two regional entries are shown as one game.
 
-Attached iOS screenshots are shown where available. The LSX4 logo marks entries without a screenshot. [Catalog and preview sources](assets/screenshots/ios/SOURCES.md).
+The list follows the iOS app catalog. [Catalog sources](assets/screenshots/ios/SOURCES.md).
 
-<table>
-  <tr>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/islets.jpg" width="480" alt="Islets on iOS"><br><sub><b>Islets</b><br>iOS · PS4</sub></td>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Bloodborne"><br><sub><b>Bloodborne</b><br>iOS · PS4 · No screenshot attached</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Sonic Mania"><br><sub><b>Sonic Mania</b><br>iOS · PS4 · No screenshot attached</sub></td>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Rain World"><br><sub><b>Rain World</b><br>iOS · PS4 · No screenshot attached</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Dead Cells"><br><sub><b>Dead Cells</b><br>iOS · PS4 · No screenshot attached</sub></td>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Shovel Knight"><br><sub><b>Shovel Knight</b><br>iOS · PS4 · No screenshot attached</sub></td>
-  </tr>
-</table>
-
-<details>
-<summary>Show all remaining iOS catalog entries</summary>
-
-<table>
-  <tr>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Carto"><br><sub><b>Carto</b><br>iOS · PS4 · No screenshot attached</sub></td>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Minit"><br><sub><b>Minit</b><br>iOS · PS4 · No screenshot attached</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Mega Shoot"><br><sub><b>Mega Shoot</b><br>iOS · PS4 · No screenshot attached</sub></td>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Downwell"><br><sub><b>Downwell</b><br>iOS · PS4 · No screenshot attached</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for The Binding of Isaac: Rebirth"><br><sub><b>The Binding of Isaac: Rebirth</b><br>iOS · PS4 · No screenshot attached</sub></td>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Nidhogg"><br><sub><b>Nidhogg</b><br>iOS · PS4 · No screenshot attached</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Spider: Rite of the Shrouded Moon"><br><sub><b>Spider: Rite of the Shrouded Moon</b><br>iOS · PS4 · No screenshot attached</sub></td>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Dandara"><br><sub><b>Dandara</b><br>iOS · PS4 · No screenshot attached</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Ninja JaJaMaru Collection"><br><sub><b>Ninja JaJaMaru Collection</b><br>iOS · PS4 · No screenshot attached</sub></td>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Axiom Verge 2"><br><sub><b>Axiom Verge 2</b><br>iOS · PS4 · No screenshot attached</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for A Short Hike"><br><sub><b>A Short Hike</b><br>iOS · PS4 · No screenshot attached</sub></td>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Just Shapes &amp; Beats"><br><sub><b>Just Shapes &amp; Beats</b><br>iOS · PS4 · No screenshot attached</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Thomas Was Alone"><br><sub><b>Thomas Was Alone</b><br>iOS · PS4 · No screenshot attached</sub></td>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for FAR: Lone Sails"><br><sub><b>FAR: Lone Sails</b><br>iOS · PS4 · No screenshot attached</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Nuclear Throne"><br><sub><b>Nuclear Throne</b><br>iOS · PS4 · No screenshot attached</sub></td>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Undertale"><br><sub><b>Undertale</b><br>iOS · PS4 · No screenshot attached</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Jazzpunk: Director&#x27;s Cut"><br><sub><b>Jazzpunk: Director&#x27;s Cut</b><br>iOS · PS4 · No screenshot attached</sub></td>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Risk of Rain 2"><br><sub><b>Risk of Rain 2</b><br>iOS · PS4 · No screenshot attached</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Dark Devotion"><br><sub><b>Dark Devotion</b><br>iOS · PS4 · No screenshot attached</sub></td>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Replay: VHS Is Not Dead"><br><sub><b>Replay: VHS Is Not Dead</b><br>iOS · PS4 · No screenshot attached</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Going Under"><br><sub><b>Going Under</b><br>iOS · PS4 · No screenshot attached</sub></td>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Fight&#x27;N Rage"><br><sub><b>Fight&#x27;N Rage</b><br>iOS · PS4 · No screenshot attached</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Nidhogg 2"><br><sub><b>Nidhogg 2</b><br>iOS · PS4 · No screenshot attached</sub></td>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Another World: 20th Anniversary Edition"><br><sub><b>Another World: 20th Anniversary Edition</b><br>iOS · PS4 · No screenshot attached</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Bonfire Peaks"><br><sub><b>Bonfire Peaks</b><br>iOS · PS4 · No screenshot attached</sub></td>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Broforce"><br><sub><b>Broforce</b><br>iOS · PS4 · No screenshot attached</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Cyber Shadow"><br><sub><b>Cyber Shadow</b><br>iOS · PS4 · No screenshot attached</sub></td>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Might &amp; Magic: Clash of Heroes"><br><sub><b>Might &amp; Magic: Clash of Heroes</b><br>iOS · PS4 · No screenshot attached</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Owlboy"><br><sub><b>Owlboy</b><br>iOS · PS4 · No screenshot attached</sub></td>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Trine Enchanted Edition"><br><sub><b>Trine Enchanted Edition</b><br>iOS · PS4 · No screenshot attached</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Hillbilly Doomsday"><br><sub><b>Hillbilly Doomsday</b><br>iOS · PS4 · No screenshot attached</sub></td>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Turnip Boy Commits Tax Evasion"><br><sub><b>Turnip Boy Commits Tax Evasion</b><br>iOS · PS4 · No screenshot attached</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Cosmophony"><br><sub><b>Cosmophony</b><br>iOS · PS4 · No screenshot attached</sub></td>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Deltarune"><br><sub><b>Deltarune</b><br>iOS · PS4 · No screenshot attached</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Don&#x27;t Bite Me Bro!"><br><sub><b>Don&#x27;t Bite Me Bro!</b><br>iOS · PS4 · No screenshot attached</sub></td>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Lucy Dreaming"><br><sub><b>Lucy Dreaming</b><br>iOS · PS4 · No screenshot attached</sub></td>
-  </tr>
-  <tr>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Balatro"><br><sub><b>Balatro</b><br>iOS · PS4 · Community report · No screenshot attached</sub></td>
-    <td align="center" width="50%"><img src="assets/screenshots/ios/default.png" width="120" height="120" alt="LSX4 logo; no screenshot attached for Farlands Journey"><br><sub><b>Farlands Journey</b><br>iOS · PS4 · Community report · No screenshot attached</sub></td>
-  </tr>
-</table>
-
-</details>
+| Game |
+|---|
+| Islets |
+| Bloodborne |
+| Sonic Mania |
+| Rain World |
+| Dead Cells |
+| Shovel Knight |
+| Carto |
+| Minit |
+| Mega Shoot |
+| Downwell |
+| The Binding of Isaac: Rebirth |
+| Nidhogg |
+| Spider: Rite of the Shrouded Moon |
+| Dandara |
+| Ninja JaJaMaru Collection |
+| Axiom Verge 2 |
+| A Short Hike |
+| Just Shapes & Beats |
+| Thomas Was Alone |
+| FAR: Lone Sails |
+| Nuclear Throne |
+| Undertale |
+| Jazzpunk: Director's Cut |
+| Risk of Rain 2 |
+| Dark Devotion |
+| Replay: VHS Is Not Dead |
+| Going Under |
+| Fight'N Rage |
+| Nidhogg 2 |
+| Another World: 20th Anniversary Edition |
+| Bonfire Peaks |
+| Broforce |
+| Cyber Shadow |
+| Might & Magic: Clash of Heroes |
+| Owlboy |
+| Trine Enchanted Edition |
+| Hillbilly Doomsday |
+| Turnip Boy Commits Tax Evasion |
+| Cosmophony |
+| Deltarune |
+| Don't Bite Me Bro! |
+| Lucy Dreaming |
+| Balatro |
+| Farlands Journey |
 
 #### Low FPS playable
 

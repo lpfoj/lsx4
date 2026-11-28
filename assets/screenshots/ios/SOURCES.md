@@ -11,11 +11,9 @@ reports. Balatro and Farlands Journey are labelled as community-reported rather
 than independently verified results. Bloodborne also has a
 [newer iOS gameplay recording](https://youtu.be/uIZNsICj8PQ).
 
-Previews come from screenshots attached to the public iOS Playable feed at
-<https://lsx45.app/api/community-reports?limit=24&os=iOS&result=playable>.
-Islets has an attached screenshot. The other 43 cards use the app's LSX4 logo,
-not an Android screenshot or a game cover. The logo comes from the same published
-iOS application. It is a placeholder, not gameplay evidence.
+The README lists these games by name, without previews: a picture would show the game,
+not an iPhone result. Islets keeps the screenshot attached to its iOS community report
+([islets.jpg](islets.jpg)).
 
 The compatibility table also keeps the separately published iOS demonstrations
 for [The Last of Us Remastered](https://www.youtube.com/watch?v=20qtM8hfL0I) and
