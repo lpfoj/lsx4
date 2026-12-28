@@ -5,8 +5,8 @@
 #include <cstdint>
 
 namespace PortableGpu {
-// Evaluate the unaligned mip dimensions, before padding can obscure the choice.
-// Call only for a macro-tiled surface; levels are limited by the 16-entry ABI.
+
+
 constexpr std::uint32_t MixedMacroMipMask(std::uint32_t pitch,
     std::uint32_t height, std::uint32_t levels, std::uint32_t macro_pitch,
     std::uint32_t macro_height, bool block_compressed) noexcept {

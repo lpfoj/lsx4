@@ -22,13 +22,13 @@ CompiledComputeShader CompileComputeShader(const ComputeShaderInput& input) {
     union Holder {Shader::RuntimeInfo runtime;Holder(){}~Holder(){}} holder;
     auto& runtime=holder.runtime;runtime.Initialize(Shader::Stage::Compute);
     runtime.num_user_data=(input.rsrc2>>1)&31;
-    runtime.num_allocated_vgprs=(input.rsrc1&63)*4; // Same convention as shared PipelineCache.
+    runtime.num_allocated_vgprs=(input.rsrc1&63)*4;
     runtime.cs_info.workgroup_size=input.workgroup;
     for(unsigned i=0;i<3;++i)runtime.cs_info.tgid_enable[i]=(input.rsrc2>>(7+i))&1;
     runtime.cs_info.shared_memory_size=((input.rsrc2>>15)&511)*512;
     Shader::Profile profile{};profile.subgroup_size=32;profile.max_ubo_size=16384;profile.max_shared_memory_size=16384;
-    // Each descriptor starts at its logical byte zero in aligned staging.
-    // Keep common software bounds relative to the guest descriptor size.
+
+
     profile.needs_buffer_offsets=false;
     if(runtime.cs_info.shared_memory_size>profile.max_shared_memory_size)
         throw std::runtime_error("Compute shared memory exceeds portable limit");

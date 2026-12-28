@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Opt-in viewport diagnostics. No system screen capture, microphone or UI automation.
+
 #pragma once
 #import <AVFoundation/AVFoundation.h>
 #import <Metal/Metal.h>
@@ -55,8 +55,8 @@ static void WriteReport(NSString* status) {
             state.writer.error ? state.writer.error.description.UTF8String : "none");
 }
 
-// Encoder failure is terminal for this recording. Stop scheduling GPU readbacks
-// immediately rather than issuing waitIdle/blits for the rest of the window.
+
+
 static void Fail(NSString* reason) {
     state.active.store(false,std::memory_order_release);
     [state.failureReason release];state.failureReason=[reason copy];
@@ -105,9 +105,9 @@ static void Capture(void* image) noexcept {
                 NSError* error=nil;
                 NSURL* url=[NSURL fileURLWithPath:[state.directory stringByAppendingPathComponent:@"viewport.mp4"]];
                 state.writer=[[AVAssetWriter alloc] initWithURL:url fileType:AVFileTypeMPEG4 error:&error];
-                // Fragmented output remains diagnostic-only: the physical iPhone
-                // writer failed with -16341 mid-recording in this mode. Ordinary
-                // recordings use the previously working finalized-file path.
+
+
+
                 const char* fragments=std::getenv("LSX4_PROBE_VIDEO_FRAGMENTS");
                 state.fragmented=fragments && std::strcmp(fragments,"1")==0;
                 if(state.fragmented) {
@@ -143,8 +143,8 @@ static void Capture(void* image) noexcept {
             if(texture.width!=state.width || texture.height!=state.height || !state.input.readyForMoreMediaData) {
                 ++state.dropped;return;
             }
-            // A fixed pool threshold and backpressure bound memory; never queue
-            // an unbounded backlog of full-resolution frames on a slow encoder.
+
+
             NSDictionary* limit=@{(NSString*)kCVPixelBufferPoolAllocationThresholdKey:@3};
             if(!state.adaptor.pixelBufferPool || CVPixelBufferPoolCreatePixelBufferWithAuxAttributes(
                 nullptr,state.adaptor.pixelBufferPool,(CFDictionaryRef)limit,&pixel)!=kCVReturnSuccess) {
@@ -204,4 +204,4 @@ static bool Schedule(unsigned seconds) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,int64_t(end*NSEC_PER_SEC)),dispatch_get_main_queue(),^{Finish();});
     return true;
 }
-} // namespace AppleFrameVideo
+}

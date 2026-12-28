@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(lsx_runtime_bridge LANGUAGES C CXX)
 
-# Menu-only read-only diagnostics; never linked into either guest renderer/runtime.
+
 add_library(lsx_device_info SHARED device_info_probe.cpp)
 target_compile_features(lsx_device_info PRIVATE cxx_std_17)
 target_link_libraries(lsx_device_info PRIVATE EGL GLESv3 vulkan)
@@ -107,7 +107,7 @@ add_library(
 )
 add_dependencies(lsx_runtime_bridge lsx4_pkg_extractor_rust_build)
 
-# Misaligned acquire/release accesses of FEX-translated guest code (UnalignedAccessGuard.java).
+
 add_library(
     lsx4_unaligned_guard
     SHARED

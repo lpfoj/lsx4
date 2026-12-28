@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Finite opt-in test controller. No polling in ordinary gameplay.
+
 #pragma once
 #include "AppleLiveControlProtocol.h"
 #include "AppleInputTrace.h"
@@ -20,8 +20,8 @@ static bool StartAppleLiveControls(unsigned duration) {
     if(![NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil]) return false;
     setenv("LSX4_PROBE_CAPTURE_DIR",folder.fileSystemRepresentation,1);
     const std::string commandPath=[[folder stringByAppendingPathComponent:@"command.txt"] fileSystemRepresentation];
-    // DeviceProbeMain uses manual reference counting. A C++ lambda does not
-    // retain an NSString capture there; own its bytes across autorelease pools.
+
+
     const std::string statePath=[[folder stringByAppendingPathComponent:@"state.json"] fileSystemRepresentation];
     struct State { std::uint64_t sequence{};std::uint32_t buttons{};unsigned packets{},captures{};bool stopped{}; };
     const auto state=std::make_shared<State>();

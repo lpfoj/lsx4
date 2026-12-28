@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Experimental embedding bridge. Process-lifetime hook installation is serialized
-// before any FEX context exists. iPhone code pages require debugger preparation.
+
+
 #pragma once
 #include <FEXCore/Utils/AllocatorHooks.h>
 #include <mach/mach.h>
@@ -75,7 +75,7 @@ inline bool Protect(void* address,size_t size,FEXCore::Allocator::ProtectOptions
  if((options&P::Exec)==P::Exec)protection|=PROT_EXEC;
  std::lock_guard lock(mutex);uintptr_t base=0;const auto key=reinterpret_cast<uintptr_t>(address);auto* m=Find(key,size,base);
  if(!m)return ::mprotect(address,size,protection)==0;
- // FEX may make its trailing guard inaccessible; do not create RWX mappings.
+
  if(protection!=PROT_NONE && protection!=(PROT_READ|PROT_EXEC)){errno=ENOTSUP;return false;}
  const int wp=protection?PROT_READ|PROT_WRITE:PROT_NONE;
  return ::mprotect(static_cast<unsigned char*>(m->writable)+(key-base),size,wp)==0 && ::mprotect(address,size,protection)==0;

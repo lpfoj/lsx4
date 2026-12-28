@@ -9,10 +9,10 @@
 #include <string_view>
 #include <vector>
 namespace Lsx4::Apple {
-// The synchronous route only issues vertexOffset=0. The shared emitter always
-// declares BaseVertex and DrawParameters, even for this fixed-zero case.
-// Specialize that one input to a private zero so the module remains Vulkan 1.0
-// and does not require an unenabled shader_draw_parameters extension.
+
+
+
+
 inline std::vector<std::uint32_t>
 ZeroBaseVertex(std::span<const std::uint32_t> source) {
   using namespace spv;
@@ -120,4 +120,4 @@ ZeroBaseVertex(std::span<const std::uint32_t> source) {
   }
   return output;
 }
-} // namespace Lsx4::Apple
+}

@@ -2,9 +2,9 @@
 #pragma once
 #include <cstdint>
 namespace Lsx4::Portable {
-// Existing StreamBuffer::Commit records the consuming queue tick. Map/Wrap
-// wait for that tick before reusing any overlapping bytes. A small persistent
-// upload therefore needs queue ordering, not whole-queue CPU retirement.
+
+
+
 inline bool RetainPersistentUpload(bool enabled, bool committed_stream,
     bool exact_dirty, bool written, bool texel, bool external_guard,
     bool transient, bool matching_handle, std::uint64_t reserved,

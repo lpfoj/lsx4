@@ -13,8 +13,8 @@ endif()
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 include("${LSX4_ROOT}/cmake/lsx4_jit_sources.cmake")
 
-# Only platform implementations are replaced. New common files in the Android
-# manifest automatically become part of this target.
+
+
 set(APPLE_SHARED_SOURCES ${LSX4_JIT_COMMON_SOURCES})
 list(REMOVE_ITEM APPLE_SHARED_SOURCES
     src/executor/dynamic_translation/code_memory.cpp
@@ -28,7 +28,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     list(APPEND APPLE_BRIDGE_SOURCES
         "${APPLE_NATIVE}/AppleCodeMemory.cpp" "${APPLE_NATIVE}/AppleExecutableArena.cpp")
 else()
-    # macOS is an execution/ABI test host, not an iPhone JIT permission model.
+
     list(APPEND APPLE_BRIDGE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/Tests/MacTestExecutableArena.cpp")
 endif()
 set(SHARED_ASSEMBLY "${LSX4_ROOT}/src/executor/dynamic_translation/jit_aarch64_stubs.S")
@@ -43,8 +43,8 @@ set(FMT_TEST OFF CACHE BOOL "" FORCE)
 add_subdirectory("${LSX4_ROOT}/externals/fmt" fmt)
 add_subdirectory("${LSX4_DEPENDENCY_ROOT}/externals/xbyak_aarch64" xbyak_aarch64)
 
-# This target does not enable persistent native cache restoration yet. Include
-# every shared source plus bridge sources in its separate Apple cache identity.
+
+
 option(LSX4_APPLE_PS5_CORE_PROBE "Exercise the shared CPU/HLE ABI with the PS5 register policy; not a PS5 console" OFF)
 if(LSX4_APPLE_PS5_CORE_PROBE AND LSX4_APPLE_BUILD_FULL_CONSOLE)
     message(FATAL_ERROR "The PS5 CPU fixture cannot turn the PS4 Funnel console into a PS5 runtime")
@@ -84,8 +84,8 @@ target_link_libraries(lsx4_apple_runtime_core PUBLIC fmt::fmt xbyak_aarch64)
 target_compile_options(lsx4_apple_runtime_core PRIVATE -Wno-ignored-attributes)
 target_compile_definitions(lsx4_apple_runtime_core PUBLIC LSX4_APPLE_RUNTIME=1 PRIVATE DEBUG=1)
 if(LSX4_APPLE_PS5_CORE_PROBE)
-    # Same register authority gate as the independent Android PS5 Current core.
-    # Actual PS5 title validation still requires the Kyty/Gen5 host bridge.
+
+
     target_compile_definitions(lsx4_apple_runtime_core PUBLIC
         LSX4_PS5_DESKTOP_PATH=1 LSX4_NATIVE_SIMD_EXTENDED=1)
 endif()

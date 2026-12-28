@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Force the complete initialize/launch closure through the Apple linker.
-// This CLI-shaped target is not installed as a UIKit application.
+
+
 #include <cstdio>
 extern "C" int executor_lsx4_runtime_initialize(const char*,const char*);
 extern "C" int executor_lsx4_runtime_launch_game_jit(const char*);

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
-// Finite synthetic fixture: reserve code before detaching the debugger. Freed
-// spans are protected and never recycled; production code lifetime is separate.
+
+
 #pragma once
 #include "../AppleFexMemory.h"
 #include <vector>
 namespace AppleFexPreparedPool {
 inline void* base{};
 inline size_t capacity{}, consumed{};
-// Published only on pool preparation/allocation. Diagnostic readers never lock
-// the allocator or inspect its mutable span registry.
+
+
 inline std::atomic<size_t> published_capacity{}, published_consumed{};
 inline std::atomic<unsigned> exhausted_count{};
 static_assert(std::atomic<size_t>::is_always_lock_free);

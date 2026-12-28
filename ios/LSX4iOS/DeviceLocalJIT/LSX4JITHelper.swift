@@ -3,13 +3,13 @@
 import Foundation
 import StikJIT
 
-/// The debugger half of Built-in StikJIT (docs/06-built-in-jit.md).
-///
-/// A process cannot synchronously debug itself, so LSX4 starts this extension,
-/// sends it its PID, the pairing file and lsx4-jit.js, and StikJIT attaches over
-/// LocalDevVPN and services the script's trap requests until LSX4 detaches.
+
+
+
+
+
 private enum LSX4JITWork {
-    /// One request at a time: enabling JIT holds this queue while the debugger is attached.
+
     static let queue = DispatchQueue(label: "com.lsx4.app.jit-helper")
 
     static func handle(_ request: LSX4JITRequest) -> LSX4JITRequest.Response {
@@ -77,10 +77,10 @@ private enum LSX4JITWork {
     }
 }
 
-/// NSExtensionPrincipalClass (Info.plist). The request arrives as JSON in the
-/// first input item; the response goes back as JSON in the item the request
-/// completes with. Enable completes only once LSX4's script has detached, so
-/// the request, and this process, last as long as the debugger does.
+
+
+
+
 @objc(LSX4JITHelperHandler)
 final class LSX4JITHelperHandler: NSObject, NSExtensionRequestHandling {
     func beginRequest(with context: NSExtensionContext) {

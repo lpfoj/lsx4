@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Executes the real console initialization and memory manager without replacing
-// any game HLEs with fixture functions. No gameplay/FPS claim is made here.
+
+
 #include <cstdio>
 #include "AndroidManagedLaunch.h"
 #include "AndroidRenderLaunch.h"
@@ -122,10 +122,10 @@ static void TestScopedBacking(Core::MemoryManager* memory) {
     auto& space=memory->GetAddressSpace();
     ScopedBackingFixture::RunLeases(space,physical,Require);
 
-    // Two adjacent virtual spans overlap physically: the second acquired
-    // backing view covers the first. A writer must retain its earlier lease
-    // while staging the second span, then preserve the original write order.
-    // The final reserved page is a valid owned VA with no physical backing.
+
+
+
+
     void* window{};
     Require(memory->MapMemory(&window,Core::DEFAULT_MAPPING_BASE,5*page,
         Core::MemoryProt::NoAccess,Core::MemoryMapFlags{},Core::VMAType::Reserved,
@@ -322,14 +322,14 @@ int LSX4RunSharedCoreProbe(bool interpreter) {
             std::freopen((root/"probe-stderr.log").c_str(),"w",stderr);
             std::setvbuf(stderr,nullptr,_IONBF,0);
             ReportAppleHostIsa();
-            // One launch identifier lets the host distinguish a fresh fatal
-            // diagnostic from a retained report after a transport timeout.
+
+
             if(const char* runId=std::getenv("LSX4_PROBE_RUN_ID")) {
                 std::fprintf(stderr,"[APPLE_PROBE_RUN] id=%s\n",runId);
             }
-            // Match Android's launch order: publish the common CPU/HLE policy
-            // before loading modules or starting a guest worker. Current is the
-            // available Apple backend; importing a profile does not imply FEX.
+
+
+
             const auto title=std::filesystem::path(game).parent_path().filename().string();
             Require(AndroidRenderLaunch::WriteBeforeCpu(root,title.c_str()),"Android presentation config write failed");
             Require(AndroidManagedLaunch::ApplyBeforeCpu(title.c_str()),"Android managed launch configuration failed");
@@ -349,15 +349,15 @@ int LSX4RunSharedCoreProbe(bool interpreter) {
         }
         if(!std::getenv("LSX4_CORE_GAME") && !interpreter &&
            !std::getenv("LSX4_CORE_AEROLIB_HEAP_FIXTURE")) {
-            // Select Current through the same public API and order as a game.
-            // HLE dispatch admission must not depend on a fixture-only override.
+
+
             Require(executor_lsx4_runtime_set_guest_cpu_backend_v2(0,"",root.c_str(),"")==0,
                     "Current backend fixture configuration failed");
         }
         if(!std::getenv("LSX4_CORE_GAME")) {
-            // A prior game's persisted policy may normalize Interpreter back to
-            // IrJit (ignore_bad_accesses). Fixtures exercise both routes against
-            // a known profile; game launches above retain their Android policy.
+
+
+
             Executor::CpuTuning::ProfileV1 fixtureProfile{};
             if(std::getenv("LSX4_TEST_UNLINKED_NATIVE")) fixtureProfile.block_linking=0;
             Executor::CpuTuning::SetForTesting(fixtureProfile);
@@ -378,8 +378,8 @@ int LSX4RunSharedCoreProbe(bool interpreter) {
         }
         if(const char* markers=std::getenv("LSX4_PROBE_GPU_MARKERS");
            markers && std::strcmp(markers,"1")==0) {
-            // Opt-in command-buffer diagnostics only; the ordinary app does not
-            // format per-draw labels or enable expensive Vulkan object names.
+
+
             Config::setVkHostMarkersEnabled(true);
             Config::setVkGuestMarkersEnabled(true);
             std::fprintf(stderr,"[APPLE_GPU_MARKERS] host=1 guest=1\n");
@@ -422,8 +422,8 @@ int LSX4RunSharedCoreProbe(bool interpreter) {
         TestBdaStorageLifetime();
         TestFontPixelRetirement();
         Common::ElfInfo::Instance().InitializeForAndroidProbe(root,Common::ElfInfo::FW_45);
-        // Exercise the real common HLE reader: opaque ABI integers and guard
-        // pages are not C strings, even when they pass a numeric low cutoff.
+
+
         Require(Core::AeroLib::ExecutorMonoPathLog(0x10000,0)==0,
                 "Opaque HLE integer was treated as a guest string");
         const auto hostPage=static_cast<std::size_t>(getpagesize());
@@ -483,8 +483,8 @@ int LSX4RunSharedCoreProbe(bool interpreter) {
         Require(*reinterpret_cast<volatile unsigned char*>(allocation)==0xa5 &&
                     *reinterpret_cast<volatile unsigned char*>(allocation+128)==0xa5,
                 "Host-image protection rejected a real guest allocation");
-        // The scanner creates a host-owned SysV va_list. Its metadata is not
-        // a guest VMA, even though every output pointer below is guest-owned.
+
+
         std::memcpy(reinterpret_cast<void*>(allocation),"bridge_slot_314159",19);
         std::memcpy(reinterpret_cast<void*>(allocation+32),"bridge_slot_%u",15);
         auto* scanned=reinterpret_cast<unsigned*>(allocation+96);
@@ -507,8 +507,8 @@ int LSX4RunSharedCoreProbe(bool interpreter) {
                 "Host scanf cursor failed to advance across register arguments");
         Require(Core::AeroLib::ExecutorLibcSscanf(allocation,allocation+32,0x10000,0,0,0)!=1,
                 "Host-owned scanf descriptor admitted an invalid guest output");
-        // The v-variant still consumes and advances a guest-owned SysV list,
-        // including arguments beyond the six integer register slots.
+
+
         struct ScanVa { unsigned gp,fp; u64 overflow,registers; };
         auto* va=reinterpret_cast<ScanVa*>(scanMemory+256);
         *va={40,48,scanMemory+384,scanMemory+320};
@@ -526,7 +526,7 @@ int LSX4RunSharedCoreProbe(bool interpreter) {
                 "Guest scanf cursor lost register/overflow argument ownership");
         Require(Core::AeroLib::ExecutorLibcVsscanf(scanMemory,scanMemory+64,0x10000)!=4,
                 "Guest scanf cursor accepted an unowned va_list");
-        // The file scanner must use the same cursor and preserve stream position.
+
         const auto scanDirectory=root/"scan-contract";
         std::filesystem::create_directories(scanDirectory);
         auto* mounts=Common::Singleton<Core::FileSys::MntPoints>::Instance();
@@ -604,9 +604,9 @@ int LSX4RunSharedCoreProbe(bool interpreter) {
         Require(observed==marker,"Unmapping first alias destroyed second");
         Require(memory->UnmapMemory(reinterpret_cast<VAddr>(second),page)==0,"Second unmap failed");
         Require(memory->Free(physical,page,true)==0,"Direct free failed");
-        // Exercise the actual multi-GiB reservation used by small GameMaker
-        // titles. Touch only its ends and verify both backing/alias semantics;
-        // reserving it must not eagerly commit or clear gigabytes of RAM.
+
+
+
         constexpr u64 largeBytes=3ULL<<30;
         const auto footprintBefore=ResidentFootprint();
         std::fprintf(stderr,"[APPLE_MEMORY_TEST] phase=large-allocate\n");
@@ -639,7 +639,7 @@ int LSX4RunSharedCoreProbe(bool interpreter) {
         Require(memory->UnmapMemory(reinterpret_cast<VAddr>(large),largeBytes)==0,"Large pool unmap failed");
         std::fprintf(stderr,"[APPLE_MEMORY_TEST] phase=large-free\n");
         Require(memory->Free(largePhysical,largeBytes,true)==0,"Large pool free failed");
-        // Physical free must also tear down live overlapping virtual aliases.
+
         const auto repeatPhysical=memory->Allocate(0,memory->GetTotalDirectSize(),largeBytes,page,3);
         Require(repeatPhysical!=static_cast<PAddr>(-1),"Large pool could not be allocated again");
         Require(memory->MapMemory(&large,Core::DEFAULT_MAPPING_BASE,largeBytes,Core::MemoryProt::CpuReadWrite,
@@ -652,7 +652,7 @@ int LSX4RunSharedCoreProbe(bool interpreter) {
         Require(!memory->TryCopyBackingMemory(reinterpret_cast<VAddr>(large),&observed,sizeof(observed)) &&
                 !memory->TryCopyBackingMemory(reinterpret_cast<VAddr>(endAlias),&observed,sizeof(observed)),
                 "Physical free retained a virtual backing alias");
-        // Validate scoped physical backing zeroing used by flexible unmap.
+
         void* flexible{};
         Require(memory->MapMemory(&flexible,Core::DEFAULT_MAPPING_BASE,page,Core::MemoryProt::CpuReadWrite,
             Core::MemoryMapFlags{},Core::VMAType::Flexible,"apple-flexible",false)==0,"Flexible map failed");

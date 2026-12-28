@@ -16,8 +16,8 @@ struct Command {
     bool capture{};
 };
 
-// One bounded state packet, scoped to a fresh host-generated launch UUID.
-// A stale or malformed packet never changes the current controller state.
+
+
 inline bool Parse(const std::string& packet, const std::string& run,
                   std::uint64_t lastSequence, std::uint32_t buttonMask, Command& result) {
     if(packet.empty() || packet.size()>512 || run.empty()) return false;

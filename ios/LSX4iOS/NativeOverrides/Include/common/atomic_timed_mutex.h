@@ -7,8 +7,8 @@
 #include <mutex>
 
 namespace Lsx4::Portable {
-// The lock bit and waiter count share one atomic, preventing a lost wake when
-// an unlock races with admission to the condition-variable slow path.
+
+
 class AtomicTimedMutex {
 public:
     AtomicTimedMutex() = default;
@@ -33,9 +33,9 @@ public:
         const auto previous = state.fetch_and(~Locked, std::memory_order_release);
         assert(previous & Locked);
         if (previous > Locked) {
-            // A waiter holds this mutex until condition.wait atomically parks.
-            // Synchronize notification with that transition, after publishing
-            // the released lock bit. No slow mutex is touched without waiters.
+
+
+
             std::lock_guard lock(slowMutex);
             condition.notify_one();
         }

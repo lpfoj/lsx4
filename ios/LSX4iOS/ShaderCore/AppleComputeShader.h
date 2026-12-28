@@ -22,7 +22,7 @@ struct CompiledComputeShader {
     std::vector<ComputeBufferBinding> buffers;
     std::array<std::uint8_t,128> pushConstants{};
 };
-// First portable route: direct buffer descriptors, no host dereference of guest
-// SRT/fetch pointers. Unsupported forms fail before the common compiler runs.
+
+
 CompiledComputeShader CompileComputeShader(const ComputeShaderInput& input);
 }

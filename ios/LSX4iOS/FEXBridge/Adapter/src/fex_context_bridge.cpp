@@ -157,13 +157,13 @@ constexpr uint32_t kDeferredSignalResumeBrk =
     UINT32_C(0xd4200000) | (UINT32_C(0x4f45) << 5);
 constexpr int32_t kOrbisMcHasSegments = 0x1;
 constexpr int32_t kOrbisMcHasBases = 0x2;
-/*
- * This is the modified Orbis inline-XSAVE ABI, not stock FreeBSD 10's
- * pointer-based mc_xfpustate ABI.  The exact PS4 frame producer in
- * GuestFramesManagement.cpp publishes sizeof(mcontext)==0x480 and flags 1|2;
- * its 832-byte mc_fpstate already contains legacy, XSAVE header, and YMMH.
- * Therefore bit 4 (_MC_HASFPXSTATE in stock FreeBSD) is unknown here.
- */
+
+
+
+
+
+
+
 constexpr uint32_t kOrbisMcKnownFlags = kOrbisMcHasSegments | kOrbisMcHasBases;
 
 FEXCore::IR::SHA256Sum DeriveTypedTimeThunkIdentity(
@@ -185,18 +185,18 @@ constexpr uint64_t kOrbisFpOwnedFpu = UINT64_C(0x20001);
 constexpr uint64_t kOrbisFpOwnedPcb = UINT64_C(0x20002);
 constexpr uint32_t kDefaultSupportedMxcsrMask = UINT32_C(0x0000ffc0);
 constexpr uint64_t kOrbisSupportedXstate = UINT64_C(0x7);
-constexpr uint64_t kOrbisRflagsUserChange = (UINT64_C(1) << 0) |  /* CF */
-                                            (UINT64_C(1) << 2) |  /* PF */
-                                            (UINT64_C(1) << 4) |  /* AF */
-                                            (UINT64_C(1) << 6) |  /* ZF */
-                                            (UINT64_C(1) << 7) |  /* SF */
-                                            (UINT64_C(1) << 8) |  /* TF */
-                                            (UINT64_C(1) << 10) | /* DF */
-                                            (UINT64_C(1) << 11) | /* OF */
-                                            (UINT64_C(1) << 14) | /* NT */
-                                            (UINT64_C(1) << 16) | /* RF */
-                                            (UINT64_C(1) << 18) | /* AC */
-                                            (UINT64_C(1) << 21);  /* ID */
+constexpr uint64_t kOrbisRflagsUserChange = (UINT64_C(1) << 0) |
+                                            (UINT64_C(1) << 2) |
+                                            (UINT64_C(1) << 4) |
+                                            (UINT64_C(1) << 6) |
+                                            (UINT64_C(1) << 7) |
+                                            (UINT64_C(1) << 8) |
+                                            (UINT64_C(1) << 10) |
+                                            (UINT64_C(1) << 11) |
+                                            (UINT64_C(1) << 14) |
+                                            (UINT64_C(1) << 16) |
+                                            (UINT64_C(1) << 18) |
+                                            (UINT64_C(1) << 21);
 constexpr const char *kBusAdralnRejectLogPath =
     "/data/data/app.lsx4.android/files/fex-bus-adraln-reject.log";
 
@@ -235,7 +235,7 @@ const char *MemoryModelName(uint32_t strong_memory_mode,
              : kSoftwareTsoName;
 }
 
-/* FreeBSD/Orbis x86-64 signal frame ABI used by funnel-arm. */
+
 struct OrbisMcontext {
   uint64_t mc_onstack;
   uint64_t mc_rdi;
@@ -714,13 +714,13 @@ thread_local ThreadBinding g_thread_binding{};
 constexpr size_t kSignalBindingSlotCount = 1024;
 static_assert((kSignalBindingSlotCount & (kSignalBindingSlotCount - 1)) == 0);
 
-/*
- * Signal handlers must never observe a slot assembled from two different
- * bindings.  Each publication therefore owns a fresh immutable node.  Nodes
- * are deliberately process-resident: a reader interrupted between its two
- * slot loads can safely inspect the old node, and pointer identity cannot
- * suffer ABA because published addresses are never reused.
- */
+
+
+
+
+
+
+
 struct SignalBindingNode {
   uint64_t tid{};
   Runtime *runtime{};
@@ -755,9 +755,9 @@ uint32_t g_process_page_size{};
 fextl::vector<FEXCore::Allocator::MemoryRegion> g_process_allocator_regions;
 
 #if 0
-// Superseded by the shared, host-tested ExecutableRegistry implementation
-// below. Kept temporarily in this integration worktree for line-by-line
-// comparison until the caller migration is complete.
+                                                                          
+                                                                        
+                                                     
 constexpr size_t kExecutableRegistrySlotCount = 256;
 constexpr size_t kMaximumExecutableRangeSize = size_t {128} * 1024 * 1024;
 constexpr size_t kFexCodeGranule = 4096;
@@ -766,10 +766,10 @@ constexpr size_t kExecutableBitmapWords =
 constexpr size_t kMaximumPublishAlignmentGap = 15;
 constexpr size_t kExecutableBlockSlotCount = 1048576;
 constexpr size_t kExecutableBlockBucketCount = 262144;
-// Buckets are the low eighteen bits of the 4-KiB page-number hash, not unique
-// physical pages. Unrelated pages can collide. Keep traversal signal-bounded
-// and fail the whole publication atomically when the conservative chain
-// capacity would be exceeded; never publish a partially discoverable block.
+                                                                              
+                                                                             
+                                                                        
+                                                                            
 constexpr size_t kMaximumExecutableBlockBucketDepth = 128;
 
 enum class ExecutableSlotState : uint32_t {
@@ -801,10 +801,10 @@ std::mutex g_executable_registry_writer_mutex;
 std::atomic<uint64_t> g_executable_registry_readers{};
 std::atomic<bool> g_executable_registry_compacting{};
 std::atomic<uint64_t> g_executable_registry_generation{1};
-// Sticky poison is reserved for an impossible internal invariant or a failed
-// lifetime/retirement protocol. Rejected admission (bad caller input, OOM,
-// capacity, overlap, or a full hash chain) is local and must leave both the
-// existing view and future valid publications usable.
+                                                                             
+                                                                           
+                                                                            
+                                                      
 std::atomic<bool> g_executable_registry_poisoned{};
 
 void PoisonExecutableRegistry() noexcept {
@@ -881,8 +881,8 @@ bool ReserveExecutableRange(void*, FEXCore::ExecutableCode::RangeKind kind,
     uintptr_t slot_end{};
     if (!CheckedRange(slot.base, slot.size, &slot_end) ||
         (address < slot_end && slot.base < end)) {
-      // A corrupt live slot is an internal invariant violation. A normal
-      // overlap is merely a rejected reservation.
+                                                                         
+                                                  
       if (!CheckedRange(slot.base, slot.size, &slot_end)) {
         PoisonExecutableRegistry();
       }
@@ -915,8 +915,8 @@ bool ReserveExecutableRange(void*, FEXCore::ExecutableCode::RangeKind kind,
     return true;
   }
 
-  // 256 simultaneous mappings is the explicit process budget. Exhaustion is
-  // a controlled activation/allocation failure, never an untracked mapping.
+                                                                            
+                                                                            
   return false;
 }
 
@@ -968,9 +968,9 @@ bool PublishExecutableBlock(void*, FEXCore::ExecutableCode::RangeKind kind,
     return false;
   }
 
-  // Serialize the complete immutable-node append with retirement. A retire
-  // cannot publish Retiring until every bucket reference for this generation
-  // is release-visible.
+                                                                           
+                                                                             
+                        
   std::lock_guard registry_lock{g_executable_registry_writer_mutex};
   uint64_t mapping_generation{};
   uint32_t mapping_slot{};
@@ -1014,8 +1014,8 @@ bool PublishExecutableBlock(void*, FEXCore::ExecutableCode::RangeKind kind,
   const size_t first_page = address / kFexCodeGranule;
   const size_t last_page = (block_end - 1) / kFexCodeGranule;
   const uint64_t reference_count = last_page - first_page + 1;
-  // Persistent cache entrypoints can repeat the same compiled multiblock.
-  // Deduplicate the exact extent before consuming immutable sidecar capacity.
+                                                                          
+                                                                              
   if (kind == FEXCore::ExecutableCode::RangeKind::PersistentCache) {
     uint32_t reference =
         g_executable_block_buckets[ExecutableBlockBucket(address)].load(
@@ -1050,10 +1050,10 @@ bool PublishExecutableBlock(void*, FEXCore::ExecutableCode::RangeKind kind,
     return false;
   }
 
-  // Preflight every affected hash chain before reserving slots or publishing
-  // even one bucket head. PublishBlock is serialized by the registry writer
-  // mutex, so a successful preflight makes the append transaction infallible;
-  // an overfull/corrupt bucket leaves the previous registry wholly intact.
+                                                                             
+                                                                            
+                                                                              
+                                                                           
   constexpr size_t kMaximumBlockPages = 4096;
   struct StagedBucketDepth {
     uint32_t bucket{};
@@ -1102,8 +1102,8 @@ bool PublishExecutableBlock(void*, FEXCore::ExecutableCode::RangeKind kind,
     }
   }
 
-  // Initialize every immutable node before any release-published bucket can
-  // expose it to a signal reader.
+                                                                            
+                                  
   for (uint64_t offset = 0; offset < reference_count; ++offset) {
     const uint64_t index = first_index + offset;
     auto& block = g_executable_blocks[index];
@@ -1166,9 +1166,9 @@ bool PublishExecutableBlocks(
     return false;
   }
 
-  // Resolve every extent to a live, fully published mapping before reserving
-  // one immutable node. No stage below this point mutates the registry until
-  // all capacity and bounded-chain checks have also passed.
+                                                                             
+                                                                             
+                                                            
   for (size_t block_index = 0; block_index < count; ++block_index) {
     const uintptr_t begin =
         reinterpret_cast<uintptr_t>(blocks[block_index].Begin);
@@ -1231,8 +1231,8 @@ bool PublishExecutableBlocks(
               return lhs.end < rhs.end;
             });
 
-  // Compact duplicate entrypoints and extents already registered for this
-  // mapping generation. Existing chains are bounded before accepting a match.
+                                                                          
+                                                                              
   size_t unique_count{};
   uint64_t total_references{};
   for (size_t block_index = 0; block_index < count; ++block_index) {
@@ -1321,9 +1321,9 @@ bool PublishExecutableBlocks(
     }
   }
 
-  // From here onward no operation can fail. Initialize every immutable node,
-  // then release-publish bucket heads, and publish the final count last. The
-  // caller must not expose LookupCache mappings until this transaction returns.
+                                                                             
+                                                                             
+                                                                                
   uint64_t next_index = first_index;
   for (size_t block_index = 0; block_index < unique_count; ++block_index) {
     const auto& candidate = staged[block_index];
@@ -1408,9 +1408,9 @@ bool BeginRetireExecutableRange(void*,
     }
   }
 
-  // A registry lease protects only metadata readers. A last shared_ptr owns
-  // the executable lifetime; if readers nevertheless fail to quiesce, never
-  // unmap/reuse this VA and fail all future reservations closed.
+                                                                            
+                                                                            
+                                                                 
   target->state.store(static_cast<uint32_t>(ExecutableSlotState::Quarantined),
                       std::memory_order_release);
   g_executable_registry_compacting.store(false, std::memory_order_seq_cst);
@@ -1583,8 +1583,8 @@ HardwareTsoAttempt TryEnableHardwareTsoForCurrentThread() noexcept {
   errno = 0;
   attempt.set_result = ::prctl(PR_SET_MEM_MODEL, PR_SET_MEM_MODEL_TSO, 0, 0, 0);
   attempt.set_errno = attempt.set_result == -1 ? errno : 0;
-  // SET success is authoritative.  On an always-TSO implementation the
-  // diagnostic GET may legitimately continue to report DEFAULT.
+
+
   attempt.enabled = attempt.set_result == 0;
   if (attempt.enabled) {
     errno = 0;
@@ -1694,7 +1694,7 @@ ThreadBinding FindSignalBinding(uint64_t tid) {
       if (slot.binding.load(std::memory_order_acquire) == binding) {
         return result;
       }
-      /* Pointer identity cannot ABA; retry once for a same-TID rebind. */
+
     }
   }
   return {};
@@ -1858,11 +1858,11 @@ bool EnsureProcessInitialized(uint32_t page_size) {
   if (!FEXCore::ExecutableCode::InstallObserverV3(&g_executable_observer)) {
     return false;
   }
-  // PS4 mapped entries are 64-bit guests. Match FEXInterpreter's x86-64
-  // allocator contract: keep host allocations in the otherwise unavailable
-  // upper canonical half when the host exposes it, and never steal the lower
-  // guest VA ranges from 4 GiB upward (the SetupHooks path is for 32-bit
-  // guests). These regions intentionally live for the process-resident bridge.
+
+
+
+
+
 #if !defined(__APPLE__)
   g_process_allocator_regions =
       FEXCore::Allocator::Setup48BitAllocatorIfExists(page_size);
@@ -1956,9 +1956,9 @@ bool ReadHostCpuMidr(size_t cpu_index, uint32_t *midr) {
 }
 
 const HostCpuMidrDiscovery &GetHostCpuMidrs() {
-  // C++ static initialization is process-wide and thread-safe.
-  // BuildHostFeatures may run for multiple contexts, but sysfs is read only for
-  // the first one.
+
+
+
   static const HostCpuMidrDiscovery discovery = [] {
     HostCpuMidrDiscovery result{};
     const long configured_cpus = ::sysconf(_SC_NPROCESSORS_CONF);
@@ -1977,7 +1977,7 @@ const HostCpuMidrDiscovery &GetHostCpuMidrs() {
       }
     }
 
-    // Retain the old bridge behavior if Android does not expose any MIDR.
+
     if (result.readable_count == 0) {
       result.midrs.clear();
       result.midrs.push_back(0);
@@ -2034,10 +2034,10 @@ BuildHostFeatures(const Lsx4Fex2608BridgeHostFeaturesV1 &request) {
   features.SupportsPreserveAllABI = true;
   features.SupportsFloatExceptions = false;
   features.HostType = FEXCore::HostFeatures::HostTypeEnum::Linux;
-  // Preserve the bridge's established virtual CPU topology on every host.
-  // Real MIDRs are consulted only for the Cortex-X4 LDAPUR erratum below;
-  // exposing the physical vector here would also change guest CPUID core count
-  // and could regress unaffected Oryon/8 Gen 5 devices.
+
+
+
+
   features.CPUMIDRs.push_back(0);
   const HostCpuMidrDiscovery &midr_discovery = GetHostCpuMidrs();
   if (features.SupportsTSOImm9 && midr_discovery.disable_tso_imm9) {
@@ -2199,8 +2199,8 @@ AbortDeferredSignalLanding(ThreadRecord *record,
                                static_cast<DeferredLandingResult>(0)) noexcept {
 #if defined(__APPLE__)
   if (static_cast<uint32_t>(result) != 0) {
-    // Error path only. Fixed stack buffer and raw write remain safe even if a
-    // nested host signal causes the surrounding fail-closed cleanup.
+
+
     char buffer[768]; char* out = buffer;
     const auto text = [&](const char* value) { while (*value) *out++ = *value++; };
     const auto hex = [&](uint64_t value) {
@@ -2432,9 +2432,9 @@ lsx4_fex2608_process_deferred_signal(ThreadRecord *record) noexcept {
     return AbortDeferredSignalLanding(
         record, DeferredLandingResult::AtomicEmulationRejected);
   }
-  // HandleUnalignedAccess models NZCV updates in the supplied host GPR image
-  // when it recognizes a multi-instruction CAS sequence. The retained MSR in
-  // the original instruction stream publishes that value after resumption.
+
+
+
   for (size_t i = 0; i < 31; ++i) lsx4::fex2608::HostGpr(deferred.interrupted_context, i) = deferred.working_gprs[i];
   lsx4::fex2608::HostPstate(deferred.interrupted_context) = deferred.working_pstate;
   lsx4::fex2608::HostPc(deferred.interrupted_context) = deferred.original_host_pc + *result;
@@ -2447,11 +2447,11 @@ lsx4_fex2608_process_deferred_signal(ThreadRecord *record) noexcept {
   if (lsx4::fex2608::CanReleaseSharedJitPinBeforeResume(
           pinned_kind == lsx4::fex2608::ExecutableRangeKind::SharedJIT,
           fex_owns_interrupted_pc)) {
-    // The helper has finished every read and possible backpatch of this block.
-    // This guest thread cannot replace its FEX CodeBuffer owner between here
-    // and sigreturn, and any later replacement occurs only after leaving this
-    // generated block. Avoid a second synthetic interrupt, which would
-    // otherwise restart guest execution at a metadata approximation.
+
+
+
+
+
     ReleaseDeferredPin(record);
     record->deferred_pin_release_interrupt.store(false,
                                                  std::memory_order_release);
@@ -2558,10 +2558,10 @@ enum class FailClosedExit : int32_t {
 class ExecutableRegistryReader {
  public:
   ExecutableRegistryReader() noexcept {
-    // SC handshake with BeginRetire: in the single SC order, either this
-    // increment precedes Live->Retiring (the retirer must wait for us), or the
-    // subsequent SC state read observes Retiring. An acquire-only state read
-    // would not establish that two-case proof.
+                                                                         
+                                                                               
+                                                                             
+                                               
     g_executable_registry_readers.fetch_add(1, std::memory_order_seq_cst);
     if (g_executable_registry_compacting.load(std::memory_order_seq_cst)) {
       g_executable_registry_readers.fetch_sub(1,
@@ -2817,8 +2817,8 @@ bool RunNoBackpatchDecoderAdversarialTests(ThreadRecord *record) {
         FEXCore::ArchHelpers::Arm64::JITBackpatchPolicy::Disallow);
   };
 
-  // Disallow is never permitted to turn a missing exact lease/range into an
-  // unbounded signal-time scan.
+
+
   {
     const std::array<uint32_t, 2> code{kLDARX0X1, kNOP};
     const auto exact = prepare(code.data(), code.size());
@@ -2835,9 +2835,9 @@ bool RunNoBackpatchDecoderAdversarialTests(ThreadRecord *record) {
     (void)exact;
   }
 
-  // Place the faulting instruction immediately before the metadata tail. Its
-  // +4 landing is not executable code and must fail before touching memory or
-  // code.
+
+
+
   {
     const std::array<uint32_t, 2> code{kNOP, kLDARX0X1};
     const auto exact = prepare(code.data(), code.size());
@@ -2912,8 +2912,8 @@ bool RunNoBackpatchDecoderAdversarialTests(ThreadRecord *record) {
     return fail("valid-pair");
   }
 
-  // Every opcode is part of the contract. Replacing any one with NOP, or
-  // truncating before the final NZCV restore, must reject without code writes.
+
+
   for (size_t malformed = 0; malformed < kCASPair32.size(); ++malformed) {
     auto code = kCASPair32;
     code[malformed] = kNOP;
@@ -2954,13 +2954,13 @@ bool RunNoBackpatchDecoderAdversarialTests(ThreadRecord *record) {
 #endif
 }
 
-// Enabled only by the Android smoke harness. This exercises the actual
-// registry, decoder and FEX non-mutating alignment helper while retirement
-// concurrently changes Live->Retiring. A successful test proves the reader
-// lease remains
-// held across all exact-block instruction reads and atomic emulation; the code
-// bytes must remain unchanged because concurrent multi-instruction SMC is not
-// an Arm-safe production contract.
+
+
+
+
+
+
+
 bool RunRetireVsBusAdversarialTest(ThreadRecord *record) {
 #if defined(__aarch64__)
   auto FailTest = [](const char *stage) {
@@ -2980,9 +2980,9 @@ bool RunRetireVsBusAdversarialTest(ThreadRecord *record) {
     return FailTest("page-size");
   }
   const size_t page_size = static_cast<size_t>(queried_page_size);
-  // The registry contract intentionally caps a range below one code-buffer
-  // guard page; make the synthetic reservation two host pages so its usable
-  // portion can contain this exact block just like production SharedJIT.
+
+
+
   const size_t allocation_size = page_size * 2;
   void *allocation = FEXCore::Allocator::VirtualAlloc(allocation_size, true);
   if (allocation == nullptr || allocation == MAP_FAILED) {
@@ -3052,7 +3052,7 @@ bool RunRetireVsBusAdversarialTest(ThreadRecord *record) {
   tail->OffsetToRIPEntries = sizeof(Backend::JITCodeTail);
   tail->RIPTableSize = 1;
   tail->MetadataVersion = Backend::JITCodeTail::METADATA_VERSION;
-  // One-byte vl64 pair: host += 4, guest += 1.
+
   *reinterpret_cast<uint8_t *>(write_begin + table_offset) = 0;
 
   if (!PublishExecutableRange(nullptr,
@@ -3384,9 +3384,9 @@ uint32_t PublishDeferredWriteEpochs(Runtime *runtime,
       &record->deferred_write_epochs, [&](const uint64_t token) noexcept {
         callbacks.publish_ready(callbacks.callback_context, token);
       });
-  // The counter value is unchanged by fetch_add(0), but the shared RMW still
-  // claims the cache line on every empty HLE safe point. Preserve the legacy
-  // operation only for same-binary A/B; every real promotion remains counted.
+
+
+
   if (promoted != 0 ||
       (runtime->create_flags &
        LSX4_FEX2608_CREATE_PRESERVE_ZERO_DEFERRED_PROMOTION_RMW_AB) != 0) {
@@ -3445,8 +3445,8 @@ public:
   }
 
   ~ScopedGuestFpcr() {
-    // Guest MXCSR instructions may have changed FPCR after construction, so
-    // re-check at the boundary rather than relying on the initial value.
+
+
     if (lsx4_fex2608_read_fpcr() != host_fpcr_) {
       lsx4_fex2608_write_fpcr(host_fpcr_);
     }
@@ -3648,12 +3648,12 @@ bool ArmDeferredWriteEpochInterrupt(ThreadRecord *record,
     if (!was_queue_empty) {
       return true;
     }
-    /*
-     * A remote guest-signal producer publishes interrupt_page_armed before
-     * entering mprotect.  Repeat the idempotent syscall for the first epoch
-     * token so returning from this signal handler proves the page is already
-     * protected; later epoch tokens in the same block avoid the syscall.
-     */
+
+
+
+
+
+
     return ::mprotect( record->thread->InterruptFaultPage,
                      sizeof(record->thread->InterruptFaultPage),
                      PROT_NONE) == 0;
@@ -3761,9 +3761,9 @@ bool IsGuestSignalInterruptFault(const ThreadRecord *record, int32_t signum,
          fault_address < begin + sizeof(record->thread->InterruptFaultPage);
 }
 
-// Called only before an exact adapter-owned PROT_NONE guard-range check.
-// Darwin can report a reserved PROT_NONE page as a translation fault (ESR
-// DFSC 0x07), normalized to SEGV_MAPERR. Linux retains its ACCERR contract.
+
+
+
 bool IsOwnedGuardPageFault(int32_t signum, const siginfo_t* info) noexcept {
   if (signum != SIGSEGV || info == nullptr || info->si_signo != SIGSEGV) {
     return false;
@@ -3802,13 +3802,13 @@ bool IsDeferredInterruptProbeStore(const ucontext_t *context,
   }
   const uint32_t instruction =
       *reinterpret_cast<const uint32_t *>(lsx4::fex2608::HostPc(lsx4::fex2608::HostContext(context)));
-  // FEX emits one of these exact stores after dropping the outermost
-  // DeferredSignalRefCount:
-  //   STR  XZR, [Xn|SP, #imm12*8] in host-side scope guards;
-  //   STRB WZR, [Xn|SP, #imm12]   in dispatcher guarded regions.
-  // Both are pure interrupt probes and may be skipped in place. Redirecting
-  // the dispatcher form through ThreadStop loses its live branch target and
-  // replays the preceding guest block after the outer loop resumes.
+
+
+
+
+
+
+
   const bool is_str_xzr =
       (instruction & UINT32_C(0xffc0001f)) == UINT32_C(0xf900001f);
   const bool is_strb_wzr =
@@ -3978,10 +3978,10 @@ int32_t ReplaceRanges(Runtime *runtime,
     }
     return LSX4_FEX_STATUS_OK;
   }
-  // Existing translations embed executable-range policy.  A plain snapshot
-  // replacement may only add disjoint ranges; removal or policy changes must
-  // first pass through invalidate_executable_ranges so stale blocks cannot
-  // retain an obsolete interrupt contract.
+
+
+
+
   if (!PreservesPublishedRanges(current, replacement)) {
     return LSX4_FEX_STATUS_INVALID_STATE;
   }
@@ -3990,12 +3990,12 @@ int32_t ReplaceRanges(Runtime *runtime,
   if (published == nullptr) {
     return LSX4_FEX_STATUS_BACKEND_FAILURE;
   }
-  /*
-   * Readers run without locks, including from fault-adjacent paths.  This
-   * process-resident backend intentionally retains superseded immutable
-   * snapshots until process exit, so every acquire-loaded pointer remains
-   * valid without epochs or signal-unsafe reclamation.
-   */
+
+
+
+
+
+
   runtime->executable_ranges.store(published, std::memory_order_release);
   return LSX4_FEX_STATUS_OK;
 }
@@ -4274,9 +4274,9 @@ bool InitializeFexThreadRecord(Runtime *runtime, ThreadRecord *record) {
       thread->CurrentFrame->State, thread->CurrentFrame->State.cs_idx);
   FEXCore::Core::CPUState::SetGDTBase(code, 0);
   FEXCore::Core::CPUState::SetGDTLimit(code, UINT32_C(0x000fffff));
-  // Match FEX's 64-bit Linux frontend thread bootstrap.  Merely selecting
-  // CONFIG_IS64BIT_MODE is not sufficient: callback decoding also observes
-  // the cached code-segment descriptor.
+
+
+
   code->L = 1;
   code->D = 0;
   thread->CurrentFrame->State.cs_cached =
@@ -4415,7 +4415,7 @@ int32_t ImportContext(Runtime *runtime, ThreadRecord *record,
   if ((input->context_flags & LSX4_FEX_CONTEXT_XMM_VALID) != 0) {
     std::array<__uint128_t, LSX4_FEX_GUEST_XMM_COUNT> lows{};
     std::array<__uint128_t, LSX4_FEX_GUEST_XMM_COUNT> highs{};
-    /* V3 carries only XMM lows.  Preserve the live AVX/YMM upper halves. */
+
     runtime->context->ReconstructXMMRegisters(thread, lows.data(),
                                               highs.data());
     for (size_t index = 0; index < lows.size(); ++index) {
@@ -4466,11 +4466,11 @@ int32_t ExecuteGuestCallbackWithSignalResume(Runtime *runtime,
       if ((!record->guest_exit_requested && !record->controlled_failure)) {
         return;
       }
-      /*
-       * ResumeContext deliberately bypasses FEX's guest CALLBACKRET. Balance
-       * the callback-only bookkeeping that CALLBACKRET would have consumed,
-       * while preserving the terminal RIP and guest result state.
-       */
+
+
+
+
+
       frame->State.gregs[FEXCore::X86State::REG_RSP] = guest_rsp;
       frame->State.callret_sp = callret_sp;
       frame->SignalHandlerRefCounter = signal_ref;
@@ -4480,9 +4480,9 @@ int32_t ExecuteGuestCallbackWithSignalResume(Runtime *runtime,
       prior_callret_sp, prior_signal_ref};
   HandleCallbackWithGuestFpcr(runtime, record, guest_function);
   frame->ReturningStackLocation = prior_returning_stack;
-  // A terminal callback may still own a captured host fault. Drain it first:
-  // ProcessHostSignalCapture restores the exact pre-fault mask and closes the
-  // capture gate before observing terminal state. No guest code is re-entered.
+
+
+
   while (lsx4::fex2608::SignalCaptureReady(&record->host_signal.gate)) {
     const int32_t status = ProcessHostSignalCapture(runtime, record);
     if (status != LSX4_FEX_STATUS_OK || record->guest_exit_requested ||
@@ -4490,13 +4490,13 @@ int32_t ExecuteGuestCallbackWithSignalResume(Runtime *runtime,
       return status;
     }
 
-    /*
-     * ThreadStop has already unwound the original callback dispatcher frame,
-     * but its guest CALLBACKRET and SignalHandlerRefCounter are still live.
-     * Resume through ExecuteThread: the original CALLBACKRET then consumes
-     * exactly that frame.  Re-entering HandleCallback here would push a second
-     * callback return sentinel and leak the first callback frame.
-     */
+
+
+
+
+
+
+
     ExecuteThreadWithGuestFpcr(runtime, record);
   }
   if (record->guest_exit_requested || record->controlled_failure) {
@@ -4507,9 +4507,9 @@ int32_t ExecuteGuestCallbackWithSignalResume(Runtime *runtime,
 
 FEXCore::ThunkedFunction *
 BridgeThunkHandler::LookupThunk(const FEXCore::IR::SHA256Sum &sha256) {
-  // This bridge requires the context-aware ABI.  If an old/corrupt IR path
-  // asks for the legacy callback, reject it instead of silently consuming the
-  // replacement context in the normal guest POP/RET epilogue.
+
+
+
   (void)sha256;
   return RejectThunk;
 }
@@ -4695,8 +4695,8 @@ bool PublishHleFramePools(
   if (runtime->hle_frame_pools.compare_exchange_strong(
           published, candidate, std::memory_order_release,
           std::memory_order_acquire)) {
-    // Runtime instances are process-resident; the immutable pool publication
-    // intentionally has the same lifetime as executable-range snapshots.
+
+
     return true;
   }
   delete candidate;
@@ -4747,12 +4747,12 @@ ResumeBridgeThunk(Runtime *runtime, ThreadRecord *record, void *args) {
             ? record->thread->CurrentFrame->State
                   .gregs[FEXCore::X86State::REG_RSP]
             : 0;
-    // ResumeContext can continue a nested guest callback on the lower half of
-    // the safe-thunk slot. Releasing that exact slot here lets another HLE
-    // boundary reuse its stack while the original guest stack is still live.
-    // The generated thunk remains the owner and releases the guard when the
-    // callback unwinds back through it. Contexts that resume anywhere else
-    // retain the existing fail-closed cleanup below.
+
+
+
+
+
+
     if (lsx4::fex2608::ResumeContextKeepsHleFrameSlotLive(
             *pools, frame_address, guest_rsp)) {
       return FEXCore::ThunkControlResult::ResumeContext;
@@ -4787,10 +4787,10 @@ ResumeBridgeThunk(Runtime *runtime, ThreadRecord *record, void *args) {
 std::array<uint64_t, LSX4_FEX_HLE_GPR_ARGUMENT_COUNT>
 CaptureBridgeHleGprs(const uint64_t *words,
                      const FEXCore::Core::CpuStateFrame *) noexcept {
-  // The generated SysV shim snapshots every guest argument before replacing
-  // RDI with the sideband pointer used to enter the bridge.  That snapshot is
-  // the single boundary authority: the architectural frame may already
-  // contain helper-temporary values by the time the controlled thunk runs.
+
+
+
+
   return {
       words[2],
       words[3],
@@ -4851,9 +4851,9 @@ BridgeThunkCommon(void *args, FEXCore::Core::CpuStateFrame *frame,
         runtime->callbacks.try_dispatch_typed_time_hle(
             runtime->callbacks.callback_context, words[1], words[16], words[8],
             captured_gpr.data(), &direct_rax);
-    // Exact time writes through a guest pointer. Keep the same pre/post epoch
-    // publication and context-replacement gate as the full HLE ABI even though
-    // its generic call/result frames are elided.
+
+
+
     (void)PublishDeferredWriteEpochs(runtime, record);
     if (direct_status == 1) {
       if (record->guest_exit_requested || record->controlled_failure) {
@@ -4888,9 +4888,9 @@ BridgeThunkCommon(void *args, FEXCore::Core::CpuStateFrame *frame,
           runtime->callbacks.try_dispatch_leaf_hle(
               runtime->callbacks.callback_context, native_function, words[16],
               words[8], captured_gpr.data(), &direct_rax);
-      // Match the full HLE path: native leaf implementations can fault guest
-      // backing pages, so publish their completed writes at the first safe
-      // post-callback boundary.
+
+
+
       (void)PublishDeferredWriteEpochs(runtime, record);
       if (direct_status == 1) {
         disposition.native_function = native_function;
@@ -4961,9 +4961,9 @@ BridgeThunkCommon(void *args, FEXCore::Core::CpuStateFrame *frame,
             entry_epoch) {
           return ResumeBridgeThunk(runtime, record, args);
         }
-        // Match the generic scalar-SSE result contract exactly: integer
-        // returns and XMM1 are zero, XMM0 carries the scalar value, and the
-        // upper AVX halves retain their pre-call state.
+
+
+
         words[0] = 0;
         record->thread->CurrentFrame->State.gregs[FEXCore::X86State::REG_RDX] =
             0;
@@ -5009,11 +5009,11 @@ BridgeThunkCommon(void *args, FEXCore::Core::CpuStateFrame *frame,
   (void)PublishDeferredWriteEpochs(runtime, record);
   const int32_t status = runtime->callbacks.dispatch_hle(
       runtime->callbacks.callback_context, &call, &result);
-  // Guest backing-memory writes can fault inside the native HLE callback after
-  // the entry publication above.  The callback return is the first proven
-  // safe point after those stores have retired.  Publish here before any
-  // result-contract exit so a long-running HLE call cannot leave its page
-  // epoch Faulted until an unrelated dispatcher/JIT boundary.
+
+
+
+
+
   (void)PublishDeferredWriteEpochs(runtime, record);
   if (status != LSX4_FEX_STATUS_OK || result.struct_size < sizeof(result) ||
       result.abi_version != LSX4_FEX_BACKEND_ABI_V3 ||
@@ -5100,9 +5100,9 @@ BridgeTypedTimeFallback(Runtime *runtime, ThreadRecord *record, void *args,
     }
   }
 
-  // This fallback is reached only by the exact integer-only identity. Its
-  // generic ABI still publishes zero XMM inputs and ignores XMM results, but
-  // the large call/result frames remain fully validated on this rare path.
+
+
+
   Lsx4FexHleCallFrameV3 call{};
   call.struct_size = sizeof(call);
   call.abi_version = LSX4_FEX_BACKEND_ABI_V3;
@@ -5328,15 +5328,15 @@ int32_t BindHostThread(void *opaque, const Lsx4FexThreadIdentityV3 *requested) {
                                         1, std::memory_order_relaxed) +
                                         1
                                   : 0;
-    // Successful binds are sampled to avoid turning callback re-entry into a
-    // logcat hot path.  Failures are always reported and always fail closed.
+
+
     if (!attempt.enabled || sequence <= 32 ||
         (sequence & (sequence - 1)) == 0) {
       LogHardwareTsoAttempt(&runtime->callbacks, "bind", attempt, sequence);
     }
     if (!attempt.enabled) {
-      // Fail before allocating or publishing a ThreadRecord.  The context was
-      // compiled without software ordering, so a mixed-mode bind is unsafe.
+
+
       runtime->hardware_tso_bind_failed.store(true, std::memory_order_release);
       if (runtime->callbacks.fatal_error != nullptr) {
         runtime->callbacks.fatal_error(runtime->callbacks.callback_context,
@@ -5483,17 +5483,17 @@ int32_t ReleaseGuestThread(void *opaque,
   }
   if (record == nullptr) {
 #if defined(__APPLE__)
-    // Funnel also finalizes native HLE workers which never entered FEX.
-    // They own no adapter resource. Accept only the host-finalizer identity;
-    // a bound caller, stale guest identity, or live pthread alias still fails.
+
+
+
     bool native_only = requested->backend_thread == 0 &&
                        requested->host_tid == 0 &&
                        requested->pthread_handle != 0 &&
                        g_thread_binding.runtime == nullptr;
     for (const auto* candidate : runtime->records) {
-      // Pthread storage and native handles may be recycled after successful
-      // finalization. A tombstone is harmless only after all owned resources
-      // are gone; a half-finished retirement must still retain the identity.
+
+
+
       const bool retired = candidate->finalized.load(std::memory_order_acquire) &&
                            candidate->thread == nullptr &&
                            candidate->callret_allocation == nullptr &&
@@ -5536,9 +5536,9 @@ int32_t ReleaseGuestThread(void *opaque,
     return LSX4_FEX_STATUS_BACKEND_FAILURE;
   }
 
-  // Publish the tombstone before destroying FEX state. Signal-target lookups
-  // then stop matching this record, while the process-resident ThreadRecord
-  // itself prevents dangling-pointer races with a lookup that just completed.
+
+
+
   record->finalized.store(true, std::memory_order_release);
   if (runtime->callbacks.thread_event != nullptr) {
     runtime->callbacks.thread_event(runtime->callbacks.callback_context,
@@ -5746,20 +5746,20 @@ int32_t RunGuestCallback(void *opaque,
               entry_epoch) {
         return;
       }
-      /*
-       * HandleCallback is re-entrant, but it executes against the same
-       * CpuStateFrame that the suspended controlled thunk will refill from on
-       * Continue.  A completed nested callback therefore must not leave its
-       * RIP, register file, flags, vector state, TLS bases, deferred-signal
-       * depth or call/return shadow-stack pointer in that outer frame.  The
-       * callback result is copied out before this transaction is destroyed.
-       * Terminal/failure state lives on ThreadRecord and deliberately survives
-       * this CPUState restore, so the suspended outer thunk can land on the
-       * exit sentinel without inheriting the nested callback's register file.
-       *
-       * A context replacement owns the new frame and advances context_epoch;
-       * never overwrite that authoritative non-local state.
-       */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
       std::memcpy(&record->thread->CurrentFrame->State, prior_state,
                   sizeof(*prior_state));
     }
@@ -5805,13 +5805,13 @@ int32_t RunGuestCallback(void *opaque,
     }
   }
   if (request->guest_rsp != 0) {
-    /*
-     * HandleCallback consumes 16 bytes below an explicit RSP. Mapped-entry
-     * records have authoritative stack geometry, so reject an interval that
-     * escapes it before FEX writes the callback return landing. Callback-only
-     * hosts (including the PS5 bridge) validate their own guest mapping and do
-     * not populate record stack bounds; preserve that V3 contract here.
-     */
+
+
+
+
+
+
+
     if (record->stack_size != 0 &&
         (request->guest_rsp < record->stack_base ||
          request->guest_rsp - record->stack_base < 16 ||
@@ -6029,11 +6029,11 @@ int32_t RunMappedEntry(void *opaque,
     result->mapped_entry.status = status;
   }
   if (!DeferredSignalStateIsQuiescent(record)) {
-    // Returning ownership of this ThreadRecord while a landing, helper, or
-    // restoration lease remains live would allow reset/unbind to tear down its
-    // stack or code mapping.  This state is unreachable on a valid sigreturn
-    // path, so fail closed after releasing the pin instead of hiding it as an
-    // ordinary backend error.
+
+
+
+
+
     (void)AbortDeferredSignalLanding(record);
     TerminateOnNestedHostFault(SIGBUS, FailClosedExit::NonQuiescentReturn);
   }
@@ -6139,10 +6139,10 @@ bool FinishGuestSignalDrain(ThreadRecord *record) {
       break;
     }
   }
-  // A deferred atomic helper can complete while a guest signal callback is
-  // running.  That callback is still guest code and therefore still needs the
-  // one-shot dispatcher probe which releases the executable-range pin.  Do
-  // not let the queue-drain epilogue silently disarm that independent token.
+
+
+
+
   const bool should_arm =
       record->active.load(std::memory_order_acquire) &&
       (deliverable ||
@@ -6627,7 +6627,7 @@ int32_t DeliverSignal(Runtime *runtime, ThreadRecord *record,
   }
   if (record->context_epoch.load(std::memory_order_acquire) !=
       handler_entry_epoch) {
-    /* A controlled set-context owns the resume state; do not overwrite it. */
+
     context_transaction.rollback = false;
     fp_transaction.mode = GuestFpRestoreMode::V3Omitted;
     record->signal_mask_low = prior_mask_low;
@@ -6665,15 +6665,15 @@ int32_t ProcessQueuedSignals(Runtime *runtime, ThreadRecord *record) {
        LSX4_FEX2608_RUNTIME_GUEST_SIGNAL_DELIVERY) == 0) {
     return LSX4_FEX_STATUS_OK;
   }
-  /* Guest handlers may compile or enter another block, so the FEX interrupt
-   * page must be writable before the first queued delivery, not merely after
-   * the queue has drained. */
+
+
+
   const GuestSignalDrainBegin begin = BeginGuestSignalDrain(record);
   if (begin == GuestSignalDrainBegin::Failed) {
     return LSX4_FEX_STATUS_BACKEND_FAILURE;
   }
-  // A guest handler may re-enter through an HLE callback.  The outer drain
-  // retains ownership; nested processing must neither fail nor finish it.
+
+
   if (begin == GuestSignalDrainBegin::AlreadyActive) {
     return LSX4_FEX_STATUS_OK;
   }
@@ -6915,11 +6915,11 @@ int32_t ProcessHostSignalCapture(Runtime *runtime, ThreadRecord *record) {
         .FaultToTopAndGeneratedException = false;
   }
 
-  // ThreadStopHandlerSpillSRA has made all GPR, PF/AF, callret_sp, XMM and
-  // NZCV machine-state authoritative for a raw JIT fault. The three synthetic
-  // dispatcher landings spill before faulting and publish State.rip there.
-  // Re-assert either exact RIP here before ExportContext so explicit signal
-  // delivery never observes a stale dispatcher RIP.
+
+
+
+
+
   const bool has_exact_guest_rip = was_in_jit || generated_guest_fault;
   const bool invalid_guest_rip = has_exact_guest_rip && guest_rip == 0;
   if (has_exact_guest_rip && !invalid_guest_rip) {
@@ -6927,8 +6927,8 @@ int32_t ProcessHostSignalCapture(Runtime *runtime, ThreadRecord *record) {
   }
   lsx4::fex2608::FinishSignalCaptureProcessing(&capture.gate);
 
-  // The kernel restores the handler-edited mask on signal return. Restore the
-  // exact pre-fault mask before any path can compile or re-enter guest code.
+
+
   if (lsx4::fex2608::HostRestoreSignalMask(saved_signal_mask) != 0) {
     record->controlled_failure = true;
     record->failure_status = LSX4_FEX_STATUS_BACKEND_FAILURE;
@@ -7055,13 +7055,13 @@ int32_t InvalidateExecutableRanges(void *opaque,
     }
   }
   if ((invalidate_flags & LSX4_FEX_RANGE_INVALIDATE_TRANSLATIONS) != 0) {
-    /*
-     * FEX requires its code-invalidation mutex to be exclusively held by the
-     * frontend.  InvalidateCodeBuffersCodeRange only verifies that contract;
-     * calling it unlocked makes try_lock acquire and strand the mutex, so the
-     * next CompileRIP waits forever.  Invalidate both shared code buffers and
-     * every persistent thread's L1/frontend range cache under one epoch.
-     */
+
+
+
+
+
+
+
     std::lock_guard records_lock{runtime->records_mutex};
     auto &invalidation_mutex = runtime->context->GetCodeInvalidationMutex();
     std::unique_lock invalidation_lock{invalidation_mutex};
@@ -7198,13 +7198,13 @@ int32_t ClassifySignalContextPc(void *opaque, const void *raw_context) {
   }
   const auto published_block =
       FindPublishedExecutableBlock(executable_reader, host_pc);
-  // This API answers only whether the interrupted PC belongs to current,
-  // published JIT code.  The registry already publishes exact block bounds
-  // and retires them through its signal-safe reader protocol, so decoding the
-  // guest-RIP metadata here adds no provenance information.  In particular,
-  // PageManager calls this path for every watched-page write fault and does
-  // not consume a guest RIP.  Keep the full metadata decode in
-  // DecodeSignalContextGuestRip and in HandleHostSignal, where it is needed.
+
+
+
+
+
+
+
   return published_block.has_value() ? 1 : 0;
 #else
   (void)opaque;
@@ -7321,12 +7321,12 @@ int32_t HandleHostSignal(void *opaque, int32_t signum, void *signal_info,
                                         : LSX4_FEX2608_HOST_SIGNAL_NOT_HANDLED;
   }
 
-  // FEX intentionally terminates the temporary compilation buffer with a
-  // protected page.  Its Arm64 emitter can touch that page when the initial
-  // SSA-size estimate is too small; the frontend must convert this exact
-  // fault into the pre-established JIT restart, before applying guest-fault
-  // ownership or published-code tests.  This is a host compiler fault, so its
-  // PC is neither dispatcher nor published JIT code.
+
+
+
+
+
+
   if (IsOwnedGuardPageFault(signum, static_cast<const siginfo_t*>(signal_info))) {
     const uintptr_t fault_address = reinterpret_cast<uintptr_t>(
         static_cast<siginfo_t *>(signal_info)->si_addr);
@@ -7356,11 +7356,11 @@ int32_t HandleHostSignal(void *opaque, int32_t signum, void *signal_info,
         static_cast<siginfo_t *>(signal_info)->si_signo == signum &&
         lsx4::fex2608::HostIsHardwareSignalCode(static_cast<siginfo_t *>(signal_info)->si_code);
     if (hardware_signal) {
-      // Never jump across a FEX/C++ helper frame. An unexpected synchronous
-      // helper fault may follow lock acquisition or a partial multi-address
-      // RMW, so the only truthful response is to release the range lease and
-      // terminate. Valid guest page faults must be found by normal-context
-      // operand preflight before the helper is entered.
+
+
+
+
+
       (void)AbortDeferredSignalLanding(record);
       TerminateOnNestedHostFault(signum,
                                  FailClosedExit::FaultInsideDeferredHelper);
@@ -7368,15 +7368,15 @@ int32_t HandleHostSignal(void *opaque, int32_t signum, void *signal_info,
     return LSX4_FEX2608_HOST_SIGNAL_NOT_HANDLED;
   }
 
-  // FEX's call/return predictor is intentionally a best-effort shadow cache:
-  // guest calls and returns are not required to remain balanced.  The stock
-  // Linux frontend handles either guarded end of this allocation by restoring
-  // the live AArch64 x25 cache pointer and retrying the faulting instruction.
-  // Keep the same frontend contract here.  Only the interrupted ucontext is
-  // changed; clearing memory or touching CpuState from a signal handler would
-  // be both unnecessary and unsafe.  Restrict recovery to our two PROT_NONE
-  // guard pages so an unrelated access inside the usable mapping still fails
-  // closed instead of retrying forever.
+
+
+
+
+
+
+
+
+
   if (IsOwnedGuardPageFault(signum, static_cast<const siginfo_t*>(signal_info)) &&
       IsCallRetStackGuardAddress(
           record, runtime->page_size,
@@ -7429,15 +7429,15 @@ int32_t HandleHostSignal(void *opaque, int32_t signum, void *signal_info,
       deferred.phase.store(DeferredPhase(DeferredSignalPhase::Idle),
                            std::memory_order_release);
     }
-    // Keep the pin through kernel sigreturn and subsequent execution inside
-    // the block. It is released only at a later signal observed outside the
-    // block, or by the explicit retire gateway above.
+
+
+
     return LSX4_FEX2608_HOST_SIGNAL_HANDLED;
   }
 #endif
-  // Userspace-generated signals (SI_USER/SI_TKILL/SI_QUEUE and friends) are
-  // not guest synchronous faults. Reject them before touching even one byte
-  // of ucontext; the outer signal owner may route them elsewhere.
+
+
+
   if (signum != kBridgeWakeSignal &&
       (signal_info == nullptr ||
        static_cast<siginfo_t *>(signal_info)->si_signo != signum ||
@@ -7451,27 +7451,27 @@ int32_t HandleHostSignal(void *opaque, int32_t signum, void *signal_info,
       !record->normal_interrupt_pending.load(std::memory_order_acquire) &&
       !record->deferred_pin_release_interrupt.load(std::memory_order_acquire) &&
       lsx4::fex2608::DeferredWriteEpochDepth(&record->deferred_write_epochs) == 0) {
-    // A remote sender may reach pthread_kill after the protected-page path has
-    // already drained its queue. Do not unwind a guest signal callback for
-    // that stale notification; it could skip transactional frame validation.
+
+
+
     return LSX4_FEX2608_HOST_SIGNAL_HANDLED;
   }
   if (signum == kBridgeWakeSignal &&
       capture.gate.phase.load(std::memory_order_acquire) !=
           static_cast<uint32_t>(lsx4::fex2608::SignalCapturePhase::Idle)) {
-    // The protected-page interrupt and its asynchronous wake can arrive in
-    // either order. A pending capture already owns the exact unwind context;
-    // retain queue work without replacing it or treating this wake as a new
-    // synchronous fault. An armed interrupt page remains the liveness fallback.
+
+
+
+
     record->normal_interrupt_pending.store(true, std::memory_order_release);
     return LSX4_FEX2608_HOST_SIGNAL_HANDLED;
   }
   const auto handler_entry = lsx4::fex2608::EnterSignalHandler(&capture.gate);
   if (handler_entry != lsx4::fex2608::SignalHandlerEntry::Primary) {
-    // A returning previous handler would resume the same faulting instruction
-    // in this handler or overwrite a pending exact context.  The finite bound
-    // is therefore enforced with a raw process exit, never recursion, locks,
-    // allocation, logging, or a false HANDLED result.
+
+
+
+
     TerminateOnNestedHostFault(signum, FailClosedExit::SignalCaptureReentry);
   }
   ScopedPrimarySignalHandler handler_guard{&capture.gate};
@@ -7497,10 +7497,10 @@ int32_t HandleHostSignal(void *opaque, int32_t signum, void *signal_info,
     }
     return LSX4_FEX2608_HOST_SIGNAL_NOT_HANDLED;
   }
-  // Keep this reader lease alive through exact code/metadata reads and capture
-  // publication.  A generated safepoint store and FEX's host-side deferred
-  // interrupt probe use the same AArch64 encoding, so published JIT ownership
-  // must be established before considering the host-helper probe fallback.
+
+
+
+
   ExecutableRegistryReader executable_reader;
   const std::optional<PublishedExecutableBlock> published_block =
       !in_dispatcher && executable_reader.active()
@@ -7518,26 +7518,26 @@ int32_t HandleHostSignal(void *opaque, int32_t signum, void *signal_info,
       IsDeferredInterruptProbeStore(context, fault_address);
   if (deferred_probe_fault) {
     if (frame->State.DeferredSignalRefCount.Load() != 0) {
-      // This is an inner DeferredSignalRefCountGuard. Match FEX's native
-      // protocol: skip only this exact probe and let the outermost guard probe
-      // the still-protected page again.
+
+
+
       lsx4::fex2608::HostPc(lsx4::fex2608::HostContext(context)) += sizeof(uint32_t);
       return LSX4_FEX2608_HOST_SIGNAL_HANDLED;
     }
     record->normal_interrupt_pending.store(true, std::memory_order_release);
-    // Skip this exact zero-store while keeping the page protected. If the
-    // helper returns to generated code, its next safepoint faults and unwinds
-    // through ThreadStop; if ExecuteThread returns first, the outer loop
-    // disarms the page and drains the queue in normal context.
+
+
+
+
     lsx4::fex2608::HostPc(lsx4::fex2608::HostContext(context)) += sizeof(uint32_t);
     return LSX4_FEX2608_HOST_SIGNAL_HANDLED;
   }
   const bool frame_matches =
       lsx4::fex2608::HostGpr(lsx4::fex2608::HostContext(context), 28) == reinterpret_cast<uint64_t>(frame);
-  // The dispatcher probes InterruptFaultPage before its prologue has loaded
-  // the SRA frame register. The exact armed page plus the published dispatcher
-  // extent identifies that one safe early landing; every JIT or synthetic
-  // fault still requires x28 to match the bound thread's CurrentFrame.
+
+
+
+
   if (!frame_matches && !(interrupt_page_fault && in_dispatcher)) {
     if (kernel_bus_adraln) {
       RecordBusAdralnReject(
@@ -7554,13 +7554,13 @@ int32_t HandleHostSignal(void *opaque, int32_t signum, void *signal_info,
           : std::nullopt;
   if (!decoded_guest_rip.has_value() && kernel_bus_adraln &&
       published_block.has_value()) {
-    /*
-     * The tail and RIP table are immutable after block publication. A
-     * concurrent half-barrier rewrite only holds SpinLockFutex while changing
-     * instructions. The exact published block lease and the classifier/pin
-     * below are the synchronization contract for that code race, so retry the
-     * metadata decode without treating the busy lock as corruption.
-     */
+
+
+
+
+
+
+
     decoded_guest_rip = DecodeCurrentJitGuestRip(
         record, context, host_pc, *published_block, &exact_code_range, true);
     if (decoded_guest_rip.has_value()) {
@@ -7572,9 +7572,9 @@ int32_t HandleHostSignal(void *opaque, int32_t signum, void *signal_info,
     if ((!in_jit && !in_dispatcher) ||
         (in_jit &&
          AddressDefersPendingInterrupt(runtime, *decoded_guest_rip))) {
-      // A host helper cannot be unwound asynchronously. Its outer deferred
-      // guard will observe the protected page; HLE trampoline blocks use the
-      // same rule to preserve their native call frame.
+
+
+
       return LSX4_FEX2608_HOST_SIGNAL_HANDLED;
     }
     capture.signum = signum;
@@ -7604,15 +7604,15 @@ int32_t HandleHostSignal(void *opaque, int32_t signum, void *signal_info,
                                      : config.ThreadStopHandlerAddress;
     return LSX4_FEX2608_HOST_SIGNAL_HANDLED;
   }
-  // FEX's SIGBUS alignment trap is an internal atomic-emulation protocol, not
-  // a guest signal. Admit only a classified instruction whose complete helper
-  // footprint is covered by the frontend guest-VMA lease below. Shared JIT
-  // backpatch races additionally require an exact published pair and pin.
+
+
+
+
   if (in_jit && kernel_bus_adraln) {
-    // Pin the exact immutable block before the Reader lease is released, then
-    // return into a dedicated normal-context landing.  No FEX helper, lock,
-    // logging path, guest memory access, allocation or code mutation occurs in
-    // the signal handler.
+
+
+
+
     if (AddressDefersPendingInterrupt(runtime, *decoded_guest_rip)) {
       RecordBusAdralnReject(
           runtime,
@@ -7687,10 +7687,10 @@ int32_t HandleHostSignal(void *opaque, int32_t signum, void *signal_info,
         lsx4::fex2608::ClaimDeferredLanding(
             &deferred_bus.phase, &record->deferred_pin_release_interrupt);
     if (landing_claim == DeferredLandingClaim::PinHandoff) {
-      // The current Reader lease and new pin were acquired before releasing
-      // the preceding block, so retirement cannot open a lifetime gap here.
-      // Keep InterruptFaultPage armed; the new helper reuses it and publishes
-      // a fresh pending-release token for its own pin.
+
+
+
+
       ReleaseDeferredPin(record);
     } else if (landing_claim != DeferredLandingClaim::Fresh) {
       auto mutable_pin = *pinned;
@@ -7759,9 +7759,9 @@ int32_t HandleHostSignal(void *opaque, int32_t signum, void *signal_info,
                                        || host_signal_code == BUS_MCEERR_AR
 #endif
 )));
-  // Dispatcher state is accepted only at the interrupt page or one exact
-  // synthetic guest-signal instruction with matching SynchronousFaultData.
-  // Debug/assert BRKs, ARM64EC 0xCAFE and arbitrary dispatcher faults reject.
+
+
+
   const bool dispatcher_interrupt = in_dispatcher && interrupt_page_fault;
   if (!deliverable_jit_fault && !dispatcher_interrupt && !exact_guest_landing) {
     if (kernel_bus_adraln) {
@@ -7835,13 +7835,13 @@ bool AllocateSentinels(Runtime *runtime) {
   runtime->exit_sentinel = reinterpret_cast<uint64_t>(bytes);
   runtime->callback_return_sentinel = reinterpret_cast<uint64_t>(bytes + 16);
   runtime->abort_stack_pointer = reinterpret_cast<uint64_t>(bytes + 32);
-  bytes[0] = UINT8_C(0xf4);  // HLT: staged private execution exit.
-  bytes[16] = UINT8_C(0x0f); // FEX CALLBACKRET pseudo-instruction.
+  bytes[0] = UINT8_C(0xf4);
+  bytes[16] = UINT8_C(0x0f);
   bytes[17] = UINT8_C(0x3e);
   std::memcpy(bytes + 32, &runtime->exit_sentinel,
               sizeof(runtime->exit_sentinel));
 #if defined(__APPLE__)
-  // These are x86 bytes consumed by the translator, never native ARM code.
+
   constexpr int sentinel_protection = PROT_READ;
 #else
   constexpr int sentinel_protection = PROT_READ | PROT_EXEC;
@@ -7953,8 +7953,8 @@ int32_t CreateRuntime(const Lsx4Fex2608RuntimeCreateRequestV2 *request,
   if (request->strong_memory_mode == LSX4_FEX2608_STRONG_MEMORY_HARDWARE_TSO) {
     const HardwareTsoAttempt attempt = TryEnableHardwareTsoForCurrentThread();
     LogHardwareTsoAttempt(request->host_callbacks, "create-runtime", attempt);
-    // This call proves capability only.  Guest execution is guarded by the
-    // mandatory per-bind enable above, so don't contaminate native children.
+
+
     RestoreHardwareTsoAfterProbe(request->host_callbacks, "create-runtime",
                                  attempt);
     if (!attempt.enabled) {
@@ -8149,16 +8149,16 @@ int32_t CreateRuntime(const Lsx4Fex2608RuntimeCreateRequestV2 *request,
 #endif
   }
   context_impl->Config.NeedsPendingInterruptFaultCheck = full_signal_owner;
-  // Block linking and block geometry are independent controls.  Safe blocks
-  // are deliberately short, but may still link their resolved exits directly
-  // instead of returning through the dispatcher after every block.
+
+
+
   const bool exact_multiblock = full_signal_owner && tuning.block_linking != 0;
   static_cast<FEXCore::Config::Value<bool> &>(context_impl->Config.Multiblock) =
       FEXCore::Config::Value<bool>{exact_multiblock};
-  // Safe is the retained Bloodborne D102 geometry.  It deliberately uses
-  // half-sized exact multiblocks (256 versus Mega's 512): 128 was introduced
-  // while wiring the generic CPU-tuning UI and discarded the device-proven
-  // D102 profile, substantially increasing dispatch/translation overhead.
+
+
+
+
   const int32_t max_inst =
       tuning.jit_block_size == 0 ? 256 : (tuning.jit_block_size == 1 ? 512 : 5000);
   static_cast<FEXCore::Config::Value<int32_t> &>(
@@ -8317,7 +8317,7 @@ const Lsx4Fex2608RuntimeBridgeApiV2 kRuntimeApi{
     .decode_signal_context_guest_rip = DecodeSignalContextGuestRip,
 };
 
-} // namespace
+}
 
 extern "C" __attribute__((visibility("default"))) int32_t
 lsx4_fex2608_create_context_v1(const Lsx4Fex2608BridgeHostFeaturesV1 *request,
@@ -8469,12 +8469,12 @@ lsx4_fex2608_deferred_write_epoch_arm_current_v1(void *const opaque,
         1, std::memory_order_relaxed);
     return LSX4_FEX2608_DEFERRED_WRITE_EPOCH_FALLBACK;
   }
-  /*
-   * Publish the token before arming the interrupt.  The owner is stopped in
-   * this fault handler, so it cannot consume the queue until the interrupt
-   * page is protected.  Arming first allowed the interrupt to drain an empty
-   * queue and left the subsequently published token permanently faulted.
-   */
+
+
+
+
+
+
   if (!ArmDeferredWriteEpochInterrupt(record, was_queue_empty)) {
     const bool rolled_back = lsx4::fex2608::TryRollbackDeferredWriteEpoch(
         &record->deferred_write_epochs, token);

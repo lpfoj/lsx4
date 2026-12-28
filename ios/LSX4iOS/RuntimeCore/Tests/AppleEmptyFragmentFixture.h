@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
-// Standalone native-Metal control experiment: conditional discard must preserve
-// stencil semantics with no fragment output, an unused color target, and a
-// color-producing comparison. Readback checks are independent of the emulator.
-// No title code/data, patch, or production render behavior is used here.
+
+
+
+
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 #include <cstdio>
@@ -56,8 +56,8 @@ extern "C" int LSX4RunAppleEmptyFragmentFixture() { @autoreleasepool {
   id<MTLRenderPipelineState> state=[device newRenderPipelineStateWithDescriptor:pipeline error:&error];
   if(!state){fprintf(stderr,"pipeline %d: %s\n",variant,error.description.UTF8String);return 3;}
   for(int repeat=0;repeat<16;repeat++){
-   // Mixed, fully discarded and fully accepted primitives exercise both
-   // shader exits, including an entire tile with no fragment/color output.
+
+
    float cutoff=(repeat%3==0)?.5f:(repeat%3==1)?2.f:-1.f;
    memcpy(static_cast<uint8_t*>(uniforms.contents)+9*sizeof(uint32_t),&cutoff,sizeof(cutoff));
    auto pass=[MTLRenderPassDescriptor renderPassDescriptor];pass.depthAttachment.texture=depth;pass.stencilAttachment.texture=depth;
@@ -66,7 +66,7 @@ extern "C" int LSX4RunAppleEmptyFragmentFixture() { @autoreleasepool {
    if(attached){pass.colorAttachments[0].texture=color;pass.colorAttachments[0].loadAction=MTLLoadActionClear;pass.colorAttachments[0].storeAction=MTLStoreActionStore;}
    if(variant>=3){
     pass.depthAttachment.texture=nil;pass.stencilAttachment.texture=nil;
-    // Contrast a normal game extent with the largest attachmentless extent.
+
     const NSUInteger side=variant==3?2048:([device supportsFamily:MTLGPUFamilyApple10]?32768:16384);
     pass.renderTargetWidth=side;pass.renderTargetHeight=side;pass.defaultRasterSampleCount=1;
    }

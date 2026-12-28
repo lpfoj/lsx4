@@ -14,7 +14,7 @@ int main() {
     if (!query(reinterpret_cast<void*>(&main),PROT_READ|PROT_EXEC))
         return fail("Mach-O function must be executable without a Linux address cutoff");
     if (query(reinterpret_cast<void*>(&main),PROT_WRITE)) return fail("Host code is not writable");
-    // System HLE targets live in dyld shared-cache submaps, not our image.
+
     void* sine = dlsym(RTLD_DEFAULT,"sin");
     if (!sine || !query(sine,PROT_READ|PROT_EXEC))
         return fail("Shared-cache sin must have executable leaf permissions");

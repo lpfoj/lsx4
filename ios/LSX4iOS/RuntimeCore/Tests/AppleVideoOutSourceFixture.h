@@ -2,8 +2,8 @@
 #pragma once
 #include "core/libraries/videoout/buffer.h"
 
-// Exercise real image-cache selection: a same-sized SNORM intermediate has
-// storage-compatible bits but is not the registered UNORM/SRGB scanout.
+
+
 static void TestAppleVideoOutSource(Core::MemoryManager* memory) {
     constexpr u32 bytes=64u<<10;
     const auto physical=memory->Allocate(0,memory->GetTotalDirectSize(),bytes,16u<<10,3);

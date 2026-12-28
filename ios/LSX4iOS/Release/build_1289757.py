@@ -20,7 +20,7 @@ def sha(path):
 
 
 def text(path):
-    # The port preserves code; normalize line endings and whitespace-only lines.
+
     return b"\n".join(line if line.strip() else b"" for line in
                        path.read_bytes().replace(b"\r\n", b"\n").split(b"\n"))
 
@@ -148,7 +148,7 @@ def main():
     assert info == plistlib.loads((reference / "Info.plist").read_bytes())
     assert info["CFBundleVersion"] == "128.9757"
     (app / "Info.plist").write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
-    # These locally saved commands contain signing identity paths, never credentials.
+
     work = Path(summary["linkCommand"]).parents[2]
     sign = json.loads((work / "bloodborne-60fps-20261028/page-mutex-trial/sign-private9565-command.json").read_text())
     sign[-1] = str(app)

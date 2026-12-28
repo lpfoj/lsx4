@@ -24,14 +24,14 @@ GuestMemoryLayout::GuestMemoryLayout(std::size_t bytes, bool needsExecutorHeap):
         unlink(path.c_str());
         if(fcntl(backingFd,F_SETFD,FD_CLOEXEC)!=0 || ftruncate(backingFd,bytes)!=0)
             throw std::runtime_error("Apple sparse backing file setup failed");
-        // Physical storage is sparse. Map only requested views, rather than
-        // consuming another 5-8 GiB of the limited iOS VA before a game starts.
-        // Both allocator owners can need large CPU and GPU heaps. Not using
-        // the Executor heap does not imply that a guest libc fits 3 GiB.
-        // Use the same host-tested primary sizes for both owners, with sparse
-        // on-demand additional ranges if fragmentation leaves no suitable VMA.
-        // Every mapping still preserves its complete requested size and must
-        // fit memory obtained from the host allocator.
+
+
+
+
+
+
+
+
         const std::array<std::size_t,7> candidates = {
             8ULL<<30,6ULL<<30,4672ULL<<20,4608ULL<<20,4ULL<<30,3ULL<<30,2ULL<<30};
         for(const auto candidate : candidates) {
@@ -66,8 +66,8 @@ GuestMemoryLayout::HostRange GuestMemoryLayout::ReserveAdditionalRange(std::size
     if(expectedAddress && (expectedAddress%alignment ||
        expectedAddress>std::numeric_limits<std::uintptr_t>::max()-bytes)) return {};
     const auto reserveBytes=bytes+alignment-page;
-    // Only the host allocator selects new addresses. Never replace a mapping
-    // outside an existing owned arena to satisfy a guest's advisory address.
+
+
     void* raw=mmap(reinterpret_cast<void*>(expectedAddress),reserveBytes,PROT_NONE,MAP_PRIVATE|MAP_ANON,-1,0);
     if(raw==MAP_FAILED) {
         std::fprintf(stderr,"[APPLE_GUEST_RESERVE_FAILED] expected=0x%llx bytes=%zu alignment=%zu errno=%d\n",
@@ -75,8 +75,8 @@ GuestMemoryLayout::HostRange GuestMemoryLayout::ReserveAdditionalRange(std::size
         return {};
     }
     if(expectedAddress && reinterpret_cast<std::uintptr_t>(raw)!=expectedAddress) {
-        // mmap may ignore a hint. Release only the new host-owned mapping;
-        // never replace the region that prevented an adjacent reservation.
+
+
         munmap(raw,reserveBytes);
         return {};
     }
@@ -99,8 +99,8 @@ GuestMemoryLayout::HostRange GuestMemoryLayout::ReserveAdditionalRange(std::size
 bool GuestMemoryLayout::ContainsAdditionalRange(std::uintptr_t address,std::size_t bytes) const {
     if(!bytes || address>std::numeric_limits<std::uintptr_t>::max()-bytes) return false;
     std::shared_lock lock(additionalMutex);
-    // Adjacent host reservations may be merged by the common VMA index.
-    // Permit their union, but stop at the first unowned byte between ranges.
+
+
     const auto end=address+bytes;
     auto cursor=address;
     while(cursor<end) {
@@ -128,8 +128,8 @@ void GuestMemoryLayout::TrimViewsLocked(std::size_t targetBytes,bool idleOnly) {
         }
         if(victim==views.end()) break;
         cachedViewBytes-=victim->second->bytes;
-        // Only the cache reference is dropped. Existing callers own their
-        // mappings until their complete copy/write operation has retired.
+
+
         views.erase(victim);
     }
 }
@@ -157,8 +157,8 @@ BackingSpanLease GuestMemoryLayout::AcquireBackingSpan(std::uint64_t offset,std:
         }
     }
 
-    // Reclaim idle aliases before asking the constrained iOS VM for another
-    // mapping. Active readers and staged writes remain pinned by their leases.
+
+
     if(size<=CacheBudget) TrimViewsLocked(CacheBudget-size,true);
     auto view=std::make_shared<View>();
     void* mapped=mmap(nullptr,size,PROT_READ|PROT_WRITE,MAP_SHARED,backingFd,first);
@@ -180,12 +180,12 @@ BackingSpanLease GuestMemoryLayout::AcquireBackingSpan(std::uint64_t offset,std:
     view->bytes=size;
     view->lastUse=++viewSequence;
 
-    // A large one-off read must not become a permanent alias. Its lease owns
-    // the complete requested span until the caller has finished copying it.
+
+
     if(size>CacheBudget) return {view->address+within,std::move(view)};
 
-    // Keep indexed starts and ends strictly increasing: an older narrow view
-    // must not hide a later wider span from the predecessor lookup above.
+
+
     auto old=views.lower_bound(first);
     decltype(views)::iterator entry;
     if(old!=views.end() && old->first==first) {
@@ -202,8 +202,8 @@ BackingSpanLease GuestMemoryLayout::AcquireBackingSpan(std::uint64_t offset,std:
         covered=views.erase(covered);
     }
     TrimViewsLocked(CacheBudget,true);
-    // Concurrent leases can pin more than the cache budget. Dropping only
-    // cache ownership keeps that budget bounded without unmapping a live span.
+
+
     TrimViewsLocked(CacheBudget,false);
     return {view->address+within,std::move(view)};
 }

@@ -40,7 +40,7 @@ ImageBounds OwningImageBounds() noexcept {
         for (std::uint32_t i = 0; i < header->ncmds; ++i) {
             if (command->cmd == LC_SEGMENT_64) {
                 const auto* segment = reinterpret_cast<const segment_command_64*>(command);
-                // PAGEZERO is a reservation, not part of the loaded host image.
+
                 if (segment->vmsize && segment->initprot != VM_PROT_NONE) {
                     const auto start = segment->vmaddr + slide;
                     result.first = std::min(result.first, start);
@@ -75,9 +75,9 @@ void* MapProcessMemoryBelow4GiB(std::size_t bytes) noexcept {
     const std::uint64_t page = getpagesize();
     if (!bytes || bytes > UINT32_MAX - page) return nullptr;
     const auto rounded = (bytes + page - 1) / page * page;
-    // VM_FLAGS_FIXED without OVERWRITE never replaces an existing host mapping.
-    // An iOS PAGEZERO reservation may make this impossible; the common stack
-    // allocator then uses a full-width pointer. Never remove that reservation.
+
+
+
     for (std::uint64_t candidate = (UINT64_C(1) << 32) - rounded;
          candidate >= std::max<std::uint64_t>(rounded, 0x10000); candidate -= rounded) {
         vm_address_t address = candidate;
@@ -104,9 +104,9 @@ bool WriteProcessGuestMemory(std::uint64_t address, const void* source,
                     static_cast<mach_msg_type_number_t>(bytes)) == KERN_SUCCESS;
 }
 
-// The dispatch entries are called after validation of the guest VMA. The shared
-// page tracker may temporarily protect that VMA to observe CPU accesses to
-// GPU-owned memory. Ordinary checked access APIs above remain non-faulting.
+
+
+
 bool ReadProcessGuestMemoryWithFaultDispatch(std::uint64_t address, void* destination,
                                             std::size_t bytes) {
     if (!destination || !ValidRange(address, bytes)) return false;
@@ -118,9 +118,9 @@ bool WriteProcessGuestMemoryWithFaultDispatch(std::uint64_t address, const void*
                                              std::size_t bytes) {
     if (!source || !ValidRange(address, bytes) || IsProcessImageMemory(address, bytes))
         return false;
-    // A Mach vm_write fails on watched pages without delivering SIGBUS/SIGSEGV
-    // to this process. Match the common host contract: let the installed owner
-    // handle the synchronous write fault and retry the actual store.
+
+
+
     std::copy_n(static_cast<const std::byte*>(source), bytes,
                 reinterpret_cast<std::byte*>(address));
     return true;

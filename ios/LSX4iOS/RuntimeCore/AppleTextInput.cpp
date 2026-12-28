@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "AppleTextInput.h"
-// The older SwiftUI shell does not link the complete shared runtime. Its
-// adapter remains inactive until these optional host UI exports exist.
+
+
 extern "C" uint64_t executor_lsx4_runtime_system_ui_text_session(void) __attribute__((weak_import));
 extern "C" int executor_lsx4_runtime_system_ui_text_session_event(uint64_t,unsigned,const char*,size_t,unsigned) __attribute__((weak_import));
 uint64_t executor_lsx4_apple_text_session(void) {

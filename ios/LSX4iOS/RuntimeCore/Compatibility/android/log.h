@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Android logging API boundary for common runtime sources on Apple hosts.
+
 #pragma once
 #include <stdarg.h>
 enum android_LogPriority {

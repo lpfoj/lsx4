@@ -12,9 +12,9 @@ inline bool OrderedMappedReadbackEnabled() noexcept {
     return enabled;
 }
 
-// The caller keeps the live allocation on its owning GPU thread until the
-// existing synchronous retirement wait returns. Mapping is not an ownership
-// reference. HOST_COHERENT also does not replace a GPU-to-HOST barrier.
+
+
+
 constexpr bool OrderedMappedRangeEligible(bool gpu_owner, bool incomplete_proof,
     bool allocation_valid, bool deleted, bool coherent, std::uint64_t mapped_size,
     std::uint64_t offset, std::uint64_t size) noexcept {

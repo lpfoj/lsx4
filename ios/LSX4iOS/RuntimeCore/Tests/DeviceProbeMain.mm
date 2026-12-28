@@ -28,7 +28,7 @@ std::uint64_t ExecutorGetGuestFlipCount() noexcept;
 namespace AppleOutputResolution {
 struct Profile { int outputWidth,outputHeight,displayMode; };
 inline const Profile& Current() {
-    // Frozen for this game session. Changes in Settings apply on next launch.
+
     static const Profile profile{int([LSX4RenderResolutionSettings width]),
         int([LSX4RenderResolutionSettings height]),AndroidDisplayScaling::FIT};
     return profile;
@@ -73,9 +73,9 @@ extern "C" int executor_lsx4_runtime_set_touchpad(int,float,float);
     const CGFloat scale=self.window.screen.scale ?: UIScreen.mainScreen.scale;
     const auto& profile=AppleOutputResolution::Current();
     const bool fixed=AppleOutputResolution::Enabled() && profile.outputWidth>0 && profile.outputHeight>0;
-    // MoltenVK exposes bounds * contentsScale as VkSurfaceCapabilities.currentExtent.
-    // Keep the fixed Android surface in output-pixel coordinates; the view transform
-    // performs the compositor scaling to Android's measured display rectangle.
+
+
+
     layer.contentsScale=fixed?1.0:scale;
     layer.drawableSize=fixed?CGSizeMake(profile.outputWidth,profile.outputHeight):
         CGSizeMake(self.bounds.size.width*scale,self.bounds.size.height*scale);
@@ -326,8 +326,8 @@ void LSX4RuntimeProbeReportReady() { asm volatile("" ::: "memory"); }
             }
             previousFlips=flips;previousTime=now;
         }];
-        // Controls track simultaneous touches; sampling continues while UIKit
-        // is in its tracking run-loop mode. No screenshots or status dumps.
+
+
         [NSRunLoop.mainRunLoop addTimer:self.frameTimer forMode:NSRunLoopCommonModes];
     }
 #endif
@@ -363,7 +363,7 @@ void LSX4RuntimeProbeReportReady() { asm volatile("" ::: "memory"); }
 #if defined(LSX4_DEVICE_LOCAL_JIT)
                     if(const char* provider=std::getenv("LSX4_JIT_PROVIDER");provider && std::strcmp(provider,"local")==0) {
                         LSX4LocalDetachDebugger();
-                        // Current and FEX must both wait for actual detach before execution.
+
                         for(int attempt=0;attempt<100;++attempt) {
                             int query[]={CTL_KERN,KERN_PROC,KERN_PROC_PID,getpid()};
                             struct kinfo_proc p{};size_t length=sizeof(p);
@@ -425,9 +425,9 @@ void LSX4RuntimeProbeReportReady() { asm volatile("" ::: "memory"); }
 #if defined(LSX4_FULL_CONSOLE_PROBE)
     [self.controls releaseAllButtons];
     if(self.controls) {
-        // Use the same guest-thread/audio pause owner as Android. GPU queue
-        // quiescence across background transitions is verified separately;
-        // pausing CPU producers alone is not proof of a safe GPU drain.
+
+
+
         int result=0;
         const bool started=Vulkan::ExecutorGetGuestFlipCount()>0;
         if(started && !self.lifecyclePaused) {

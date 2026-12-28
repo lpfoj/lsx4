@@ -3,9 +3,9 @@
 #include "video_core/amdgpu/liverpool.h"
 #include "video_core/renderer_vulkan/vk_rasterizer.h"
 
-// Two guest VAs share one physical page. A GPU write through the first VA must
-// be published before the second VA is uploaded, including when the consumer
-// already pins the memory topology. Exercise the real cache and GPU copy path.
+
+
+
 static void TestAppleGpuAliasReadback(Core::MemoryManager* memory) {
     constexpr u32 bytes=16u<<10;
     const auto physical=memory->Allocate(0,memory->GetTotalDirectSize(),bytes,bytes,3);

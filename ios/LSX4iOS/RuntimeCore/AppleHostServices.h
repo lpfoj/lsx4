@@ -6,10 +6,10 @@
 #include <sys/mman.h>
 #include "AppleGuestHeap.h"
 namespace Lsx4::Apple {
-// A reservation preference, not an allocation limit. Larger guest requests
-// still receive their complete page-rounded size, and live chunks stay mapped.
+
+
 inline constexpr std::size_t GuestHeapPreferredChunkBytes = 16 * 1024 * 1024;
-// Opt-in host diagnostic. No queue wait/readback occurs without a request.
+
 using DiagnosticFrameCapture = void (*)(void* image) noexcept;
 void RequestDiagnosticFrameCapture(DiagnosticFrameCapture capture) noexcept;
 DiagnosticFrameCapture TakeDiagnosticFrameCapture() noexcept;

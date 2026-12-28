@@ -5,8 +5,8 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-// A nonzero token identifies a currently focused shared-runtime text field.
-// Zero means no active field or that the linked runtime has no text interface.
+
+
 uint64_t executor_lsx4_apple_text_session(void);
 int executor_lsx4_apple_text_commit(uint64_t session,const char* utf8,size_t bytes);
 int executor_lsx4_apple_text_backspace(uint64_t session,uint32_t count);

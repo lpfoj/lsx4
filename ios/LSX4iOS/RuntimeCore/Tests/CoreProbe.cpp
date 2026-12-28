@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Bounded CPU/host ABI fixture, not a replacement game runtime or HLE library.
+
 #include "executor/dynamic_translation/retiring_execution_core.h"
 #include "executor/dynamic_translation/process_memory.h"
 #include "executor/dynamic_translation/runtime_bridge_api.h"
@@ -27,8 +27,8 @@
 extern "C" int LSX4MissingOptionalBackendProbe() __attribute__((weak_import));
 
 unsigned LSX4RunSharedHleAbiProbe(void* storage);
-// This isolated CPU harness has no guest kernel. FullConsoleRuntimeProbe owns
-// the real positive signal-delivery/continuation contract.
+
+
 extern "C" int executor_lsx4_android_dispatch_deferred_guest_signal(
     std::int32_t,std::int32_t,std::int32_t,std::int32_t,std::uint32_t,
     std::uint64_t,std::uint64_t,std::int32_t) { return 0; }
@@ -72,8 +72,8 @@ extern "C" void executor_lsx4_android_register_guest_readable_range(const void* 
 extern "C" void executor_lsx4_android_note_guest_stack_window(const void* p, std::size_t n, const char* label) {
     executor_lsx4_android_register_guest_readable_range(p,n,label);
 }
-// Apple HLE slabs can sit below the legacy high-address heuristic. Exercise
-// the same exact slab route with a low, synthetic thunk in this CPU fixture.
+
+
 extern "C" std::uint64_t executor_jit_ensure_hle_thunk_slab() { return TestThunk; }
 extern "C" std::uint64_t executor_jit_hle_thunk_slab_base() { return TestThunk; }
 extern "C" std::uint64_t executor_jit_hle_thunk_slab_size() { return 1024; }
@@ -84,7 +84,7 @@ extern "C" int executor_jit_lookup_hle_thunk(std::uint64_t a, std::uint64_t* nat
 }
 extern "C" int executor_jit_lookup_leaf_hle_thunk(std::uint64_t, std::uint64_t* native) {
     if (native) *native = 0;
-    return 0; // The fixture registers no leaf functions.
+    return 0;
 }
 extern "C" int executor_jit_hle_thunk_returns_zero(std::uint64_t) { return 0; }
 extern "C" int executor_jit_classify_hle_thunk(std::uint64_t a) { return executor_jit_lookup_hle_thunk(a,nullptr) ? 2 : 0; }
@@ -96,11 +96,11 @@ extern "C" int executor_jit_hle_fp_bridge_selftest() { throw std::runtime_error(
 namespace Lsx4::Translation {
 static HleLeafOutcome RejectFixtureLeaf(std::uint64_t, std::uint64_t, std::uint64_t,
     std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t) {
-    return {}; // Correct negative lookup ABI: x0=value, x1=accepted.
+    return {};
 }
 static std::uint64_t UnexpectedResolvedLeaf(std::uint64_t, std::uint64_t, std::uint64_t,
     std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t) {
-    std::abort(); // No fixture registered this route; do not manufacture a result.
+    std::abort();
 }
 std::uintptr_t SelectiveLeafBridgeEntry() noexcept { return reinterpret_cast<std::uintptr_t>(&RejectFixtureLeaf); }
 std::uintptr_t ResolvedLeafBridgeEntry() noexcept { return reinterpret_cast<std::uintptr_t>(&UnexpectedResolvedLeaf); }
@@ -152,7 +152,7 @@ int LSX4RunSharedCoreProbe(bool interpreter) {
                   "native semantic descriptor storage/lifetime contract");
         }
 
-        // sum 1..n with native loop branches, store through guest pointer, return.
+
         const std::array<std::uint8_t,18> sum{0x31,0xc0,0x48,0x85,0xff,0x74,0x08,
             0x48,0x01,0xf8,0x48,0xff,0xcf,0x75,0xf8,0x48,0x89,0x06};
         std::memcpy(memory,sum.data(),sum.size()); memory[sum.size()] = 0xc3;
@@ -163,10 +163,10 @@ int LSX4RunSharedCoreProbe(bool interpreter) {
         Check(result==50005000 && scratch==result,"loop/memory/native return mismatch");
 
         if (!interpreter && std::getenv("LSX4_TEST_FROZEN_LOOKUP")) {
-            // A read-only holder of the configuration mutex must not serialize
-            // already compiled dispatch. No configuration is changed while the
-            // guest executes; the pre-launch Frozen() contract still applies.
-            // The deadline releases the old implementation instead of hanging.
+
+
+
+
             std::atomic<bool> held{false}, finished{false}, timedOut{false};
             std::thread holder([&] {
                 std::unique_lock lock{Executor::CpuTuning::ProfileMutex()};
@@ -191,7 +191,7 @@ int LSX4RunSharedCoreProbe(bool interpreter) {
                          static_cast<unsigned long long>(repeated));
         }
 
-        // Indirect guest call crosses the shared HLE continuation machinery.
+
         const std::array<std::uint8_t,4> prefix{0x48,0x83,0xec,0x08};
         std::memcpy(memory+64,prefix.data(),prefix.size());
         memory[68]=0x48; memory[69]=0xb8;
@@ -201,8 +201,8 @@ int LSX4RunSharedCoreProbe(bool interpreter) {
         call.arg_count=6; call.args={1,2,3,4,5,6,0,0};
         const auto hleResult=DispatchGuestOnArm64(reinterpret_cast<std::uint64_t>(memory+64),call);
         Check(hleResult==183 && hleCalls==1,"HLE arguments/return continuation mismatch");
-        // Imported libc functions may resolve directly to a native Mach-O
-        // wrapper, outside the synthetic thunk slab and below 1 TiB.
+
+
         const auto nativeHle = reinterpret_cast<std::uint64_t>(&TestHle);
         Check((nativeHle >> 40u)==0 && (nativeHle<TestThunk || nativeHle-TestThunk>=1024),
               "raw native HLE fixture must exercise the low address outside the slab");
@@ -212,9 +212,9 @@ int LSX4RunSharedCoreProbe(bool interpreter) {
         Check(rawHleResult==183 && hleCalls==2,"raw native HLE arguments/return continuation mismatch");
         const auto typedAbiCases=LSX4RunSharedHleAbiProbe(memory+2048);
         if(!interpreter) {
-            // Android's Giga profile permits 512 instructions: valid x86
-            // blocks can exceed a 2-KiB validation scratch buffer. Exercise
-            // the actual decoder/validator/native executor with 3010+ bytes.
+
+
+
             auto* giga=static_cast<std::uint8_t*>(mmap(nullptr,page,
                 PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANON,-1,0));
             Check(giga!=MAP_FAILED,"Giga fixture mapping");
@@ -235,11 +235,11 @@ int LSX4RunSharedCoreProbe(bool interpreter) {
             Check(DispatchGuestOnArm64(reinterpret_cast<std::uint64_t>(giga),noArgs)==replacement,
                 "Giga witness must detect a code mutation beyond the old 2-KiB boundary");
             Executor::CpuTuning::SetForTesting(previous);
-            // Published witnesses retain guest addresses for their lifetime.
-            // Keep this one bounded page until the fixture process exits.
+
+
         }
-        // Probe canonical guest VA availability with one untouched page at a
-        // time. FIXED without OVERWRITE cannot replace an existing mapping.
+
+
         std::string addressSpace="[";
         for(const std::uint64_t requested : {UINT64_C(0x200000000),UINT64_C(0x800000000),
             UINT64_C(0x1000000000),UINT64_C(0x2000000000),UINT64_C(0x3000000000),
@@ -283,7 +283,7 @@ int LSX4RunSharedCoreProbe(bool interpreter) {
 
         ScalarI64BoundaryFixture::Run(memory+8192,Check);
 
-        // Real packed integer SIMD guest instructions, including lane wraparound.
+
         const std::array<std::uint8_t,19> vectorCode{
             0xf3,0x0f,0x6f,0x07, 0xf3,0x0f,0x6f,0x0e,
             0x66,0x0f,0xfe,0xc1, 0xf3,0x0f,0x7f,0x02, 0x8b,0x02,0xc3};
@@ -297,9 +297,9 @@ int LSX4RunSharedCoreProbe(bool interpreter) {
         std::array<std::uint32_t,4> vectorOutput{};std::memcpy(vectorOutput.data(),memory+1136,16);
         Check(vectorResult==6 && vectorOutput==std::array<std::uint32_t,4>{6,1,0x80000000,0x7fffffff},
               "packed SIMD guest lane/overflow mismatch");
-        // Streaming PS/PD stores are bit transfers. Exercise both encodings
-        // and widths, surrounding memory, and the untouched source YMM upper
-        // half through the real decoder and execution path.
+
+
+
         struct StreamingStore { const char* name; std::vector<std::uint8_t> opcode; std::size_t width; };
         const std::array<StreamingStore,6> streamingStores{{
             {"movntps128",{0x0f,0x2b,0x06},16},
@@ -311,11 +311,11 @@ int LSX4RunSharedCoreProbe(bool interpreter) {
         }};
         for(std::size_t index=0;index<streamingStores.size();++index) {
             const auto& test=streamingStores[index];
-            std::vector<std::uint8_t> code{0xc5,0xfc,0x10,0x07}; // vmovups ymm0,[rdi]
+            std::vector<std::uint8_t> code{0xc5,0xfc,0x10,0x07};
             code.insert(code.end(),test.opcode.begin(),test.opcode.end());
             const std::array<std::uint8_t,13> tail{
-                0xc5,0xfc,0x11,0x02, // vmovups [rdx],ymm0
-                0x0f,0xae,0xf8,      // sfence
+                0xc5,0xfc,0x11,0x02,
+                0x0f,0xae,0xf8,
                 0xb8,0x07,0,0,0,0xc3};
             code.insert(code.end(),tail.begin(),tail.end());
             auto* entry=memory+512+index*64;
@@ -345,7 +345,7 @@ int LSX4RunSharedCoreProbe(bool interpreter) {
             static_cast<unsigned long long>(compactGuestBytes));
         probeReport=report;
         std::puts(report);
-        // Keep mappings alive through the core's translation-cache destructor.
+
         return 0;
     } catch(const std::exception& error) {
         probeReport=std::string("failed: ")+error.what();

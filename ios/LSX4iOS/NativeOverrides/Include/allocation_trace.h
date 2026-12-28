@@ -4,8 +4,8 @@
 #include <cstdlib>
 #include <cstring>
 namespace Lsx4::Diagnostics {
-// Allocation statistics/stack walks are diagnostic work, never required for
-// GPU memory admission, stream protection, barriers or readback correctness.
+
+
 inline bool AllocationTraceEnabled() {
     static const bool enabled=[] {
         const auto* value=std::getenv("EXECUTOR_TRACE_GPU_ALLOCATIONS");

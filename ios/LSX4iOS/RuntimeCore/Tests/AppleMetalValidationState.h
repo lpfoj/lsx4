@@ -4,9 +4,9 @@
 #include <cstdio>
 #include <cstdlib>
 
-// A requested environment setting is not evidence that shader instrumentation
-// was activated. Query a pipeline using the default policy, without forcing its
-// descriptor to opt in. This is diagnostic-only and never submits GPU work.
+
+
+
 extern "C" void LSX4CheckAppleMetalValidationState() {
     const char* requested=std::getenv("MTL_SHADER_VALIDATION");
     if(!requested || std::strtol(requested,nullptr,10)==0) return;

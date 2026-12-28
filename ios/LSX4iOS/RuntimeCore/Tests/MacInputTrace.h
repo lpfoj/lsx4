@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Bounded, explicit host input events, delivered through the shared pad API.
+
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -12,16 +12,16 @@ static void StartMacInputPipe() {
     const std::string path=setting;
     std::thread([path] {
         const auto started=std::chrono::steady_clock::now();
-        // Blocking FIFO reads consume no CPU between commands. This control
-        // channel is only enabled by the host test harness, never the app.
+
+
         FILE* input=std::fopen(path.c_str(),"r");
         if(!input) return;
         std::setvbuf(input,nullptr,_IONBF,0);
         char line[128];
         while(std::fgets(line,sizeof(line),input)) {
             if(std::string(line)=="capture\n" && std::getenv("LSX4_PROBE_CAPTURE_DIR")) {
-                // Explicit readback outside the benchmark window can verify
-                // the ending scene without continuous screenshot overhead.
+
+
                 Lsx4::Apple::RequestDiagnosticFrameCapture(CaptureAppleFrame);
                 std::fprintf(stderr,"[APPLE_CAPTURE_ON_DEMAND] performanceRun=0\n");
                 continue;

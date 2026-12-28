@@ -60,7 +60,7 @@ struct CompiledGraphicsShader {
   bool reflectedViewportY{};
   std::array<std::uint8_t, 128> pushConstants{};
 };
-// Bounded direct-descriptor route. Fetch/SRT, extra stages and shader memory
-// writes are rejected before any guest memory is handed to the shared compiler.
+
+
 CompiledGraphicsShader CompileGraphicsShader(const GraphicsShaderInput &input);
-} // namespace Lsx4::Apple
+}

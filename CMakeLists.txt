@@ -16,11 +16,11 @@ if (NOT ANDROID)
     message(FATAL_ERROR "LSX4 native runtime must be configured with the Android NDK toolchain")
 endif()
 
-# arm64-v8a includes ARMv8.0 devices without LSE. A cached -march=armv8.2-a
-# previously emitted LDADD even in static constructors, before feature probing
-# or the Java error UI could run. Keep the host image at the Android baseline;
-# outlined atomics retain the runtime-selected LSE fast path on newer devices.
-# Guest JIT feature selection remains separate and still uses actual HWCAP.
+
+
+
+
+
 if(ANDROID_ABI STREQUAL "arm64-v8a")
     set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
     add_compile_options(
@@ -28,11 +28,11 @@ if(ANDROID_ABI STREQUAL "arm64-v8a")
         "$<$<COMPILE_LANGUAGE:C,CXX>:-moutline-atomics>")
 endif()
 
-# The packaged arm64 runtime supports Android 8.0+ (API 26). Building it against
-# a newer Bionic silently permits newer ELF imports and TLS relocations: such a
-# library packages normally but fails in the Android 8/9 linker before our
-# runtime can report an error. Keep the compile-time ABI equal to the app's
-# minSdk; optional newer Android APIs must be resolved dynamically at runtime.
+
+
+
+
+
 if(DEFINED ANDROID_PLATFORM)
     string(REGEX REPLACE "^android-" "" LSX4_ANDROID_PLATFORM_LEVEL
            "${ANDROID_PLATFORM}")
@@ -425,10 +425,10 @@ add_library(lsx4_executor_android SHARED
     src/executor/runtime_death_catcher.cpp
 )
 
-# Arm ASR's generic library ships prebuilt Vulkan shader permutations, so the
-# Android runtime does not need the Windows-only FidelityFX shader compiler.
-# Keep the upstream implementation in its own warning-isolated target and link
-# the official Vulkan backend into the PS4 presenter.
+
+
+
+
 set(LSX4_ARM_ASR_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/externals/arm-asr")
 add_library(lsx4_arm_asr STATIC
     "${LSX4_ARM_ASR_ROOT}/src/shared/ffxm_assert.cpp"
@@ -440,8 +440,8 @@ add_library(lsx4_arm_asr STATIC
     "${LSX4_ARM_ASR_ROOT}/src/backends/vk/ffxm_vk.cpp")
 target_compile_definitions(lsx4_arm_asr PRIVATE FFXM_FSR=1)
 if(ANDROID)
-    # The generic backend's physical-device calls must use the same instance
-    # dispatch as its selected device, not Android's unrelated system loader.
+
+
     target_compile_definitions(lsx4_arm_asr PRIVATE
         vkEnumerateDeviceExtensionProperties=lsx4ArmAsrEnumerateDeviceExtensionProperties
         vkGetPhysicalDeviceMemoryProperties=lsx4ArmAsrGetPhysicalDeviceMemoryProperties
@@ -467,13 +467,13 @@ if(LSX4_EXTERNAL_FUNNEL_BASELINE_COMPAT)
         LSX4_EXTERNAL_FUNNEL_BASELINE_COMPAT=1)
 endif()
 
-# LSX4_NATIVE_SIMD_EXTENDED is deliberately NOT defined for the PS4 target.
-# The lowerings it gates are FMA3 and AVX2 shapes, and the PS4's Jaguar has
-# neither, so a PS4 guest never issues them - the code would be dead. Enabling it
-# here once cost a 0-FPS regression at 89.9 s for no measurable gain, because the
-# only instructions Jaguar does have behind that gate, SSE4a EXTRQ/INSERTQ, share
-# it with MONITORX/MWAITX. Re-enable only EXTRQ/INSERTQ, on their own gate, and
-# only after confirming a PS4 guest actually executes them.
+
+
+
+
+
+
+
 
 if(LSX4_ENABLE_PS5_DESKTOP_PATH)
     lsx4_define_ps5_desktop_profile()
@@ -513,8 +513,8 @@ if(LSX4_ENABLE_PS5_DESKTOP_PATH)
         "${LSX4_GEN5_TRANSLATOR_GENERATED_DIR}/cmake_config.h"
         @ONLY)
 
-    # PS5-only font backend. Immutable official FreeType 2.14.3 source; never
-    # linked into the PS4/FEX runtime. Memory-face parsing owns a bounded copy.
+
+
     include(FetchContent)
     set(FT_DISABLE_ZLIB ON CACHE BOOL "" FORCE)
     set(FT_DISABLE_BZIP2 ON CACHE BOOL "" FORCE)
@@ -560,8 +560,8 @@ if(LSX4_ENABLE_PS5_DESKTOP_PATH)
     target_include_directories(lsx4_executor_ps5_android PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${LSX4_ARM_DESKTOP_SOURCE_DIR}")
-    # Both macros here: the PS5 target keeps its behavioural branches and must
-    # also keep the lowerings once they move onto the narrower gate.
+
+
     target_compile_definitions(lsx4_executor_ps5_android PRIVATE
         LSX4_PS5_DESKTOP_PATH=1
         LSX4_NATIVE_SIMD_EXTENDED=1)
@@ -571,8 +571,8 @@ if(LSX4_ENABLE_PS5_DESKTOP_PATH)
     target_link_libraries(lsx4_executor_ps5_android PRIVATE freetype)
     option(LSX4_PS5_SPIRV_OPTIMIZER "Build opt-in PS5-only validated SPIR-V optimizer candidate" OFF)
     if(LSX4_PS5_SPIRV_OPTIMIZER)
-        # Matches NDK's tested v2022.4 optimizer. Immutable source+dependency,
-        # isolated from PS4/FEX, no executable or test dependency downloads.
+
+
         FetchContent_Declare(lsx4_ps5_spirv_headers
             URL https://codeload.github.com/KhronosGroup/SPIRV-Headers/tar.gz/85a1ed200d50660786c1a88d9166e871123cce39
             URL_HASH SHA256=9729304d0915e758c5ea2a1c60b55a123d976f172c0a8dae3162ad23c77ef33b)
@@ -609,9 +609,9 @@ option(LSX4_GPUCOMM_THIN_LTO_AB
 if(LSX4_GPUCOMM_THIN_LTO_AB AND ANDROID AND
    CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$" AND
    CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo|MinSizeRel)$")
-    # L67: remove opaque translation-unit boundaries on the measured native
-    # critical path. Preserve the configured ISA, memory model and Vulkan routes.
-    # This is an opt-in build experiment, not a portable shipping profile.
+
+
+
     set(LSX4_GPUCOMM_LTO_UNITS
         core/memory.cpp
         video_core/amdgpu/liverpool.cpp

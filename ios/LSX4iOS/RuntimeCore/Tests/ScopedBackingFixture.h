@@ -6,8 +6,8 @@
 #include <memory>
 #include <unistd.h>
 
-// The same observable ownership contract is checked against the compact bridge
-// and the live common AddressSpace. The caller owns at least 96 MiB of backing.
+
+
 namespace ScopedBackingFixture {
 template<class Space, class Check>
 void RunLeases(Space& space, std::uint64_t physical, Check check) {

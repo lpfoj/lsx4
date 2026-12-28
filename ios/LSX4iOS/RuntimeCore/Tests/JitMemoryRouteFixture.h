@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Exercise the public JIT helpers through real Core::Memory ownership checks.
+
 #pragma once
 #include "executor/dynamic_translation/retiring_execution_core.h"
 #include "executor/dynamic_translation/process_memory.h"
@@ -60,8 +60,8 @@ static void Run(Core::MemoryManager* memory,void* first,void* alias,std::size_t 
             *static_cast<u64*>(alias)==marker,"JIT store accepted a logically read-only VMA");
     Require(memory->Protect(address,bytes,Core::MemoryProt::CpuReadWrite)==0,
             "JIT logical permissions restore failed");
-    // Aliases can be adjacent, so their boundary alone is a valid readable range.
-    // Create an explicit logical guard to test complete-range permission checks.
+
+
     void* boundary{};
     Require(memory->MapMemory(&boundary,Core::DEFAULT_MAPPING_BASE,2*bytes,
             Core::MemoryProt::CpuReadWrite,Core::MemoryMapFlags{},Core::VMAType::Flexible,
@@ -85,9 +85,9 @@ static void Run(Core::MemoryManager* memory,void* first,void* alias,std::size_t 
     const bool rejectedRead=Rejects([&]{(void)Executor::Jit::LoadGuestScalar(unownedAddress,8);});
     const bool rejectedWrite=Rejects([&]{Executor::Jit::StoreGuestScalar(unownedAddress,0,8);});
     const bool untouched=*static_cast<u64*>(unowned)==marker;
-    // Code inspection also reads generated HLE stubs outside guest VMAs.
-    // Decoding those bytes must not grant data-access authority to the mapping.
-    const unsigned char stub[]={0x31,0xc0,0xc3}; // xor eax,eax; ret
+
+
+    const unsigned char stub[]={0x31,0xc0,0xc3};
     std::memset(unowned,0xcc,16);std::memcpy(unowned,stub,sizeof(stub));
     const auto decoded=Executor::Jit::DecodeGuestBasicRegion(unownedAddress,2);
     const bool decodedStub=decoded.instructions.size()==2 &&

@@ -966,10 +966,10 @@ struct MutexWaitSnapshot {
 static std::mutex g_mutex_wait_snapshot_lock;
 static std::unordered_map<Pthread*, MutexWaitSnapshot> g_mutex_wait_snapshots;
 
-// Pending-signal insertion/removal keeps exclusive ownership. A normal HLE
-// enter/leave only updates state owned by its current guest thread and reads
-// the protected pending set, so A840 may let those readers proceed in
-// parallel. The default remains the legacy exclusive lock for every host.
+
+
+
+
 static std::shared_mutex g_mono_suspend_pending_signal_lock;
 static std::unordered_set<Pthread*> g_mono_suspend_pending_sigusr1;
 
@@ -991,9 +991,9 @@ static bool ExecutorFexHlePerThreadStateLockEnabled() {
 
 static bool ExecutorFexHleAtomicStateEnabled() {
 #if defined(LSX4_APPLE_RUNTIME)
-    // Apple Current shares the established target-owned pending/wake protocol.
-    // Dispatcher polling must never acquire the global pending-set lock on a
-    // normal block with no signal. Android profiles keep their existing choice.
+
+
+
     return true;
 #endif
     static const bool enabled = [] {
@@ -1033,9 +1033,9 @@ static bool ExecutorFexHlePendingMirrorEnabled() {
     return enabled;
 }
 
-// Signal-set writers always hold the global lock first.  On the exact
-// per-thread path they then take only the addressed guest thread's state lock;
-// the returned deferred lock stays empty on the legacy path.
+
+
+
 static std::unique_lock<std::mutex> LockFexHleTargetStateForSignal(Pthread* target) {
     std::unique_lock<std::mutex> state_lock(target->fex_hle_state_lock,
                                             std::defer_lock);
@@ -1199,10 +1199,10 @@ static void ClearMonoSuspendAbbaSignalState(Pthread* target) {
         g_mono_suspend_resume_event_waiters.erase(target);
     }
     {
-        // A successful safe-point has already consumed its canonical entry.
-        // If an internal failure/requeue published a new pending signal while
-        // the atomic delivery bit was held, delivery finish must preserve it.
-        // Legacy paths retain their original cleanup contract.
+
+
+
+
         const bool preserve_atomic_requeue =
             ExecutorFexHleAtomicStateEnabled()
                 ? (target->fex_hle_atomic_flags.load(std::memory_order_acquire) &
@@ -1377,11 +1377,11 @@ static ExecutorAlertableMutexPollingMode ExecutorAlertableMutexPollingModeFor(
         return ExecutorAlertableMutexPollingMode::None;
     }
 
-    // A committed-FEX HLE target cannot service a backend-queued signal while
-    // blocked in TimedMutex::lock().  Its published dispatch depth is protected
-    // by the same lock as the pending SIGUSR1 set, so a non-zero value is the
-    // backend-generic proof needed to use the existing target-thread polling
-    // safe-point.  JIT and non-HLE FEX mutexes retain the direct lock path.
+
+
+
+
+
     if (ExecutorFexHleAtomicStateEnabled()) [[likely]] {
         return current_thread->fex_hle_atomic_depth.load(std::memory_order_acquire) != 0
                    ? ExecutorAlertableMutexPollingMode::CommittedFexHle
@@ -1593,12 +1593,12 @@ static MonoSignalSafePointResult RunPendingMonoSuspendSigusr1AtSafePoint(Pthread
             return aggregate_result;
         }
 
-        // Delivery ownership belongs to the safe-point itself, not only to an
-        // HLE enter/leave caller.  A target can also reach this function from a
-        // contended PS4 mutex or an explicit guest poll.  Publishing Delivery
-        // across the complete guest handler recreates standard SIGUSR1
-        // masking: one same-number signal may remain pending while the current
-        // handler executes, and further sends coalesce with that pending one.
+
+
+
+
+
+
         if (ExecutorFexHleAtomicStateEnabled()) [[likely]] {
             target->fex_hle_atomic_flags.fetch_or(
                 FexHleSigusr1DeliveryBit, std::memory_order_acq_rel);
@@ -1620,8 +1620,8 @@ static MonoSignalSafePointResult RunPendingMonoSuspendSigusr1AtSafePoint(Pthread
             });
         }
 
-        // A failed/deferred handler requeues its signal for a later safe-point;
-        // retrying it in-place could spin while the blocking condition remains.
+
+
         if (aggregate_result != MonoSignalSafePointResult::HandledContinue) {
             return aggregate_result;
         }
@@ -1675,8 +1675,8 @@ extern "C" int executor_live_mono_fex_hle_dispatch_enter(void* guest_thread) {
                 if (target->fex_hle_atomic_flags.compare_exchange_weak(
                         flags, desired, std::memory_order_acq_rel,
                         std::memory_order_acquire)) {
-                    // The pending bit is not cleared here. Canonical consume
-                    // owns that transition under the global signal-set lock.
+
+
                     drain_pending_signal = true;
                     break;
                 }
@@ -1684,10 +1684,10 @@ extern "C" int executor_live_mono_fex_hle_dispatch_enter(void* guest_thread) {
         }
     } else {
         depth_overflow = WithFexHleDispatchStateLock(target, [&] {
-            // Marking a committed-FEX Mono SIGUSR1 and publishing the first HLE
-            // entry share this lock.  Therefore a signal posted while the target is
-            // in guest code is either consumed here before the native call starts,
-            // or is observed by the already-published HLE wait/leave safe-point.
+
+
+
+
             if (target->fex_hle_dispatch_depth == std::numeric_limits<u32>::max()) {
                 return true;
             }
@@ -1696,9 +1696,9 @@ extern "C" int executor_live_mono_fex_hle_dispatch_enter(void* guest_thread) {
                 dispatch_depth == 1 && !target->fex_hle_sigusr1_delivery_in_progress &&
                 HasMonoSuspendSigusr1PendingLocked(target);
             if (drain_pending_signal) {
-                // Keep depth published while the guest handler executes.  Any HLE
-                // entered recursively by that handler becomes depth two and cannot
-                // recursively consume the same standard (coalesced) signal.
+
+
+
                 target->fex_hle_sigusr1_delivery_in_progress = true;
             }
             return false;
@@ -1716,11 +1716,11 @@ extern "C" int executor_live_mono_fex_hle_dispatch_enter(void* guest_thread) {
 
     if (ExecutorFexHleAtomicStateEnabled()) [[likely]] {
         for (;;) {
-            // A same-number standard signal posted while its handler is
-            // returning becomes one pending delivery on PS4.  Finish the
-            // current delivery, then claim that follow-up before entering the
-            // native HLE body.  This matters when that body is a blocking wait:
-            // its eventual leave is not an adequate next signal safe-point.
+
+
+
+
+
             target->fex_hle_atomic_flags.fetch_and(
                 ~FexHleSigusr1DeliveryBit, std::memory_order_acq_rel);
             dispatch_depth =
@@ -1729,11 +1729,11 @@ extern "C" int executor_live_mono_fex_hle_dispatch_enter(void* guest_thread) {
                 return -1;
             }
             if (safe_point_result != MonoSignalSafePointResult::HandledContinue) {
-                // The safe-point requeued a delivery that cannot run in the
-                // current context (for example while a runtime lock is held).
-                // Keep the single standard signal pending and let a later
-                // boundary retry it; reclaiming it here would busy-loop in the
-                // same unsafe context.
+
+
+
+
+
                 break;
             }
 
@@ -1813,11 +1813,11 @@ executor_live_mono_try_mark_pending_sigusr1_for_fex_hle_thread(void* guest_threa
     bool coalesced_with_pending = false;
     u32 dispatch_depth = 0;
     {
-        // This function is called only after the caller has proved committed
-        // FEX signal ownership.  Give this Mono kernel SIGUSR1 one owner even
-        // when the target is currently in guest code: the next first HLE entry
-        // consumes it before invoking native code, while an already-published
-        // HLE dispatch consumes it from its wait/leave safe-point.
+
+
+
+
+
         std::scoped_lock lock(g_mono_suspend_pending_signal_lock);
         const auto state_lock = LockFexHleTargetStateForSignal(target);
         if (ExecutorFexHleAtomicStateEnabled()) [[likely]] {
@@ -1828,10 +1828,10 @@ executor_live_mono_try_mark_pending_sigusr1_for_fex_hle_thread(void* guest_threa
             dispatch_depth = target->fex_hle_dispatch_depth;
             delivery_in_progress = target->fex_hle_sigusr1_delivery_in_progress;
         }
-        // PS4 standard-signal semantics permit one pending instance while the
-        // previous handler is executing.  The canonical set naturally
-        // coalesces additional sends, but Delivery must not erase the first
-        // follow-up suspend request.
+
+
+
+
         const auto [it, inserted] = g_mono_suspend_pending_sigusr1.insert(target);
         (void)it;
         SetFexHleSigusr1PendingLocked(target);
@@ -1917,9 +1917,9 @@ extern "C" int executor_live_mono_fex_hle_dispatch_leave(void* guest_thread) {
 
             const bool drain_pending_signal = HasMonoSuspendSigusr1PendingLocked(target);
             if (!drain_pending_signal) {
-                // The zero transition is atomic with both a sender's local mark and
-                // the next first-entry check.  A later signal remains locally owned
-                // and cannot be stranded in the FEX backend while native HLE runs.
+
+
+
                 target->fex_hle_dispatch_depth = 0;
                 return LeavePreparation{0, false};
             }
@@ -1931,16 +1931,16 @@ extern "C" int executor_live_mono_fex_hle_dispatch_leave(void* guest_thread) {
         return preparation.direct_result;
     }
 
-    // Keep depth at one while the existing pending safe-point runs.  Mono's
-    // guest handler can itself enter HLE; such a nested dispatch becomes depth
-    // two and returns to one without recursively draining the same SIGUSR1.
+
+
+
     MonoSignalSafePointResult safe_point_result =
         RunPendingMonoSuspendSigusr1AtSafePoint(target, nullptr);
 
     if (ExecutorFexHleAtomicStateEnabled()) [[likely]] {
         for (;;) {
-            // Finish never clears Pending: consume owns it and a failed-handler
-            // requeue which arrived during delivery must survive this transition.
+
+
             target->fex_hle_atomic_flags.fetch_and(
                 ~FexHleSigusr1DeliveryBit, std::memory_order_acq_rel);
             const u32 previous_depth = target->fex_hle_atomic_depth.fetch_sub(
@@ -1950,18 +1950,18 @@ extern "C" int executor_live_mono_fex_hle_dispatch_leave(void* guest_thread) {
                 return -1;
             }
             if (safe_point_result != MonoSignalSafePointResult::HandledContinue) {
-                // Deferred delivery remains pending after this boundary closes.
-                // The next first HLE entry is the next eligible safe-point.
+
+
                 break;
             }
 
-            // Delivery and depth are intentionally separate lock-free words.  A
-            // sender may therefore publish a standard PS4 signal after Delivery
-            // is cleared but before this leave publishes depth zero.  That sender
-            // observed an active HLE boundary, so the boundary must not strand its
-            // signal in guest code.  Reclaim depth zero only when Pending proves
-            // that exact close-window race; a signal published after the zero
-            // transition remains owned by the next first HLE entry.
+
+
+
+
+
+
+
             u32 flags = target->fex_hle_atomic_flags.load(std::memory_order_acquire);
             if ((flags & FexHleSigusr1PendingBit) == 0) {
                 break;
@@ -4020,9 +4020,9 @@ s32 PthreadMutex::SelfLock(const OrbisKernelTimespec* abstime, u64 usec) {
 }
 
 #if defined(LSX4_APPLE_RUNTIME)
-// Plain guest mutexes have no spin phase; titles whose job queues hand over
-// microsecond critical sections set LSX4_CLAUDE_MUTEX_SPIN to spin briefly
-// before parking the host thread.
+
+
+
 static int ClaudeDefaultMutexSpins() {
     static const int spins = [] {
         const char* value = std::getenv("LSX4_CLAUDE_MUTEX_SPIN");
@@ -4091,10 +4091,10 @@ s32 PthreadMutex::Lock(const OrbisKernelTimespec* abstime, u64 usec, void* guest
                 EraseMutexWaitSnapshot(curthread, this);
             }
         } else if (!m_lock.try_lock()) {
-            // Preserve the uncontended mutex fast path.  The bounded wait is
-            // paid only after a committed-FEX HLE target proves real
-            // contention and therefore needs an alertable target-thread safe
-            // point while parked.
+
+
+
+
             if (alertable_mode == ExecutorAlertableMutexPollingMode::CommittedFexHle) {
                 while (!m_lock.try_lock_for(std::chrono::milliseconds(1))) {
                     (void)RunPendingMonoSuspendSigusr1AtSafePoint(curthread, guest_cell);

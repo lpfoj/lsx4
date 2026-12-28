@@ -6,9 +6,9 @@
 #include <sys/mman.h>
 
 namespace Lsx4::Apple {
-// A chunk may be smaller than the preferred host reservation, never smaller
-// than the guest request. Callers retain all published chunks for their normal
-// lifetime and register the actual successful capacity with guest readers.
+
+
+
 template<class Mapper>
 void* MapGuestHeapChunkUsing(std::size_t minimum, std::size_t preferred,
                             std::size_t page, std::size_t& capacity, Mapper map) {

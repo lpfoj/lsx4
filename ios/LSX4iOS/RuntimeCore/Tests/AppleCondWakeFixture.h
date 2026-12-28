@@ -12,9 +12,9 @@ using namespace Libraries::Kernel;
 using namespace std::chrono_literals;
 
 static void Run() {
-    // Use the real guest mutex/condition/sleepqueue implementation. A host wake
-    // is not a condition signal: the waiter must remain queued and reacquire
-    // its recursive mutex only when signalled or when its deadline expires.
+
+
+
     Pthread main_thread{}, waiter{};
     SleepQueue queue{};
     waiter.sleepqueue=&queue;
@@ -57,16 +57,16 @@ static void Run() {
             SleepqUnlock(&cond);
             return result;
         });
-        // Post repeatedly until a wake is consumed after ClearWake. Merely
-        // observing queue insertion does not prove the worker is parked yet.
+
+
         const bool spurious=queued && until([&] {
             if(waiter.spurious_cond_wakes.load()>wakes) return true;
             waiter.PostWake("fixture-spurious");
             return false;
         });
         const bool premature=done.load();
-        // This intentionally races the backoff after a spurious wake. A
-        // signal that removes wchan must not be consumed by the next sleep.
+
+
         const int signalled=cond.Signal(nullptr);
         const bool completed=until([&]{return done.load();});
         if(!completed) waiter.PostWake("fixture-timeout-recovery");
@@ -76,7 +76,7 @@ static void Run() {
         Require(waiter.sleepqueue==&queue && !cond.has_user_waiters,
                 "Condition wake leaked its sleepqueue");
     }
-    // Timeout is a real guest result and still restores recursive ownership.
+
     Current waiter_current{&waiter};
     Require(mutex.Lock(nullptr)==0 && mutex.Lock(nullptr)==0,
             "Timed condition fixture mutex lock failed");

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Actual trace parser/scheduler with immediate controlled dispatch, no device.
+
 #import <Foundation/Foundation.h>
 #include <cassert>
 #include <fstream>
@@ -32,10 +32,10 @@ int main(int argc,char** argv){@autoreleasepool{
  for(auto block:scheduled)block();assert(calls.size()==4&&calls.back().action=="submit"&&calls[1].count==1);
  scheduled.clear();calls.clear();active=7;ScheduleAppleTextInputTrace(events);
  scheduled[0]();active=8;for(std::size_t i=1;i<scheduled.size();++i)scheduled[i]();
- assert(calls.size()==1); // A replacement dialog never inherits a trace group.
+ assert(calls.size()==1);
  scheduled.clear();calls.clear();active=0;ScheduleAppleTextInputTrace(events);
  scheduled[0]();active=7;for(std::size_t i=1;i<scheduled.size();++i)scheduled[i]();
- assert(calls.empty()); // No late binding of submit to a newly opened field.
+ assert(calls.empty());
  const std::vector<std::string> invalid={
   R"({})",R"([{}])",R"([{"seconds":true,"session":"a","action":"submit"}])",
   R"([{"seconds":90,"session":"a","action":"submit"}])",

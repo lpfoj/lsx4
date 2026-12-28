@@ -9,9 +9,9 @@ struct RangeTransferStats {
     std::uint64_t committedBytes{}, attempts{}, refinements{};
 };
 
-// A contended transaction may be retried with a smaller range only after the
-// producer has released all temporary leases. Committed prefixes alone never
-// admit a consumer: every byte must reach Ready before this returns true.
+
+
+
 template<class Transfer>
 bool TransferAdaptiveRange(std::uint64_t bytes, std::uint64_t maximum,
                            std::uint64_t minimum, Transfer&& transfer,

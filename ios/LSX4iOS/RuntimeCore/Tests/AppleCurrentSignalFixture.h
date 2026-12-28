@@ -17,7 +17,7 @@ static u64 expected_pc{}, continuation{}, observed_pc{}, observed_rax{}, observe
 static unsigned delivered{};
 static int observed_mask{};
 static void HandleContext(s32 signal,Ucontext* context) {
-    // Bound a broken native-resume loop in this standalone diagnostic process.
+
     if(++delivered>1) _exit(77);
     if(signal!=POSIX_SIGSEGV || !context) _exit(78);
     sigset_t mask{};pthread_sigmask(SIG_SETMASK,nullptr,&mask);
@@ -42,7 +42,7 @@ static void HandleAsyncKernel(s32 signal,void* raw_context) {
     unsafe_delivery|=host_critical;
     async_context_valid&=signal==POSIX_SIGUSR1 && context &&
         context->uc_mcontext.mc_rbx==0x123456789ab0ULL && context->uc_mcontext.mc_rsp!=0;
-    // One same-number pending delivery is retained; extra sends coalesce.
+
     if(async_delivered==1) for(unsigned i=0;i<3;++i)
         Require(posix_pthread_kill(g_curthread,POSIX_SIGUSR1)==0,"Nested async send failed");
     Require(async_delivered<=2,"Async signal recursively duplicated");
@@ -89,9 +89,9 @@ static void Run(Core::MemoryManager* memory) {
     using namespace Executor::Jit;
     (void)Core::Signals::Instance();
     constexpr std::size_t bytes=16u<<10;
-    // The preceding HLE fixture translated its temporary VA. Select a fresh
-    // address: direct host writes are not guest SMC notifications, and a saved
-    // title profile may explicitly disable instruction-cache inspection.
+
+
+
     const VAddr fixture_hint=memory->GetAddressSpace().UserVirtualBase()+(64ULL<<20);
     void* mapping{};
     Require(memory->MapMemory(&mapping,fixture_hint,bytes,
@@ -128,8 +128,8 @@ static void Run(Core::MemoryManager* memory) {
     Require(kernel?sceKernelInstallExceptionHandler(POSIX_SIGSEGV,
         reinterpret_cast<OrbisKernelExceptionHandler>(kernel_handler))==0:
         posix_sigaction(POSIX_SIGSEGV,&action,nullptr)==0,"Signal fixture install failed");
-    // Fault after changing registers inside the same native block. A stale
-    // dispatch-boundary snapshot cannot substitute for the exact fault image.
+
+
     auto* phase=static_cast<u8*>(mapping)+(interpreter*2+kernel)*256;
     constexpr u64 vector_canary=0x76543210abcdef09ULL;
     std::vector<u8> code{0x48,0xb8};AppleCurrentHleTokenFixture::Put64(code,vector_canary);

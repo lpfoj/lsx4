@@ -1,37 +1,37 @@
 # MIT License
-# 
-# Copyright (c) 2017 vector-of-bool <vectorofbool@gmail.com>
-# 
-# Permission is hereby granted, free of charge, to any person obtaining a copy
-# of this software and associated documentation files (the "Software"), to deal
-# in the Software without restriction, including without limitation the rights
-# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-# copies of the Software, and to permit persons to whom the Software is
-# furnished to do so, subject to the following conditions:
-#
-# The above copyright notice and this permission notice shall be included in all
-# copies or substantial portions of the Software.
-#
-# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-# SOFTWARE.
 
-# This block is executed when generating an intermediate resource file, not when
-# running in CMake configure mode
+# Copyright (c) 2017 vector-of-bool <vectorofbool@gmail.com>
+
+
+
+
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+
+
+
+# The above copyright notice and this permission notice shall be included in all
+
+
+
+
+
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+
+
+
+
+
+
 if(_CMRC_GENERATE_MODE)
-    # Read in the digits
+
     file(READ "${INPUT_FILE}" bytes HEX)
-    # Format each pair into a character literal. Heuristics seem to favor doing
-    # the conversion in groups of five for fastest conversion
+
+
     string(REGEX REPLACE "(..)(..)(..)(..)(..)" "'\\\\x\\1','\\\\x\\2','\\\\x\\3','\\\\x\\4','\\\\x\\5'," chars "${bytes}")
-    # Since we did this in groups, we have some leftovers to clean up
+
     string(LENGTH "${bytes}" n_bytes2)
     math(EXPR n_bytes "${n_bytes2} / 2")
-    math(EXPR remainder "${n_bytes} % 5") # <-- '5' is the grouping count from above
+    math(EXPR remainder "${n_bytes} % 5")
     set(cleanup_re "$")
     set(cleanup_sub )
     while(remainder)
@@ -50,7 +50,7 @@ if(_CMRC_GENERATE_MODE)
         }}}
     ]] code)
     file(WRITE "${OUTPUT_FILE}" "${code}")
-    # Exit from the script. Nothing else needs to be processed
+
     return()
 endif()
 
@@ -63,7 +63,7 @@ if(COMMAND cmrc_add_resource_library)
     if(NOT DEFINED _CMRC_VERSION OR NOT (_version STREQUAL _CMRC_VERSION))
         message(WARNING "More than one CMakeRC version has been included in this project.")
     endif()
-    # CMakeRC has already been included! Don't do anything
+
     return()
 endif()
 
@@ -83,7 +83,7 @@ endfunction()
 
 get_filename_component(_inc_dir "${CMAKE_BINARY_DIR}/_cmrc/include" ABSOLUTE)
 set(CMRC_INCLUDE_DIR "${_inc_dir}" CACHE INTERNAL "Directory for CMakeRC include files")
-# Let's generate the primary include file
+
 file(MAKE_DIRECTORY "${CMRC_INCLUDE_DIR}/cmrc")
 set(hpp_content [==[
 #ifndef CMRC_CMRC_HPP_INCLUDED
@@ -429,7 +429,7 @@ file(GENERATE OUTPUT "${cmrc_hpp}" CONTENT "${hpp_content}" CONDITION ${_generat
 
 add_library(cmrc-base INTERFACE)
 target_include_directories(cmrc-base INTERFACE $<BUILD_INTERFACE:${CMRC_INCLUDE_DIR}>)
-# Signal a basic C++11 feature to require C++11.
+
 target_compile_features(cmrc-base INTERFACE cxx_nullptr)
 set_property(TARGET cmrc-base PROPERTY INTERFACE_CXX_EXTENSIONS OFF)
 add_library(cmrc::base ALIAS cmrc-base)
@@ -437,10 +437,10 @@ add_library(cmrc::base ALIAS cmrc-base)
 function(cmrc_add_resource_library name)
     set(args ALIAS NAMESPACE TYPE)
     cmake_parse_arguments(ARG "" "${args}" "" "${ARGN}")
-    # Generate the identifier for the resource library's namespace
+
     set(ns_re "[a-zA-Z_][a-zA-Z0-9_]*")
     if(NOT DEFINED ARG_NAMESPACE)
-        # Check that the library name is also a valid namespace
+
         if(NOT name MATCHES "${ns_re}")
             message(SEND_ERROR "Library name is not a valid namespace. Specify the NAMESPACE argument")
         endif()
@@ -451,15 +451,15 @@ function(cmrc_add_resource_library name)
         endif()
     endif()
     set(libname "${name}")
-    # Check that type is either "STATIC" or "OBJECT", or default to "STATIC" if
-    # not set
+
+
     if(NOT DEFINED ARG_TYPE)
         set(ARG_TYPE STATIC)
     elseif(NOT "${ARG_TYPE}" MATCHES "^(STATIC|OBJECT)$")
         message(SEND_ERROR "${ARG_TYPE} is not a valid TYPE (STATIC and OBJECT are acceptable)")
         set(ARG_TYPE STATIC)
     endif()
-    # Generate a library with the compiled in character arrays.
+
     string(CONFIGURE [=[
         #include <cmrc/cmrc.hpp>
         #include <map>
@@ -514,9 +514,9 @@ function(cmrc_add_resource_library name)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${lib_tmp_cpp}" "${libcpp}"
         COMMENT "Generating ${name} resource loader"
         )
-    # Generate the actual static library. Each source file is just a single file
-    # with a character array compiled in containing the contents of the
-    # corresponding resource file.
+
+
+
     add_library(${name} ${ARG_TYPE} ${libcpp})
     set_property(TARGET ${name} PROPERTY CMRC_LIBDIR "${libdir}")
     set_property(TARGET ${name} PROPERTY CMRC_NAMESPACE "${ARG_NAMESPACE}")
@@ -532,17 +532,17 @@ function(_cmrc_register_dirs name dirpath)
     if(dirpath STREQUAL "")
         return()
     endif()
-    # Skip this dir if we have already registered it
+
     get_target_property(registered "${name}" _CMRC_REGISTERED_DIRS)
     if(dirpath IN_LIST registered)
         return()
     endif()
-    # Register the parent directory first
+
     get_filename_component(parent "${dirpath}" DIRECTORY)
     if(NOT parent STREQUAL "")
         _cmrc_register_dirs("${name}" "${parent}")
     endif()
-    # Now generate the registration
+
     set_property(TARGET "${name}" APPEND PROPERTY _CMRC_REGISTERED_DIRS "${dirpath}")
     _cm_encode_fpath(sym "${dirpath}")
     if(parent STREQUAL "")
@@ -577,7 +577,7 @@ function(cmrc_add_resources name)
     _cmrc_normalize_path(ARG_WHENCE)
     get_filename_component(ARG_WHENCE "${ARG_WHENCE}" ABSOLUTE)
 
-    # Generate the identifier for the resource library's namespace
+
     get_target_property(lib_ns "${name}" CMRC_NAMESPACE)
 
     get_target_property(libdir ${name} CMRC_LIBDIR)
@@ -592,10 +592,10 @@ function(cmrc_add_resources name)
         _cmrc_normalize_path(input)
         get_filename_component(abs_in "${input}" ABSOLUTE)
         # Generate a filename based on the input filename that we can put in
-        # the intermediate directory.
+
         file(RELATIVE_PATH relpath "${ARG_WHENCE}" "${abs_in}")
         if(relpath MATCHES "^\\.\\.")
-            # For now we just error on files that exist outside of the soure dir.
+
             message(SEND_ERROR "Cannot add file '${input}': File must be in a subdirectory of ${ARG_WHENCE}")
             continue()
         endif()
@@ -608,15 +608,15 @@ function(cmrc_add_resources name)
         get_filename_component(dirpath "${ARG_PREFIX}${relpath}" DIRECTORY)
         _cmrc_register_dirs("${name}" "${dirpath}")
         get_filename_component(abs_out "${libdir}/intermediate/${ARG_PREFIX}${relpath}.cpp" ABSOLUTE)
-        # Generate a symbol name relpath the file's character array
+
         _cm_encode_fpath(sym "${relpath}")
-        # Get the symbol name for the parent directory
+
         if(dirpath STREQUAL "")
             set(parent_sym root_directory)
         else()
             _cm_encode_fpath(parent_sym "${dirpath}")
         endif()
-        # Generate the rule for the intermediate source file
+
         _cmrc_generate_intermediate_cpp(${lib_ns} ${sym} "${abs_out}" "${abs_in}")
         target_sources(${name} PRIVATE "${abs_out}")
         set_property(TARGET ${name} APPEND PROPERTY CMRC_EXTERN_DECLS
@@ -642,9 +642,9 @@ endfunction()
 
 function(_cmrc_generate_intermediate_cpp lib_ns symbol outfile infile)
     add_custom_command(
-        # This is the file we will generate
+
         OUTPUT "${outfile}"
-        # These are the primary files that affect the output
+
         DEPENDS "${infile}" "${_CMRC_SCRIPT}"
         COMMAND
             "${CMAKE_COMMAND}"

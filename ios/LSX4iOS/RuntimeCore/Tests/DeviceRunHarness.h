@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Explicit bounded device diagnostics, disabled in ordinary app operation.
+
 #include "AppleInputTrace.h"
 #include "AppleTextInputTrace.h"
 #include "../AppleHostServices.h"
@@ -91,9 +91,9 @@ static bool StartDeviceTimedRun() {
             @"preparedCodeClaimedBytes":@(Lsx4::Apple::PreparedExecutableArenaPoolClaimedBytes()),
             @"audioFrames":@(audio.converted_frames),@"audioErrors":@(audio.write_errors),
             @"audioPartialWrites":@(audio.partial_writes),
-            // One OS state snapshot per five-second sample; no thermal polling
-            // thread or per-frame work. Preserve it beside FPS to distinguish
-            // runtime regressions from device power/thermal restrictions.
+
+
+
             @"thermalState":@(NSProcessInfo.processInfo.thermalState),
             @"lowPowerModeEnabled":@(NSProcessInfo.processInfo.lowPowerModeEnabled)} mutableCopy];
 #if defined(LSX4_APPLE_FEX)
@@ -102,13 +102,13 @@ static bool StartDeviceTimedRun() {
 #endif
         measuredSample[@"sampleQueryMilliseconds"]=@((CACurrentMediaTime()-sampleQueryStart)*1000);
         [samples addObject:measuredSample];
-        // Preserve the existing five-second sample when iOS terminates the
-        // process before the final report. Opt-in only; no extra memory query.
+
+
         if(traceProgress || traceMemoryOwners) {
             NSMutableDictionary* sample=[samples.lastObject mutableCopy];
             if(traceMemoryOwners) {
-                // Diagnostic only. These ownership counters overlap with the
-                // process footprint and must not be added together.
+
+
                 const auto queryStart=CACurrentMediaTime();
                 malloc_statistics_t stats{};
                 malloc_zone_statistics(nullptr,&stats);
@@ -116,8 +116,8 @@ static bool StartDeviceTimedRun() {
                 sample[@"mallocBytesAllocated"]=@(stats.size_allocated);
                 sample[@"metalDefaultDeviceAvailable"]=@(memoryDevice!=nil);
                 sample[@"metalDefaultDeviceAllocatedBytes"]=@(memoryDevice.currentAllocatedSize);
-                // Read the common renderer's published snapshot, without
-                // walking Vulkan allocations or waiting for the render thread.
+
+
                 const char* gpu=executor_lsx4_runtime_gpu_residency_metrics();
                 NSData* gpuData=[NSData dataWithBytes:gpu length:std::strlen(gpu)];
                 id gpuSnapshot=[NSJSONSerialization JSONObjectWithData:gpuData options:0 error:nil];
@@ -132,8 +132,8 @@ static bool StartDeviceTimedRun() {
     dispatch_resume(timer);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW,seconds*NSEC_PER_SEC),dispatch_get_main_queue(),^{
         dispatch_source_cancel(timer);
-        // An attended run hands control back to the existing overlay. Do not
-        // cancel a finger the user is still holding at the sampling boundary.
+
+
         if(!std::getenv("LSX4_PROBE_LEAVE_RUNNING")) {
             executor_lsx4_apple_set_pad_button(LSX4_APPLE_PAD_BUTTON_MASK,0);
             for(int axis=0;axis<6;++axis)
@@ -144,8 +144,8 @@ static bool StartDeviceTimedRun() {
             @"idleTimerDisabled":@(UIApplication.sharedApplication.idleTimerDisabled),@"samples":samples};
         NSData* json=[NSJSONSerialization dataWithJSONObject:report options:NSJSONWritingPrettyPrinted error:nil];
         [json writeToURL:[documents URLByAppendingPathComponent:@"device-timed-run.json"] atomically:YES];
-        // The host collects the report, then either leaves manual play active
-        // or restarts this app in awake mode. Guest teardown is a separate gate.
+
+
         LSX4RuntimeProbeTimedRunReady();
     });
     return true;

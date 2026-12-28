@@ -15,15 +15,15 @@ extern "C" int LSX4TestSysctlByName(const char* name, void* output,
     if (std::strcmp(name, "hw.optional.arm.FEAT_LSE") == 0 ||
         std::strcmp(name, "hw.optional.arm.FEAT_SHA1") == 0) return 0;
     if (std::strcmp(name, "hw.optional.arm.FEAT_FlagM") == 0) {
-        errno = EIO; // Successful queries must not leak errno either.
+        errno = EIO;
         return 0;
     }
     if (std::strcmp(name, "hw.optional.arm.FEAT_LRCPC") == 0) {
-        *bytes = 1; // A partial result must not authorize an instruction.
+        *bytes = 1;
         return 0;
     }
     if (std::strcmp(name, "hw.optional.arm.FEAT_LRCPC2") == 0) {
-        value = 2; // Require the documented enabled value, not truthiness.
+        value = 2;
         return 0;
     }
     if (std::strcmp(name, "hw.optional.arm.FEAT_AES") == 0) {
@@ -31,7 +31,7 @@ extern "C" int LSX4TestSysctlByName(const char* name, void* output,
         return 0;
     }
     errno = ENOENT;
-    return -1; // Even with value=1, an unknown/failed query is unavailable.
+    return -1;
 }
 
 int main() {

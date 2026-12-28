@@ -1,5 +1,5 @@
-# Old PPSSPP's private driver helper predates NDK flexible-page support.
-# Keep its algorithm, but use the actual kernel page size rather than hardcode 4096.
+
+
 function(lsx4_retro_flexible_pages)
     foreach(target adrenotools linkernsbypass)
         if(TARGET ${target})

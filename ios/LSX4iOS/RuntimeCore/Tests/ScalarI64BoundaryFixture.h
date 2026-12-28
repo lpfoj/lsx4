@@ -7,13 +7,13 @@
 #include <limits>
 
 namespace ScalarI64BoundaryFixture {
-// storage is a mapped guest-readable/executable range of at least 128 bytes.
+
 template<class Check> void Run(void* storage, Check check) {
     using namespace Executor::Jit;
     auto* memory=static_cast<std::uint8_t*>(storage);
-        // Execute real x86 conversions at the signed64 boundary. Apple arm64
-        // long double has no extra precision, so +2^63 must be rejected before
-        // a C++ cast; rounding INT64_MAX to double is not a valid upper bound.
+
+
+
         LsxEntryPacket call{};
         struct ScalarConversionCase { double input; std::uint64_t expected; };
         const std::array<ScalarConversionCase,7> scalarCases{{
@@ -32,7 +32,7 @@ template<class Check> void Run(void* storage, Check check) {
                 static_cast<std::uint8_t>(mode?0x2d:0x2c),0x07,0xc3};
             std::memcpy(entry,code.data(),code.size());
             } else {
-                // FNINIT; FLD qword[rdi]; FISTTP/FISTP qword[rsi]; MOV rax,[rsi]; RET.
+
                 const std::array<std::uint8_t,10> code{0xdb,0xe3,0xdd,0x07,
                     static_cast<std::uint8_t>(mode==2?0xdd:0xdf),
                     static_cast<std::uint8_t>(mode==2?0x0e:0x3e),

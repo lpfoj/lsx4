@@ -14,8 +14,8 @@ static bool ScheduleAppleInputTrace(unsigned duration) {
     if(!path) return true;
     std::ifstream input(path);
     if(!input) return false;
-    // Existing button rows remain: seconds hex-mask pressed.
-    // Analog rows use: seconds axis index byte-value (0..5, 0..255).
+
+
     struct Event {double seconds;std::uint32_t button;int pressed;int axis=-1;};
     std::vector<Event> events;
     std::string line;
