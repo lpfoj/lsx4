@@ -3,6 +3,9 @@
 
 #include "executor/android_performance_hint.h"
 #include "executor/android_api_level.h"
+#if defined(LSX4_PS5_DESKTOP_PATH)
+#include "executor/ps5_desktop/performance_thread_roles.h"
+#endif
 
 #if defined(__ANDROID__)
 #include <android/log.h>
@@ -298,6 +301,13 @@ ThreadSet FindCriticalThreads(State& state) {
     std::vector<ThreadCandidate> audio_threads;
     std::vector<ThreadCandidate> dependency_threads;
     std::unordered_map<std::int32_t, std::uint64_t> current_cpu_ticks;
+#if defined(LSX4_PS5_DESKTOP_PATH)
+    using Ps5Role = Lsx4::Ps5Desktop::PerformanceThreadRole;
+    auto* const ps5_registry = Lsx4::Ps5Desktop::PerformanceThreadRoles::Process();
+    const auto ps5_roles = ps5_registry ?
+        ps5_registry->Read() :
+        Lsx4::Ps5Desktop::PerformanceThreadRoles::Snapshot{};
+#endif
     DIR* directory = opendir("/proc/self/task");
     if (directory != nullptr) {
         while (dirent* entry = readdir(directory)) {
@@ -309,7 +319,29 @@ ThreadSet FindCriticalThreads(State& state) {
             }
             const auto tid = static_cast<std::int32_t>(parsed);
             std::string name = ReadThreadName(tid);
+#if defined(LSX4_PS5_DESKTOP_PATH)
+            auto role = ClassifyCriticalThread(name);
+#else
             const auto role = ClassifyCriticalThread(name);
+#endif
+#if defined(LSX4_PS5_DESKTOP_PATH)
+
+
+
+
+
+            for (const auto& registered : ps5_roles) if (registered.tid == tid) {
+                switch (registered.role) {
+                case Ps5Role::GameMain: role = CriticalThreadRole::GameMain; break;
+                case Ps5Role::Command: role = CriticalThreadRole::GpuCommand; break;
+                case Ps5Role::GuestWorker:
+                    if (role == CriticalThreadRole::None) role = CriticalThreadRole::DependencyWorker;
+                    break;
+                case Ps5Role::None: break;
+                }
+                break;
+            }
+#endif
             if (role == CriticalThreadRole::None) {
                 continue;
             }

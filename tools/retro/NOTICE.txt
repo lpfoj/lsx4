@@ -1,0 +1,27 @@
+LSX4 Gold retro platforms
+
+PSP: PPSSPP, copyright Henrik Rydgard and contributors, GPL-2.0-or-later.
+Source revision: 8e93f9ad71c645cb77047fe1bd75bfb925f83580
+https://github.com/hrydgard/ppsspp/tree/8e93f9ad71c645cb77047fe1bd75bfb925f83580
+Original notices, the PSPSDK notice and replacement-asset licenses are retained.
+FFmpeg and other bundled dependencies retain their respective licenses.
+
+PS1: PCSX ReARMed, copyright PCSX authors, notaz and contributors,
+GPL-2.0-or-later.
+Source revision: 7b0e8f8fadfbce3d170d195b9d9eecaabfa08c8e
+https://github.com/libretro/pcsx_rearmed/tree/7b0e8f8fadfbce3d170d195b9d9eecaabfa08c8e
+
+Native frontend: LibretroDroid, copyright Filippo Scognamiglio and contributors,
+GPL-3.0-or-later. This host is the Executor source snapshot retained in
+third_party/libretrodroid. https://github.com/Swordfish90/LibretroDroid
+Oboe is Apache-2.0; its original LICENSE is included. Other dependencies
+retain the per-file notices included with their corresponding sources.
+
+The new libraries are built from source for Android ARM64 with 16 KB ELF
+alignment. The original downloadable Executor binaries are not shipped.
+No games or console BIOS are included or downloaded. Supply your own legally
+obtained game files and any BIOS your game requires.
+
+Build recipes and pinned dependency revisions accompany the source tree.
+For binary distribution, also provide the complete corresponding source
+and build instructions under the applicable licenses. Do not strip notices.

@@ -138,41 +138,46 @@ class FexBootstrapDirectMemoryOrderContractTests(unittest.TestCase):
         ]
         self.assertNotIn(None, preserved_results)
 
-    def test_fex_reserves_gnm_before_deferred_lifecycle_drain(self):
+    def test_fex_defers_gnm_until_actual_preload_lifecycle_completes(self):
         process_bootstrap = NATIVE_RUNTIME.split(
             "bool EnsureMappedEntryProcessBootstrap", 1
         )[1].split(
             'extern "C" int executor_lsx4_android_run_guest_once', 1
         )[0]
-        self.assertIn(
-            "preserve_deferred_guest_libc_first_fit", process_bootstrap
-        )
+        self.assertIn("defer_gnm_bootstrap", process_bootstrap)
         self.assertIn("RuntimeGuestFexActive()", process_bootstrap)
-        self.assertIn("FaultSignalOwner::Fex", process_bootstrap)
-        self.assertIn(
-            "Core::AeroLib::ExecutorUseRealLibcAlloc()",
-            process_bootstrap,
-        )
-        self.assertIn(
-            "GnmDriverPhysicalPlacement::HighTail", process_bootstrap
-        )
-        self.assertIn(
-            "GnmDriverPhysicalPlacement::FirstFit", process_bootstrap
-        )
-        reserve = process_bootstrap.index(
-            "EnsureMappedEntryGnmDriverBootstrap"
-        )
-        finalize = process_bootstrap.index(
-            "FinalizeFexBootstrapLifecycleCollection"
-        )
-        self.assertLess(reserve, finalize)
-
+        self.assertIn("FexBootstrapLifecyclePhase::Collecting", process_bootstrap)
+        self.assertIn("FexBootstrapLifecyclePhase::Deferred", process_bootstrap)
+        self.assertIn("!defer_gnm_bootstrap && !EnsureMappedEntryGnmDriverBootstrap", process_bootstrap)
+        self.assertNotIn("GnmDriverPhysicalPlacement", NATIVE_RUNTIME)
         activation = NATIVE_RUNTIME.split(
             "std::string lifecycle_error;", 1
         )[1].split("Lsx4FexMappedEntryResultV5 fex_result", 1)[0]
-        self.assertIn("DrainDeferredFexBootstrapLifecycles", activation)
-        self.assertNotIn("EnsureMappedEntryGnmDriverBootstrap", activation)
-        self.assertNotIn("gnm_driver_post_lifecycle", activation)
+        unlocked = activation.index("lock.unlock();")
+        drain = activation.index("DrainDeferredFexBootstrapLifecycles")
+        gnm = activation.index("EnsureMappedEntryGnmDriverBootstrap")
+        relocked = activation.index("lock.lock();")
+        self.assertLess(unlocked, drain)
+        self.assertLess(drain, gnm)
+        self.assertLess(gnm, relocked)
+        self.assertIn("&&", activation[drain:gnm])
+        self.assertIn("if (!lifecycle_ok)", activation)
+        self.assertIn("return -25;", activation)
+
+    def test_high_tail_fragments_nex_gui_despite_sufficient_total_free(self):
+        total = 0x12C000000
+        free = [(0, total)]
+        self.assertTrue(reserve_exact(free, total - 0x10000, 0x10000))
+        for size, alignment in (
+            (0x37F00000, 0x200000), (0x83C00000, 0x40000),
+            (0x4C000000, 0x40000), (0xC000000, 0x40000),
+            (0x400000, 0x200000),
+        ):
+            self.assertIsNotNone(allocate_first_fit(free, size, alignment))
+        self.assertIn((0x113B00000, 0x113C00000), free)
+        self.assertIn((0x114000000, 0x12BFF0000), free)
+        self.assertGreater(sum(end - start for start, end in free), 0x18000000)
+        self.assertIsNone(allocate_first_fit(free, 0x18000000, 0x200000))
 
     def test_gnm_bootstrap_publishes_done_only_after_successful_map(self):
         helper = NATIVE_RUNTIME.split(
@@ -187,16 +192,10 @@ class FexBootstrapDirectMemoryOrderContractTests(unittest.TestCase):
         self.assertLess(lock, allocate)
         self.assertLess(allocate, mapped)
         self.assertLess(mapped, publish)
-        self.assertIn(
-            "Common::AlignDown(total_direct_size - GnmDriverDmemSize",
-            helper,
-        )
-        self.assertIn("search_start + GnmDriverDmemSize", helper)
+        self.assertIn("constexpr u64 search_start = 0", helper)
+        self.assertIn("search_end = total_direct_size", helper)
         self.assertIn("static_cast<s64>(search_end)", helper)
-        self.assertIn('"high-tail"', helper)
-        self.assertIn(
-            "static_cast<u64>(phys_addr) != search_start", helper
-        )
+        self.assertIn('"first-fit"', helper)
         map_failure = helper.split("if (map_result != 0)", 1)[1].split(
             "gnm_done = true", 1
         )[0]

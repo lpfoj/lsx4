@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="menu_settings_card">Ajustes</string>
+    <string name="menu_compatibility_card">Juegos compatibles probados</string>
+    <string name="menu_section_open">Selecciona un elemento para ver los detalles.</string>
+    <string name="menu_emulation_settings">Ajustes de emulación</string>
+    <string name="menu_theme_apply">Aplica este tema a todos los menús.</string>
+    <string name="menu_selected">Seleccionado</string>
+    <string name="menu_apply">Aplicar</string>
+    <string name="menu_vertical">Vertical</string>
+    <string name="menu_horizontal">Horizontal</string>
+    <string name="menu_screenshot_loading">Cargando captura del juego…</string>
+    <string name="menu_screenshot_unavailable">Captura no disponible. Conéctate a Internet y vuelve a seleccionar el juego.</string>
+    <string name="menu_screenshot_source">Juego LSX4 en Android · captura de GitHub</string>
+    <string name="menu_fps_unpublished">No indicado en la fuente</string>
+    <string name="menu_test_devices">Dispositivos de prueba del catálogo</string>
+    <string name="menu_device_scope">El catálogo se probó en estos dispositivos. No se publican resultados individuales para cada juego y GPU.</string>
+    <string name="menu_shader_features">Funciones de sombreadores Vulkan</string>
+    <string name="menu_fps_video">FPS en fotogramas seleccionados</string>
+    <string name="menu_fps_estimate">Estimación del evaluador</string>
+    <string name="menu_fps_sample_scope">Lecturas HUD de fotogramas de juego, no un promedio ni un intervalo estable. Sin compensación por grabación. La versión y los ajustes del vídeo pueden diferir.</string>
+    <string name="menu_fps_indie_policy">Referencia del evaluador para juegos independientes pequeños; no una medición de este juego en el dispositivo.</string>
+    <string name="menu_fps_aaa_policy">Estimación del evaluador: ajuste de %1$s FPS respecto al vídeo; no una medición en este dispositivo.</string>
+    <string name="menu_catalog_video">YouTube · Vídeo</string>
+</resources>

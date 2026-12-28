@@ -45,8 +45,8 @@ struct FeatureMode {
   std::uint64_t feature_mask;
 };
 
-// These are the four production-relevant modes.  Every mode deliberately
-// leaves SVE256 disabled so YMM operations exercise FEX's split-half lowering.
+
+
 constexpr std::array<FeatureMode, 4> kFeatureModes{{
     {"baseline", 0},
     {"sve128", LSX4_FEX2608_BRIDGE_SVE128},
@@ -155,7 +155,7 @@ void PrintVector(std::size_t index, const Vector &vector) {
               vector[3], vector[4], vector[5], vector[6], vector[7]);
 }
 
-} // namespace
+}
 
 int main(int argc, char **argv) {
   Require(argc == 3, "usage-context-bridge-and-mode", argc);

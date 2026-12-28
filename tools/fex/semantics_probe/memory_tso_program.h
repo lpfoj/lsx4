@@ -286,7 +286,7 @@ inline bool EmitDeterministicProgram(void *mapping, std::size_t capacity,
     return false;
   }
 
-  // Disjoint REP MOVSB.
+
   if (!EmitMovRsiImm64(writer, data->byte_source.data()) ||
       !EmitMovRdiImm64(writer, data->byte_copy.data()) ||
       !EmitMovRcxImm64(writer, kByteCopyCount) ||
@@ -294,7 +294,7 @@ inline bool EmitDeterministicProgram(void *mapping, std::size_t capacity,
     return false;
   }
 
-  // memmove(dst < src): forward copy is the architectural safe direction.
+
   if (!EmitMovRsiImm64(writer, data->overlap_forward.data() + kOverlapShift) ||
       !EmitMovRdiImm64(writer, data->overlap_forward.data()) ||
       !EmitMovRcxImm64(writer, kOverlapCount) ||
@@ -302,7 +302,7 @@ inline bool EmitDeterministicProgram(void *mapping, std::size_t capacity,
     return false;
   }
 
-  // memmove(dst > src): start at the end and use DF=1, then restore DF=0.
+
   if (!EmitMovRsiImm64(writer,
                        data->overlap_backward.data() + kOverlapCount - 1U) ||
       !EmitMovRdiImm64(writer, data->overlap_backward.data() + kOverlapShift +
@@ -313,7 +313,7 @@ inline bool EmitDeterministicProgram(void *mapping, std::size_t capacity,
     return false;
   }
 
-  // REP MOVSQ.
+
   if (!EmitMovRsiImm64(writer, data->qword_source.data()) ||
       !EmitMovRdiImm64(writer, data->qword_copy.data()) ||
       !EmitMovRcxImm64(writer, kQwordCount) ||
@@ -321,7 +321,7 @@ inline bool EmitDeterministicProgram(void *mapping, std::size_t capacity,
     return false;
   }
 
-  // REP STOSB and REP STOSQ.
+
   if (!EmitMovRdiImm64(writer, data->byte_set.data()) ||
       !EmitMovRcxImm64(writer, kByteCopyCount) || !writer.Byte(UINT8_C(0xb8)) ||
       !writer.U32(kStosByte) ||
@@ -334,7 +334,7 @@ inline bool EmitDeterministicProgram(void *mapping, std::size_t capacity,
     return false;
   }
 
-  // RCX=0 must not touch either guard for MOVS or STOS.
+
   if (!EmitMovRsiImm64(writer, data->zero_count_copy_guard.data() + 8U) ||
       !EmitMovRdiImm64(writer, data->zero_count_copy_guard.data()) ||
       !EmitMovRcxImm64(writer, 0) ||
@@ -706,4 +706,4 @@ inline const char *PublicationKindName(PublicationKind kind) {
   return "unknown";
 }
 
-} // namespace Lsx4::FexMemoryTsoProbe
+}

@@ -720,6 +720,39 @@ def _parse_source_spec(value: str) -> tuple[str, Path, bool]:
     return fields[0], Path(fields[1]), fields[2] == "git"
 
 
+def verify_required_crash_fix_sources(manifest, recipe=None):
+    """Require the fixed effective inputs, not merely a recent binary timestamp.
+
+    Incremental builds may explicitly bind single-file overrides in
+    their normal source snapshot. Cold builds contain every fix in the FEX tree.
+    The ordinary artifact/freshness verification remains mandatory as well.
+    """
+    if recipe is None:
+        recipe = json.loads((Path(__file__).with_name('source-recipe')/'manifest.json').read_text())
+    roles = {
+        'FEXCore/Source/Utils/Allocator.cpp': 'fex_host_va_override',
+        'FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp': 'fex_clock_override',
+        'FEXCore/Source/Interface/Core/JIT/JIT.cpp': 'fex_jit_retry_override',
+        'FEXCore/Source/Interface/Core/CodeCache.cpp': 'fex_code_cache_override',
+    }
+    expected = {row['path']: row['normalizedSha256'] for row in recipe['trees']['fex']['files']
+                if row['path'] in roles}
+    if set(expected) != set(roles):
+        raise VerificationError('Crash-fix source recipe is incomplete')
+    sources = {row['name']: Path(row['root']) for row in manifest['sources']}
+    for relative, override in roles.items():
+
+
+        path = sources.get(override)
+        if path is None and 'fex' in sources:
+            path = sources['fex']/relative
+        if path is None or not path.is_file():
+            raise VerificationError('Missing effective crash-fix source: '+relative)
+        actual = _sha256_bytes(path.read_bytes().replace(b'\r\n', b'\n'))
+        if actual != expected[relative]:
+            raise VerificationError('Rebuild FEX with current crash fixes: '+relative)
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Verify and attest LSX4 FEX Android runtime artifacts")
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -752,6 +785,8 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="diagnostic-only: do not permit this option in APK packaging",
     )
+    parser.add_argument('--require-crash-fixes', action='store_true',
+                        help='APK gate: require current fixed host-VA and clock source inputs')
     return parser
 
 
@@ -810,6 +845,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "ninja": os.fspath(_canonical(args.ninja)),
             }
             _write_json(args.write_manifest.parent / "tool-paths.json", tool_paths)
+        if args.require_crash_fixes:
+            if args.skip_freshness:
+                raise VerificationError('Crash-fix APK gate cannot skip freshness')
+            verify_required_crash_fix_sources(manifest)
         print(
             "FEX_ANDROID_ARTIFACTS_OK "
             f"schema={manifest['schema_version']} api={manifest['target']['android_api']} "

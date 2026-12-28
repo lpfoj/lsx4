@@ -1,0 +1,14 @@
+<resources>
+    <string name="retro_import_ps1">PS1-Spiel importieren</string>
+    <string name="retro_import_psp">PSP-Spiel importieren</string>
+    <string name="retro_import_bios">PS1-BIOS importieren</string>
+    <string name="retro_import_hint">Wähle ein Spiel. Wähle bei CUE/BIN die CUE-Datei und alle Spuren zusammen oder ihren Ordner. Die Dateien werden nach Gold kopiert. Verwende nur eigene, rechtmäßig erworbene Dateien.</string>
+    <string name="retro_select_files">Dateien auswählen</string>
+    <string name="retro_select_folder">Ordner auswählen</string>
+    <string name="retro_importing">Dateien werden importiert…</string>
+    <string name="retro_imported">Import abgeschlossen</string>
+    <string name="retro_import_failed">Import fehlgeschlagen. Prüfe Format, freien Speicher und die Auswahl aller Disc-Spuren.</string>
+    <string name="retro_loading">Spiel wird geladen…</string>
+    <string name="retro_launch_failed">Das Spiel konnte nicht starten. Prüfe das Abbild und seine Spuren. Einige PS1-Spiele benötigen dein eigenes PS1-BIOS. Importiere es über das Bibliotheksmenü.</string>
+    <string name="retro_analog">Linker Analogstick</string>
+</resources>

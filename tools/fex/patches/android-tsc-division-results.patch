@@ -1,0 +1,14 @@
+diff --git a/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp b/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
+--- a/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
++++ b/FEXCore/Source/Interface/Core/OpcodeDispatcher.cpp
+@@ -3121,8 +3121,8 @@ OpDispatchBuilder::CycleCounterPair OpDispatchBuilder::CycleCounter(bool SelfSynchr
+   }
+   if (numerator != denominator) {
+     Counter = _Mul(OpSize::i64Bit, Counter, Constant(numerator));
+-    Ref Remainder {};
+-    Ref Quotient {};
++    Ref Remainder = _AllocateGPR(true);
++    Ref Quotient = _AllocateGPR(true);
+     _UDiv(OpSize::i64Bit, Counter, Invalid(), Constant(denominator), Quotient,
+           Remainder);
+     Counter = Quotient;

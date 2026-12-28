@@ -1,0 +1,15 @@
+<resources>
+    <string name="graphics_auto_profile">Perfil gráfico automático</string>
+    <string name="graphics_auto_summary">Auto: %1$s. Se conservan los ajustes manuales y por juego.</string>
+    <string name="graphics_auto_low">Bajo, renderizado 544p / salida 720p</string>
+    <string name="graphics_auto_medium">Medio, renderizado 544p / salida 720p</string>
+    <string name="graphics_auto_unchanged">Predeterminado, renderizado 544p / salida 720p</string>
+    <string name="graphics_auto_manual_driver">Calidad guardada, controlador manual seleccionado</string>
+    <string name="graphics_auto_probe_unavailable">No se pudo detectar el dispositivo. Se usarán los ajustes existentes.</string>
+    <string name="driver_auto_system">Auto (Sistema, sin alternativa más rápida verificada)</string>
+    <string name="driver_builtin_experimental">%1$s (incluido, experimental)</string>
+    <string name="driver_licenses">Licencias de controladores</string>
+    <string name="driver_license_next">Siguiente</string>
+    <string name="driver_license_previous">Anterior</string>
+    <string name="driver_licenses_unavailable">El texto de la licencia no está disponible en esta compilación.</string>
+</resources>

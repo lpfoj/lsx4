@@ -1,0 +1,24 @@
+--- a/build/l65/fex-source/FEXCore/Source/Interface/Core/Frontend.cpp
++++ b/build/l65/fex-source/FEXCore/Source/Interface/Core/Frontend.cpp
+@@ -1458,6 +1458,21 @@
+     BlocksToDecode.erase(BlockDecodeIt);
+     VisitedBlocks.emplace(RIPToDecode);
+ 
++    // A published target already has a callable entry in this thread's map.
++    // Keep that edge external instead of compiling its body into another unit.
++    // No host pointer is embedded: normal dispatch/linking resolves it again,
++    // including after invalidation or a concurrent code-generation change.
++    if (!EntryBlock && !CTX->GetCodeCache().IsGeneratingCache &&
++        !EnableCodeCacheValidation) {
++      auto* Shared = Thread->LookupCache->Shared;
++      auto lk = Shared->AcquireReadLock();
++      const auto* Published = Shared->FindBlock(RIPToDecode, lk);
++      if (Published && Published->HostCode) {
++        BlockInfo.EntryPoints.erase(RIPToDecode);
++        continue;
++      }
++    }
++
+     auto BlockSuccIt = std::lower_bound(BlockInfo.Blocks.begin(), BlockInfo.Blocks.end(), RIPToDecode,
+                                         [](const auto& a, uint64_t Address) { return a.Entry < Address; });
+ 

@@ -41,7 +41,7 @@ class AndroidGameProfileSettingsContractTests(unittest.TestCase):
         self.assertNotIn("SettingsActivity.K_REMOTE_DIAGNOSTICS", PROFILE)
 
     def test_game_launch_consumes_effective_profile_for_every_runtime_axis(self):
-        self.assertIn("SettingsActivity.prefsForGame(\n                this, launchTitleId())", MAIN)
+        self.assertIn("SettingsActivity.prefsForGame(\n                this, launchTitleId(), ps5Runtime)", MAIN)
         self.assertIn("GraphicsBackend.selected(this, appSettings)", MAIN)
         self.assertIn("applyManagedOptimizations()", MAIN)
         managed = MAIN.split("private void applyManagedOptimizations", 1)[1].split(

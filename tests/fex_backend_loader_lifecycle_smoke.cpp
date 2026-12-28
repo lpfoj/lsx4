@@ -26,7 +26,7 @@ int32_t Dispatch(void *, const Lsx4FexHleCallFrameV3 *,
 
 void Fatal(void *, int32_t, const char *) {}
 
-} // namespace
+}
 
 int main(const int argc, char **argv) {
   if (argc != 3) {

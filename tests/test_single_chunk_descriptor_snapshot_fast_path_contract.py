@@ -49,7 +49,7 @@ class SingleChunkDescriptorSnapshotFastPathContractTests(unittest.TestCase):
             "CloseFexDeferredWriteBypassSinglePage",
             "PublishWriteWatcherHazard(chunk, local_page, state)",
             "AdvanceFaultGeneration(chunk, local_page, true)",
-            "Protect(static_cast<VAddr>(run.first_page)",
+            "ProtectDescriptorSnapshotPages(\n                true, run.first_page, run.page_count, run.permissions)",
         )
         for proof in required:
             with self.subTest(proof=proof):
@@ -62,11 +62,20 @@ class SingleChunkDescriptorSnapshotFastPathContractTests(unittest.TestCase):
             "chunk.descriptor_snapshot_conflict",
             "PublishWriteWatcherHazard(chunk, local_page, state)",
             "AdvanceFaultGeneration(chunk, local_page, true)",
-            "Protect(static_cast<VAddr>(run.first_page)",
+            "ProtectDescriptorSnapshotPages(\n                false, run.first_page, run.page_count, run.permissions)",
         )
         for proof in required:
             with self.subTest(proof=proof):
                 self.assertIn(proof, self.untrack)
+
+    def test_protection_wrapper_preserves_exact_range_and_permissions(self):
+        start = self.source.index("    void ProtectDescriptorSnapshotPages(")
+        end = self.source.index("    bool CloseFexDeferredWriteBypassSinglePage(", start)
+        wrapper = self.source[start:end]
+
+
+        self.assertEqual(wrapper.count("Protect(static_cast<VAddr>(first_page) << PAGE_BITS,"), 2)
+        self.assertEqual(wrapper.count("page_count << PAGE_BITS, permissions, true);"), 2)
 
     def test_hot_range_does_one_chunk_lookup_per_phase(self):
         self.assertEqual(self.track.count("EnsureChunk(page)"), 1)

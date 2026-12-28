@@ -52,7 +52,7 @@ class Sm8650SinglePageDescriptorSnapshotContractTests(unittest.TestCase):
             "CloseFexDeferredWriteBypassSinglePage",
             "PublishWriteWatcherHazard(chunk, local_page, state)",
             "AdvanceFaultGeneration(chunk, local_page, true)",
-            "Protect(static_cast<VAddr>(page)",
+            "ProtectDescriptorSnapshotPages(true, page, 1, new_perms)",
         )
         for proof in required:
             with self.subTest(proof=proof):
@@ -67,7 +67,7 @@ class Sm8650SinglePageDescriptorSnapshotContractTests(unittest.TestCase):
             "PublishWriteWatcherHazard(chunk, local_page, state)",
             "AdvanceFaultGeneration(chunk, local_page, true)",
             "chunk.descriptor_snapshot_conflict",
-            "Protect(static_cast<VAddr>(page)",
+            "ProtectDescriptorSnapshotPages(false, page, 1, new_perms)",
         )
         for proof in required:
             with self.subTest(proof=proof):

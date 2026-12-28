@@ -305,7 +305,11 @@ final class CpuTuningSettings {
     static void clearGameProfile(SharedPreferences preferences, String titleId) {
         String scope = gameScope(titleId);
         SharedPreferences.Editor editor = preferences.edit();
-        ProcessSafePreferences.removePrefix(editor, preferences, scope);
+        for (String key : preferences.getAll().keySet()) {
+            if (key.startsWith(scope)) {
+                editor.remove(key);
+            }
+        }
         editor.commit();
     }
 
@@ -384,8 +388,13 @@ final class CpuTuningSettings {
     }
 
     static File materialize(Context context, String launchPath) throws IOException {
-        SharedPreferences preferences = SettingsActivity.prefs(context);
         String titleId = titleIdFromPath(launchPath);
+        return materialize(context, launchPath, Ps5PlatformSettings.isPs5Title(titleId));
+    }
+
+    static File materialize(Context context, String launchPath, boolean ps5) throws IOException {
+        String titleId = titleIdFromPath(launchPath);
+        SharedPreferences preferences = SettingsActivity.prefsForGame(context, titleId, ps5);
         Map<String, Integer> values = resolvedValues(preferences, titleId);
         File directory = new File(context.getFilesDir(), "lsx4-home/runtime-config");
         if (!directory.isDirectory() && !directory.mkdirs()) {
@@ -435,8 +444,6 @@ final class CpuTuningSettings {
     private static Map<String, Integer> resolveValues(
             SharedPreferences preferences, String titleId,
             boolean applySafetyContracts) {
-
-        preferences = PreferenceSnapshot.of(preferences);
         int profileMode = clamp(preferences.getInt(
                 fieldKey(GLOBAL_PREFIX, "per_game_profile"), 2), 0, 2);
         boolean useAllGamesScope = allGamesProfileApplies(preferences, titleId);
@@ -570,8 +577,56 @@ final class CpuTuningSettings {
         return preferences.contains(fieldKey(scope, "preset"));
     }
 
+
+    static int gameDbBasePreset(String titleId) {
+        Map<String, Integer> values = gameDbValues(titleId);
+        int best = PRESET_BALANCED;
+        int bestCount = gameDbDifferences(values, PRESET_BALANCED).size();
+        for (int preset = PRESET_COMPATIBILITY; preset < PRESET_CUSTOM; ++preset) {
+            int count = gameDbDifferences(values, preset).size();
+            if (count < bestCount) {
+                best = preset;
+                bestCount = count;
+            }
+        }
+        return best;
+    }
+
+
+    static Map<String, Integer> gameDbOverrides(String titleId) {
+        return gameDbDifferences(gameDbValues(titleId), gameDbBasePreset(titleId));
+    }
+
+    private static Map<String, Integer> gameDbValues(String titleId) {
+        Map<String, Integer> values = presetValues(PRESET_BALANCED);
+        applyGameDb(values, normalizeTitleId(titleId));
+        enforceContracts(values);
+        return values;
+    }
+
+    private static Map<String, Integer> gameDbDifferences(Map<String, Integer> values,
+                                                          int preset) {
+        Map<String, Integer> base = presetValues(preset);
+        enforceContracts(base);
+        Map<String, Integer> differences = new LinkedHashMap<>();
+        for (Field field : FIELDS) {
+            Integer value = values.get(field.key);
+            if (value != null && !value.equals(base.get(field.key))) {
+                differences.put(field.key, value);
+            }
+        }
+        return differences;
+    }
+
     private static void applyGameDb(Map<String, Integer> values, String titleId) {
         final boolean bloodborne = "CUSA03173".equals(titleId);
+
+
+
+        if ("CUSA00556".equals(titleId)) {
+            values.put("scheduler", 0);
+            values.put("icache_accuracy", 0);
+        }
 
 
 

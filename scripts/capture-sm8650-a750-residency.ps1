@@ -196,8 +196,8 @@ try {
     if ($initialPid -notmatch '^\d+$') {
         throw 'Game PID did not appear within 20 seconds'
     }
-    # Sample times are relative to the actual isolated game-process spawn, not
-    # to route preflight or MainActivity startup.
+                                                                              
+                                                 
     $stopwatch.Restart()
 
     $identity = "pid=$initialPid" + $newline +

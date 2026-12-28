@@ -98,6 +98,14 @@ def braced_block(text: str, marker: str) -> str:
 
 
 class VulkanDriverImportContractTest(unittest.TestCase):
+    def test_archive_picker_does_not_hide_vendor_mime_aliases(self) -> None:
+        picker = braced_block(SETTINGS, "private void pickTurnipDriverArchive()")
+        self.assertIn("Intent.ACTION_OPEN_DOCUMENT", picker)
+        self.assertIn("Intent.CATEGORY_OPENABLE", picker)
+        self.assertIn('intent.setType("*/*")', picker)
+        self.assertNotIn("EXTRA_MIME_TYPES", picker)
+        self.assertIn("FLAG_GRANT_READ_URI_PERMISSION", picker)
+
     def test_import_probe_activation_and_recovery_contract(self) -> None:
         with self.subTest(contract="dynamic dropdown and stable selection migration"):
             selection = braced_block(DRIVER_MANAGER, "static String readSelectionId(")
@@ -118,7 +126,7 @@ class VulkanDriverImportContractTest(unittest.TestCase):
             self.assertIn("current instanceof String", selection)
             self.assertNotIn("migrateActiveVerification", selection)
             self.assertIn("persistSelection(preferences, migrated)", selection)
-            self.assertIn("activateSelectedImported(context, driver)", writer)
+            self.assertIn("activateSelectedImported(context, driver, true)", writer)
             self.assertIn("persistSelection(preferences, selected)", writer)
             self.assertIn("result.add(new DriverEntry(SELECTION_SYSTEM", listing)
             self.assertIn("result.add(new DriverEntry(SELECTION_BUNDLED", listing)
@@ -343,38 +351,38 @@ class VulkanDriverImportContractTest(unittest.TestCase):
                           bundled)
             self.assertIn("currentHardware);", bundled)
 
-        with self.subTest(contract="stable string selection crosses the settings provider"):
-            provider = source("android-app/app/src/main/java/app/lsx4/android/SettingsProvider.java")
-            process_prefs = source("android-app/app/src/main/java/app/lsx4/android/ProcessSafePreferences.java")
-            prefs_for_game = braced_block(SETTINGS, "public static SharedPreferences prefsForGame(")
+        with self.subTest(contract="stable string selection crosses the game process"):
+            capture = braced_block(MAIN_ACTIVITY, "private Bundle captureCrossProcessSettings(String titleId)")
+            apply_snapshot = braced_block(
+                MAIN_ACTIVITY, "private void applyCrossProcessSettingsSnapshot("
+            )
             apply_driver = braced_block(
                 MAIN_ACTIVITY, "private void applyVulkanDriverAxisSelection()"
             )
-            self.assertIn("VulkanDriverManager.PREF_DRIVER_SELECTION_ID", SETTINGS)
-            self.assertIn("ProcessSafePreferences.get(context)", prefs_for_game)
-            self.assertIn("GameProfileSettings.forGame(base, titleId)", prefs_for_game)
-            self.assertIn("SettingsProvider.remote(storeContext)", process_prefs)
-            pack = braced_block(provider, "private static Bundle pack(")
-            unpack = braced_block(provider, "private static Map<String, Object> unpack(")
-            persist = braced_block(provider, "private static void put(")
-            self.assertIn("value instanceof String", pack)
-            self.assertIn("result.putString(key, (String) value)", pack)
-            self.assertIn("value instanceof String", unpack)
-            self.assertIn("result.put(key, value)", unpack)
-            self.assertIn("editor.putString(key, (String) value)", persist)
-            self.assertIn("change.values.put(key, value)",
-                          braced_block(process_prefs, "public Editor putString("))
-            self.assertIn("SharedPreferences preferences = gamePreferences()", apply_driver)
+            self.assertIn(
+                "K_VULKAN_DRIVER_SELECTION =\n"
+                "            VulkanDriverManager.PREF_DRIVER_SELECTION_ID",
+                SETTINGS,
+            )
+            cross_keys = MAIN_ACTIVITY[
+                MAIN_ACTIVITY.index("private static final String[] CROSS_PROCESS_SETTING_KEYS") :
+                MAIN_ACTIVITY.index("};", MAIN_ACTIVITY.index(
+                    "private static final String[] CROSS_PROCESS_SETTING_KEYS"
+                ))
+            ]
+            self.assertIn("SettingsActivity.K_VULKAN_DRIVER_SELECTION", cross_keys)
+            self.assertLess(
+                capture.index("readSelectionId(this, gamePreferences)"),
+                capture.index("preferences.getAll()"),
+            )
+            self.assertIn("snapshot.putString(key, (String) value)", capture)
+            self.assertIn("editor.putString(key, (String) value)", apply_snapshot)
+            self.assertIn("editor.commit()", apply_snapshot)
             self.assertIn("String requestedSelection", apply_driver)
             self.assertIn("readSelectionId(this, preferences)", apply_driver)
             self.assertIn("resolveSelection(this, requestedSelection)", apply_driver)
             self.assertNotIn("resolveTurnipDriver(this)", apply_driver)
             self.assertNotIn("readSelection(preferences)", apply_driver)
-            live = braced_block(MAIN_ACTIVITY, "private void applyLiveSetting(")
-            self.assertIn("GraphicsBackend.selected(this, preferences).writeLaunchConfiguration(this)", live)
-            self.assertNotIn("GraphicsBackend.selected(this).", live)
-            self.assertIn("GraphicsBackend.selected(this, appSettings).writeLaunchConfiguration(this)",
-                          braced_block(MAIN_ACTIVITY, "protected void onCreate("))
             resolver = braced_block(DRIVER_MANAGER, "static DriverPackage resolveSelection(")
             self.assertIn("readVerifiedImported(context", resolver)
             self.assertNotIn("readVerifiedImportedMetadata(context", resolver)
@@ -430,8 +438,17 @@ class VulkanDriverImportContractTest(unittest.TestCase):
             for block in (importer, register, discard, finish):
                 self.assertNotIn("persistSelection(", block)
                 self.assertNotIn("selectDriver(", block)
-            self.assertIn("registerImported(", finish)
-            self.assertIn("discardInactiveImport(appContext, staged)", finish)
+            self.assertIn("finishTurnipDriverImport(staged, probe, false)", finish)
+            completion = braced_block(SETTINGS,
+                'private void finishTurnipDriverImport(VulkanDriverManager.ImportResult staged,\n'
+                '                                          VulkanDriverProbe.ProbeResult probe, boolean selectOnSuccess)')
+            self.assertIn("registerImported(", completion)
+            self.assertIn("discardInactiveImport(appContext, staged)", completion)
+            self.assertIn("if (selectOnSuccess) VulkanDriverManager.selectDriver(", completion)
+            built_in = braced_block(SETTINGS, 'private void installBuiltInDriver(')
+            self.assertIn('BuiltInDriverCatalog.stage(', built_in)
+            self.assertIn('VulkanDriverProbe.start(', built_in)
+            self.assertIn('finishTurnipDriverImport(staged, probe, true)', built_in)
             self.assertNotIn("selectVulkanDriver(", finish)
 
         with self.subTest(contract="unavailable selection fails closed with exact recovery"):
@@ -490,14 +507,18 @@ class VulkanDriverImportContractTest(unittest.TestCase):
                 'lower.endsWith(".so")',
                 "if (driver != null)",
                 "Driver archive must contain exactly one library",
-                "metadataEntry == null || driver == null",
-                "root meta.json and exactly one library",
+                "if (metadataEntry == null)",
+                "Missing meta.json. Select an Android Vulkan driver package.",
+                "if (driver == null)",
+                "Missing driver .so file in archive.",
                 "validatePackageMetadata(metadata, driver.baseName)",
                 "isSafeLibraryName(baseName)",
                 "zipEntryIsAarch64Elf(archive, entry)",
             )
             for guard in required_import_guards:
                 self.assertIn(guard, importer)
+            self.assertIn("RuntimeBridge.extractDriverSevenZipArchive(", importer)
+            self.assertIn("RuntimeBridge.extractDriverRarArchive(", importer)
             for guard in (
                 'name.startsWith("/")',
                 'name.startsWith("\\\\")',
@@ -571,7 +592,7 @@ class VulkanDriverImportContractTest(unittest.TestCase):
             )
 
         with self.subTest(contract="live probe requires effective mapping, path, and SHA"):
-            live_probe = braced_block(PROBE_ACTIVITY, "private void runProbe()")
+            live_probe = braced_block(PROBE_ACTIVITY, "protected void runProbe()")
             validate_status = braced_block(
                 DRIVER_MANAGER, "private static JSONObject validateProbeStatus("
             )
@@ -583,17 +604,16 @@ class VulkanDriverImportContractTest(unittest.TestCase):
             probe_order = [
                 live_probe.index("validateProbeTarget(this, directory, expectedSha)"),
                 live_probe.index("RuntimeBridge.probeVulkanDriverAxis("),
-                live_probe.index('"turnip".equals(status.optString("effective"))'),
+                live_probe.index('VulkanDriverManager.hasVerifiedDriverIdentity(status)'),
             ]
             self.assertEqual(probe_order, sorted(probe_order))
             for criterion in (
                 '"turnip".equals(status.optString("requested"))',
-                '"turnip".equals(status.optString("effective"))',
+                'VulkanDriverManager.hasVerifiedDriverIdentity(status)',
                 '"none".equals(status.optString("fallbackReason"))',
                 'status.optBoolean("selectionLocked", false)',
                 'status.optBoolean("mappingVerified", false)',
                 'status.optBoolean("logicalDeviceProbePassed", false)',
-                'identity.contains("mesa") || identity.contains("turnip")',
             ):
                 self.assertIn(criterion, live_probe)
             for criterion in (
@@ -609,8 +629,8 @@ class VulkanDriverImportContractTest(unittest.TestCase):
             for evidence in (
                 '{"requestedPath", state.requested_turnip ? state.turnip_path',
                 '{"requestedSha256", state.requested_turnip ? state.turnip_sha256',
-                '{"path", effective_turnip ? state.turnip_path',
-                '{"sha256", effective_turnip ? state.turnip_sha256',
+                '{"path", effective_custom ? state.turnip_path',
+                '{"sha256", effective_custom ? state.turnip_sha256',
                 '{"mappingVerified", state.mapping_verified}',
                 '{"logicalDeviceProbePassed", state.logical_device_probe_passed}',
             ):
@@ -654,7 +674,7 @@ class VulkanDriverImportContractTest(unittest.TestCase):
             probe_on_create = braced_block(
                 PROBE_ACTIVITY, "protected void onCreate(Bundle state)"
             )
-            probe_complete = braced_block(PROBE_ACTIVITY, "private void complete(")
+            probe_complete = braced_block(PROBE_ACTIVITY, "protected final void complete(")
             begin_launch = braced_block(
                 DRIVER_MANAGER, "static LaunchDecision beginGameLaunch("
             )
@@ -724,9 +744,14 @@ class VulkanDriverImportContractTest(unittest.TestCase):
             )
             listener = driver_ui[listener_start:]
             self.assertIn(
-                "if (!driverAxisSupported || !recoveryNotice.isEmpty()",
+                "if (!recoveryNotice.isEmpty()",
                 driver_ui,
             )
+            listed = braced_block(DRIVER_MANAGER, 'static List<DriverEntry> listDrivers(')
+            self.assertIn('Build.VERSION.SDK_INT < 28 || !isLoaderBundleAvailable(context)', listed)
+            self.assertLess(listed.index('return result;'), listed.index('bundledDriver(context)'))
+            self.assertIn('new DriverEntry(SELECTION_AUTO', listed)
+            self.assertIn('new DriverEntry(SELECTION_SYSTEM', listed)
             self.assertIn(
                 "String requested = vulkanDrivers.get(position).selectionId",
                 listener,

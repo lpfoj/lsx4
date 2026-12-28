@@ -41,7 +41,7 @@ final class LoadingProgressState {
         for (String prefix : results) {
             if (line.startsWith(prefix)) {
                 try { if (Integer.parseInt(line.substring(prefix.length()).trim()) < 0) fail(); }
-                catch (NumberFormatException ignored) {   }
+                catch (NumberFormatException ignored) {                               }
                 return;
             }
         }

@@ -10,7 +10,7 @@ Measure the effective route on the final build. PS4 and PS5 share some source, b
 
 ## Sensitive boundaries
 
-The locations are review entry points. Follow their callees and ownership contracts before making a change. Paths below `funnel-arm/` belong to the pinned submodule; include the reviewed submodule revision in a PR.
+The locations are review entry points. Follow their callees and ownership contracts before making a change. Paths below `funnel-arm/` belong to the pinned source snapshot in `third_party/vendor-sources.json`; include its reviewed source revision and any local diff in a PR.
 
 | Boundary and source | What can break | Rule and focused evidence |
 | --- | --- | --- |

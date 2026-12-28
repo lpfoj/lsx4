@@ -75,38 +75,13 @@ class AndroidCpuAllGamesProfileContractTests(unittest.TestCase):
         self.assertIn('name="cpu_tuning_apply_all_games"', STRINGS_RU)
 
     def test_shared_profile_crosses_launcher_game_process_boundary(self):
-        java = ROOT / "android-app/app/src/main/java/app/lsx4/android"
-        transport = (java / "ProcessSafePreferences.java").read_text(encoding="utf-8")
-        provider = (java / "SettingsProvider.java").read_text(encoding="utf-8")
-        scoped = (java / "GameProfileSettings.java").read_text(encoding="utf-8")
-        prefs = SETTINGS.split("public static SharedPreferences prefsForGame(", 1)[1].split(
-            "private SharedPreferences basePrefs()", 1
+        keys = ACTIVITY.split("private Set<String> crossProcessSettingKeys", 1)[1].split(
+            "private static String settingsSnapshotFingerprint", 1
         )[0]
-        self.assertIn("ProcessSafePreferences.get(context)", prefs)
-        self.assertIn("GameProfileSettings.forGame(base, titleId)", prefs)
-        self.assertIn("SettingsProvider.owner(storeContext)", transport)
-        self.assertIn("SettingsProvider.remote(storeContext)", transport)
-
-
-        key_routing = scoped.split("static boolean isIndividualKey(", 1)[1].split(
-            "private String readKey(", 1
-        )[0]
-        self.assertNotIn("CpuTuningSettings.K_ALL_GAMES_ENABLED", key_routing)
-        self.assertNotIn("CpuTuningSettings.K_ALL_GAMES_EXCEPTIONS", key_routing)
-        self.assertNotIn("CpuTuningSettings.ALL_GAMES_PREFIX", key_routing)
-        self.assertIn("return isIndividualKey(key) ? prefix + key : key", scoped)
-        self.assertIn("Map<String, ?> source = base.getAll()", scoped)
-
-
-        self.assertIn("PreferenceSnapshot.copy(preferences.getAll())", provider)
-        self.assertIn("change.values.put(key, value == null ? null : new LinkedHashSet<>(value))",
-                      transport)
-        self.assertIn("change.values.putAll(unpack(extras.getBundle(VALUES)))", provider)
-        self.assertIn("for (Map.Entry<String, Object> entry : change.values.entrySet())", provider)
-        self.assertIn("if (change.clear) editor.clear()", provider)
-        self.assertIn("editor.putStringSet(key, (Set<String>) value)", provider)
-        self.assertNotIn("crossProcessSettingKeys", ACTIVITY)
-        self.assertNotIn("applyCrossProcessSettingsSnapshot", ACTIVITY)
+        self.assertIn("CpuTuningSettings.K_ALL_GAMES_ENABLED", keys)
+        self.assertIn("CpuTuningSettings.K_ALL_GAMES_EXCEPTIONS", keys)
+        self.assertIn("CpuTuningSettings.ALL_GAMES_PREFIX, field.key", keys)
+        self.assertIn('CpuTuningSettings.ALL_GAMES_PREFIX, "preset"', keys)
 
     def test_exception_bypasses_universal_profile_and_uses_game_profile(self):
         self.assertIn(

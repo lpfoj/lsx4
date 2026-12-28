@@ -164,7 +164,33 @@ DirectVectorPlan PlanDirectVectorKernel(
 std::optional<LanePermutationPlan> PlanLanePermutation(
     const LsxDecodedOp& instruction) noexcept {
     const auto opcode = static_cast<X86Mnemonic>(instruction.mnemonic);
-    const bool full_vector = opcode == X86_MNEMONIC_VPERMPS;
+    const bool full_vector = opcode == X86_MNEMONIC_VPERMPS
+#if defined(LSX4_PS5_DESKTOP_PATH)
+        || opcode == X86_MNEMONIC_VPERMD
+#endif
+        ;
+#if defined(LSX4_PS5_DESKTOP_PATH)
+
+
+
+    if (opcode == X86_MNEMONIC_VPERMD) {
+        const auto is_ymm = [](const LsxOperandRecord& operand) {
+            return operand.type == X86_OPERAND_TYPE_REGISTER &&
+                   operand.size == 256 &&
+                   operand.reg.value >= X86_REGISTER_YMM0 &&
+                   operand.reg.value <= X86_REGISTER_YMM15;
+        };
+        if (instruction.operand_count != 3 ||
+            instruction.decoded.encoding != X86_INSTRUCTION_ENCODING_VEX ||
+            !is_ymm(instruction.operands[0]) ||
+            !is_ymm(instruction.operands[1]) ||
+            !(is_ymm(instruction.operands[2]) ||
+              (instruction.operands[2].type == X86_OPERAND_TYPE_MEMORY &&
+               instruction.operands[2].size == 256))) {
+            return std::nullopt;
+        }
+    }
+#endif
     const std::uint8_t element_bytes =
         opcode == X86_MNEMONIC_VPERMILPD ? 8u
         : opcode == X86_MNEMONIC_VPERMILPS || full_vector ? 4u

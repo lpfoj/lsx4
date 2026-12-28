@@ -1,0 +1,331 @@
+--- a/src/executable_registry.h
++++ b/src/executable_registry.h
+@@ -84,6 +84,46 @@
+     next_generation_.store(1, std::memory_order_relaxed);
+   }
+ 
++  // Failure-only observer evidence. Callers must not inspect this output on
++  // success; no snapshot stores or page/mapping census occur on that path.
++  enum class PublishRejectReason : uint32_t {
++    Poisoned = 1, MalformedRange, CorruptCount, UnpublishedInterval,
++    MissingLiveMapping, CorruptNode, CyclicChain, BlockPageLimit,
++    ArenaCapacity, InvalidPageChain,
++  };
++
++  struct PublishRejection {
++    PublishRejectReason reason;
++    uintptr_t begin;
++    size_t size;
++    uint64_t references_used;
++    uint64_t required_pages;
++    uint64_t published_blocks;
++    uint64_t live_references;
++    uint64_t retiring_references;
++    uint64_t quarantined_references;
++    uint64_t orphan_references;
++    uint64_t mapping_bytes;
++    uint32_t live_mappings;
++    uint32_t retiring_mappings;
++    uint32_t quarantined_mappings;
++    uint32_t owner_slot;
++    uint32_t owner_state;
++    uint64_t owner_generation;
++    uintptr_t owner_base;
++    size_t owner_size;
++    uintptr_t owner_published_end;
++    uint32_t bad_node;
++    bool poisoned;
++  };
++
++  static constexpr size_t block_reference_capacity() noexcept {
++    return BlockSlotCount;
++  }
++  static constexpr size_t maximum_block_pages() noexcept {
++    return MaximumBlockPages;
++  }
++
+   struct RangeLease {
+     const MappingSlot* slot{};
+     uint64_t generation{};
+@@ -245,22 +285,39 @@
+   }
+ 
+   bool PublishBlock(ExecutableRangeKind kind, const void* block_begin,
+-                    size_t block_size) noexcept {
++                    size_t block_size,
++                    PublishRejection* rejection = nullptr) noexcept {
+     const uintptr_t begin = reinterpret_cast<uintptr_t>(block_begin);
+     uintptr_t end{};
+-    if (poisoned_.load(std::memory_order_acquire) || (begin & 3) != 0 ||
++    const bool initially_poisoned = poisoned_.load(std::memory_order_acquire);
++    if (initially_poisoned || (begin & 3) != 0 ||
+         (block_size & 3) != 0 || !CheckedRange(begin, block_size, &end)) {
++      if (rejection != nullptr) {
++        std::lock_guard lock{writer_mutex_};
++        SnapshotRejectionLocked(rejection,
++            initially_poisoned
++                ? PublishRejectReason::Poisoned
++                : PublishRejectReason::MalformedRange,
++            kind, begin, block_size);
++      }
+       return false;
+     }
+ 
+     // The normal demand-JIT path remains allocation-free. Batch publication
+     // stages its transaction separately; both paths use exact mapping pages.
+     std::lock_guard lock{writer_mutex_};
++    const auto reject = [&](PublishRejectReason reason,
++                            uint32_t owner = UINT32_MAX,
++                            uint32_t bad_node = 0) noexcept {
++      SnapshotRejectionLocked(rejection, reason, kind, begin, block_size,
++                              owner, bad_node);
++      return false;
++    };
+     const uint64_t first_index =
+         block_count_.load(std::memory_order_relaxed);
+     if (first_index > BlockSlotCount) {
+       Poison();
+-      return false;
++      return reject(PublishRejectReason::CorruptCount);
+     }
+ 
+     uint64_t mapping_generation{};
+@@ -276,7 +333,7 @@
+         continue;
+       }
+       if (!PublishedByMapping(mapping, begin, end)) {
+-        return false;
++        return reject(PublishRejectReason::UnpublishedInterval, slot_index);
+       }
+       mapping_generation = mapping.generation;
+       mapping_slot = slot_index;
+@@ -284,7 +341,7 @@
+       break;
+     }
+     if (!found_mapping) {
+-      return false;
++      return reject(PublishRejectReason::MissingLiveMapping);
+     }
+ 
+     const auto& owner = mappings_[mapping_slot];
+@@ -294,7 +351,7 @@
+       const size_t cursor_index = cursor - 1;
+       if (cursor_index >= first_index || cursor_index >= BlockSlotCount) {
+         Poison();
+-        return false;
++        return reject(PublishRejectReason::CorruptNode, mapping_slot, cursor);
+       }
+       const auto& existing = blocks_[cursor_index];
+       if (existing.mapping_generation == mapping_generation &&
+@@ -305,7 +362,7 @@
+       ++depth;
+     }
+     if (cursor != 0) {
+-      return false;
++      return reject(PublishRejectReason::CyclicChain, mapping_slot, cursor);
+     }
+ 
+     const size_t first_page = begin / CodeGranule;
+@@ -313,7 +370,10 @@
+     const uint64_t references = last_page - first_page + 1;
+     if (references > MaximumBlockPages || first_index > BlockSlotCount ||
+         references > BlockSlotCount - first_index) {
+-      return false;
++      return reject(references > MaximumBlockPages
++                        ? PublishRejectReason::BlockPageLimit
++                        : PublishRejectReason::ArenaCapacity,
++                    mapping_slot);
+     }
+ 
+     // Validate all existing page chains before exposing any new node. Total
+@@ -322,7 +382,9 @@
+       if (!ValidPageChain(owner, mapping_slot,
+                           (first_page + offset) * CodeGranule, first_index)) {
+         Poison();
+-        return false;
++        return reject(PublishRejectReason::InvalidPageChain, mapping_slot,
++                      PageHead(owner, (first_page + offset) * CodeGranule)
++                          .load(std::memory_order_relaxed));
+       }
+     }
+ 
+@@ -738,6 +800,77 @@
+   }
+ 
+  private:
++  // Called only after a rejection, under the existing writer mutex. The
++  // bounded census describes registry states, not FEX's strong-owned retired
++  // generations: such generations remain Live here until BeginRetire.
++  void SnapshotRejectionLocked(PublishRejection* result,
++      PublishRejectReason reason, ExecutableRangeKind kind,
++      uintptr_t begin, size_t size, uint32_t owner = UINT32_MAX,
++      uint32_t bad_node = 0) const noexcept {
++    if (result == nullptr) {
++      return;
++    }
++    *result = {};
++    result->reason = reason;
++    result->begin = begin;
++    result->size = size;
++    result->references_used = block_count_.load(std::memory_order_relaxed);
++    result->published_blocks =
++        published_block_count_.load(std::memory_order_relaxed);
++    result->bad_node = bad_node;
++    result->poisoned = poisoned_.load(std::memory_order_acquire);
++    result->owner_slot = UINT32_MAX;
++    uintptr_t end{};
++    const bool valid = CheckedRange(begin, size, &end);
++    if (valid) {
++      result->required_pages = (end - 1) / CodeGranule - begin / CodeGranule + 1;
++    }
++    for (uint32_t index = 0; index < mappings_.size(); ++index) {
++      const auto& mapping = mappings_[index];
++      const auto state = static_cast<SlotState>(
++          mapping.state.load(std::memory_order_relaxed));
++      if (state == SlotState::Empty) {
++        continue;
++      }
++      result->mapping_bytes += mapping.size;
++      if (state == SlotState::Live) ++result->live_mappings;
++      if (state == SlotState::Retiring) ++result->retiring_mappings;
++      if (state == SlotState::Quarantined) ++result->quarantined_mappings;
++      if (index == owner ||
++          (owner == UINT32_MAX && valid && mapping.kind == kind &&
++           begin >= mapping.base && end - mapping.base <= mapping.size)) {
++        result->owner_slot = index;
++        result->owner_state = static_cast<uint32_t>(state);
++        result->owner_generation = mapping.generation;
++        result->owner_base = mapping.base;
++        result->owner_size = mapping.size;
++        result->owner_published_end =
++            mapping.shared_published_end.load(std::memory_order_relaxed);
++      }
++    }
++    const uint64_t count =
++        std::min<uint64_t>(result->references_used, BlockSlotCount);
++    for (uint64_t index = 0; index < count; ++index) {
++      const auto& block = blocks_[index];
++      if (block.mapping_slot >= mappings_.size()) {
++        ++result->orphan_references;
++        continue;
++      }
++      const auto& mapping = mappings_[block.mapping_slot];
++      if (block.mapping_generation != mapping.generation) {
++        ++result->orphan_references;
++        continue;
++      }
++      switch (static_cast<SlotState>(
++          mapping.state.load(std::memory_order_relaxed))) {
++      case SlotState::Live: ++result->live_references; break;
++      case SlotState::Retiring: ++result->retiring_references; break;
++      case SlotState::Quarantined: ++result->quarantined_references; break;
++      default: ++result->orphan_references; break;
++      }
++    }
++  }
++
+   static bool CheckedRange(uintptr_t base, size_t size,
+                            uintptr_t* end) noexcept {
+     if (size == 0 || size > UINTPTR_MAX - base) {
+--- a/src/fex_context_bridge.cpp
++++ b/src/fex_context_bridge.cpp
+@@ -1473,11 +1473,49 @@
+                             const void *block_begin,
+                             size_t block_size) noexcept {
+   const auto translated = ToRegistryKind(kind);
+-  const bool published =
+-      translated.has_value() && g_executable_registry_store.PublishBlock(
+-                                    *translated, block_begin, block_size);
++  if (!translated.has_value()) {
++    return false;
++  }
++  ProductionExecutableRegistry::PublishRejection rejection;
++  const bool published = g_executable_registry_store.PublishBlock(
++      *translated, block_begin, block_size, &rejection);
+   if (published) {
+     lsx4::fex2608::RecordProofPublishedNativeBlock(block_size);
++  } else {
++    static std::atomic_flag reported = ATOMIC_FLAG_INIT;
++    if (!reported.test_and_set(std::memory_order_relaxed)) {
++      // Evidence comes from the rejecting writer transaction. Do not query
++      // again after unlocking, when retirement could change the explanation.
++      char message[1024];
++      std::snprintf(message, sizeof(message),
++          "[FEX_EXECUTABLE_BLOCK_REJECT] reason=%u kind=%u begin=0x%" PRIxPTR
++          " size=%zu refs=%" PRIu64 "/%zu requiredPages=%" PRIu64
++          "/%zu publishedBlocks=%" PRIu64 " liveRefs=%" PRIu64
++          " retiringRefs=%" PRIu64 " quarantineRefs=%" PRIu64
++          " orphanRefs=%" PRIu64 " liveMappings=%u retiringMappings=%u"
++          " quarantineMappings=%u mappingBytes=%" PRIu64
++          " owner=%u ownerState=%u ownerGeneration=%" PRIu64
++          " ownerBase=0x%" PRIxPTR " ownerSpan=%zu publishedEnd=0x%" PRIxPTR
++          " poisoned=%u badNode=%u",
++          static_cast<unsigned>(rejection.reason), static_cast<unsigned>(*translated),
++          rejection.begin, rejection.size, rejection.references_used,
++          ProductionExecutableRegistry::block_reference_capacity(),
++          rejection.required_pages,
++          ProductionExecutableRegistry::maximum_block_pages(),
++          rejection.published_blocks, rejection.live_references,
++          rejection.retiring_references, rejection.quarantined_references,
++          rejection.orphan_references, rejection.live_mappings,
++          rejection.retiring_mappings, rejection.quarantined_mappings,
++          rejection.mapping_bytes, rejection.owner_slot, rejection.owner_state,
++          rejection.owner_generation, rejection.owner_base, rejection.owner_size,
++          rejection.owner_published_end, rejection.poisoned ? 1u : 0u,
++          rejection.bad_node);
++#ifdef __ANDROID__
++      __android_log_print(ANDROID_LOG_ERROR, "LSX4Native", "%s", message);
++#else
++      std::fprintf(stderr, "%s\n", message);
++#endif
++    }
+   }
+   return published;
+ }
+--- a/tests/executable_registry_tests.cpp
++++ b/tests/executable_registry_tests.cpp
+@@ -437,9 +437,44 @@
+   }
+ }
+ 
++void TestFailureSnapshots() {
++ using K = ExecutableRangeKind;
++ using R = lsx4::fex2608::ExecutableRegistry<4,32768,4096,15,2,8,8,2,4096>;
++ using Reason = R::PublishRejectReason;
++ const auto check = [](bool value) { Check(value, "failure snapshot contract violated"); };
++
++ auto r=std::make_unique<R>();
++ R::PublishRejection d;
++ check(r->Reserve(K::SharedJIT,(void*)0x100000,32768,4096));
++ check(!r->PublishBlock(K::SharedJIT,(void*)0x100001,64,&d));
++ check(d.reason==Reason::MalformedRange && d.owner_slot==0 && d.owner_state==1 && d.owner_generation!=0 && d.references_used==0);
++ check(!r->PublishBlock(K::SharedJIT,(void*)0x200000,64,&d));
++ check(d.reason==Reason::MissingLiveMapping && d.owner_slot==UINT32_MAX);
++ check(!r->PublishBlock(K::SharedJIT,(void*)0x100000,64,&d));
++ check(d.reason==Reason::UnpublishedInterval && d.owner_published_end==0x100000);
++ check(r->PublishRange(K::SharedJIT,(void*)0x100000,16384));
++ check(!r->PublishBlock(K::SharedJIT,(void*)0x100000,12288,&d));
++ check(d.reason==Reason::BlockPageLimit && d.required_pages==3 && d.references_used==0);
++ d.bad_node=123456;
++ check(r->PublishBlock(K::SharedJIT,(void*)0x100000,64,&d));
++ check(d.bad_node==123456); // No diagnostic stores on success.
++ check(r->PublishBlock(K::SharedJIT,(void*)0x101000,64,&d));
++ check(!r->PublishBlock(K::SharedJIT,(void*)0x102000,64,&d));
++ check(d.reason==Reason::ArenaCapacity && d.references_used==2 && d.live_references==2 && d.published_blocks==2 && d.live_mappings==1 && d.mapping_bytes==32768 && d.owner_base==0x100000 && d.owner_size==32768 && d.owner_published_end==0x104000 && !d.poisoned);
++ check(d.live_references+d.retiring_references+d.quarantined_references+d.orphan_references==d.references_used);
++ check(r->BeginRetire(K::SharedJIT,(void*)0x100000,32768));
++ check(!r->PublishBlock(K::SharedJIT,(void*)0x100000,64,&d));
++ check(d.reason==Reason::MissingLiveMapping && d.owner_state==2 && d.retiring_mappings==1 && d.references_used==0 && d.retiring_references==0);
++ check(!r->FinishRetire(K::SharedJIT,(void*)0x100000,32768,false));
++ check(!r->PublishBlock(K::SharedJIT,(void*)0x100000,64,&d));
++ check(d.reason==Reason::Poisoned && d.quarantined_mappings==1 && d.owner_state==3 && d.poisoned);
++
++}
++
+ }  // namespace
+ 
+ int main() {
++  TestFailureSnapshots();
+   TestLocalRejectionDoesNotPoison();
+   TestCapacityFailureIsAtomic();
+   TestDuplicates();

@@ -1451,9 +1451,9 @@ run_phase() {
         fail "phase=$phase reason=hle-safety-coupling-proof-missing"
         return 1
     fi
-    # Only publish the process mode after every phase proof passed.  If a
-    # driver/token check aborts while switching clean -> baseline, cleanup must
-    # not mistake the still-running clean process for a proven baseline.
+                                                                         
+                                                                               
+                                                                        
     active_mode="$([[ "$mode" == 0 ]] && echo baseline || echo clean)"
     last_pid="$pid"
     last_process_identity="$process_identity"
@@ -1937,7 +1937,7 @@ if [[ "$save_seed_discovery_only" == 1 ]]; then
 fi
 prepare_save_seed
 run_performance_preflight
-# Fresh-process A/B/A. The only experimental input changes 0 -> 1 -> 0.
+                                                                       
 run_phase baseline-a1 0 0
 run_phase clean-b 1 0
 run_phase baseline-a2 0 1

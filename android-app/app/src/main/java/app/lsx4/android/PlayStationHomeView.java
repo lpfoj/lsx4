@@ -85,6 +85,8 @@ final class PlayStationHomeView extends View {
 
         void onSettings(Item item);
 
+        default void onReport(Item item) { onSettings(item); }
+
         default void onSelected(Item item) {}
 
 
@@ -153,6 +155,26 @@ final class PlayStationHomeView extends View {
                     0xffff91a4, 0xffff6b8a, 0xffff91a4, PARTICLE_PETAL),
             new Theme(R.string.home_theme_autumn, 0xff2a1a0f, 0xff1a0f0a, 0xff0a0805,
                     0xffff8c00, 0xffcd853f, 0xffff8c00, PARTICLE_LEAF),
+            new Theme(R.string.skin_classic98, 0xff008080, 0xff71aaa6, 0xff006b6b,
+                    0xffc0c0c0, 0xff000080, 0xffffffff, PARTICLE_CIRCLE),
+            new Theme(R.string.skin_terminal, 0xff07170f, 0xff040e08, 0xff020905,
+                    0xff8af5a1, 0xff75d98b, 0xffc2fbd0, PARTICLE_CIRCLE),
+            new Theme(R.string.skin_orbital, 0xff122534, 0xff09151f, 0xff050e16,
+                    0xffffbb69, 0xff65bfd0, 0xffeef8ff, PARTICLE_CIRCLE),
+            new Theme(R.string.skin_blueprint, 0xff174e7e, 0xff103b65, 0xff092f51,
+                    0xffacd9ff, 0xff78b9f4, 0xffffffff, PARTICLE_CIRCLE),
+            new Theme(R.string.skin_pocket, 0xff7d956b, 0xff91a980, 0xff728c62,
+                    0xff264532, 0xff43654a, 0xffd2dfb5, PARTICLE_CIRCLE),
+            new Theme(R.string.skin_archive, 0xffdfceb1, 0xffe9d9bb, 0xffcbb798,
+                    0xff795135, 0xff92704a, 0xff382b22, PARTICLE_CIRCLE),
+            new Theme(R.string.skin_tokyo, 0xff23102e, 0xff100d1f, 0xff090a16,
+                    0xff65e6e9, 0xfff48bd7, 0xffffeffc, PARTICLE_CIRCLE),
+            new Theme(R.string.skin_ink, 0xfff4f0e5, 0xfff4f0e5, 0xffe8e3d7,
+                    0xff303030, 0xff595959, 0xff161616, PARTICLE_CIRCLE),
+            new Theme(R.string.skin_garden, 0xffe1ead0, 0xffe8eed9, 0xffc8dab4,
+                    0xff386246, 0xff62824f, 0xff203c30, PARTICLE_LEAF),
+            new Theme(R.string.skin_analog, 0xff353536, 0xff222224, 0xff171719,
+                    0xffffc57b, 0xffe6a956, 0xfff6dfb3, PARTICLE_CIRCLE),
     };
 
     private static final int PS5_BADGE = 0xff1769aa;
@@ -167,12 +189,28 @@ final class PlayStationHomeView extends View {
     private final float density;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint text = new SkinTextPaint();
+    private final SkinRenderer skinRenderer;
+    private final SkinIconRenderer skinIcons;
+    private SkinSpec skin = SkinSpec.ORIGINAL;
+    private boolean originalText;
+
+    private final class SkinTextPaint extends Paint {
+        SkinTextPaint() { super(Paint.ANTI_ALIAS_FLAG); }
+        @Override public void setColor(int color) {
+            super.setColor(skin == null || skin == SkinSpec.ORIGINAL || originalText ? color : skin.textColor(color));
+        }
+        @Override public Typeface setTypeface(Typeface typeface) {
+            return super.setTypeface(skin == null || skin == SkinSpec.ORIGINAL || originalText ? typeface
+                    : UiSkin.font(skin, typeface == null ? 0 : typeface.getStyle()));
+        }
+    }
     private final Paint titleOutline = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint shimmer = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path[] ribbons = {new Path(), new Path(), new Path()};
     private final Path shape = new Path();
     private final AndroidMenuGlyph androidGlyph = new AndroidMenuGlyph();
+    private final ThemeParticleGlyph particleGlyph = new ThemeParticleGlyph();
     private final RectF rect = new RectF();
     private final RectF tile = new RectF();
     private final RectF playRect = new RectF();
@@ -206,7 +244,14 @@ final class PlayStationHomeView extends View {
 
     private boolean sectionMode;
     private boolean menuActive = true;
-    private int layout = HORIZONTAL;
+    private int layout = VERTICAL;
+    private final GlassBackdrop glass = new GlassBackdrop(this, this::drawBackground);
+    android.graphics.drawable.Drawable glass(View target, float radius, boolean selected) {
+        return glass.surface(target, radius, selected);
+    }
+    private final Drawable themeIcon, deviceIcon, compatibilityIcon, cacheIcon, membersIcon;
+    private boolean backgroundOnly;
+    private String emptyMessage;
     private Theme theme = THEMES[0];
     private Listener listener;
     private MenuSoundEngine sounds;
@@ -239,6 +284,7 @@ final class PlayStationHomeView extends View {
     private boolean busy;
     private int insetTop;
     private int insetBottom;
+    private int insetLeft, insetRight;
     private float lastFocusX;
     private float lastFocusY;
     private boolean immersive;
@@ -253,6 +299,8 @@ final class PlayStationHomeView extends View {
     PlayStationHomeView(Context context) {
         super(context);
         density = context.getResources().getDisplayMetrics().density;
+        skinRenderer = new SkinRenderer(density);
+        skinIcons = new SkinIconRenderer(density);
         setFocusable(true);
         setFocusableInTouchMode(true);
         setClickable(true);
@@ -281,6 +329,11 @@ final class PlayStationHomeView extends View {
             seedPhase[i] = random.nextFloat() * 10f;
             seedRotation[i] = random.nextFloat() * 360f;
         }
+        themeIcon = context.getDrawable(R.drawable.ic_theme).mutate();
+        deviceIcon = context.getDrawable(R.drawable.ic_device).mutate();
+        compatibilityIcon = context.getDrawable(R.drawable.ic_compatibility).mutate();
+        cacheIcon = context.getDrawable(R.drawable.ic_render_cache).mutate();
+        membersIcon = context.getDrawable(R.drawable.ic_members).mutate();
         int[] iconIds = {R.drawable.ic_home_layout, R.drawable.ic_search, R.drawable.ic_sort,
                 R.drawable.ic_add, R.drawable.ic_tune};
         for (int i = 0; i < iconIds.length; i++) {
@@ -332,7 +385,9 @@ final class PlayStationHomeView extends View {
                     return true;
                 }
                 float itemsPerSecond = -(isHorizontal() ? vx : vy) / pitch();
-                target = clampIndex(Math.round(position + itemsPerSecond * 0.3f));
+                target = clampIndex(Math.round(layout == VERTICAL
+                        ? RibbonScrollPhysics.releaseTarget(position, itemsPerSecond)
+                        : position + itemsPerSecond * 0.3f));
                 invalidate();
                 return true;
             }
@@ -349,7 +404,7 @@ final class PlayStationHomeView extends View {
                 if (index >= 0 && listener != null && !items.get(index).utility) {
                     performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                     select(index, true);
-                    listener.onSettings(items.get(index));
+                    listener.onReport(items.get(index));
                 }
             }
         });
@@ -363,13 +418,20 @@ final class PlayStationHomeView extends View {
 
     void setSounds(MenuSoundEngine sounds) {
         this.sounds = sounds;
+        if (sounds != null) sounds.setTheme(themeIndex());
         updateAmbient();
+    }
+
+    private int themeIndex() {
+        for (int i = 0; i < THEMES.length; i++) if (THEMES[i] == theme) return i;
+        return 0;
     }
 
     void setLayoutMode(int mode) {
         int selected = isTiles() ? tileGrid.selected() : clampIndex(Math.round(position));
         boolean wasTiles = isTiles();
         layout = mode >= HORIZONTAL && mode <= TILES_VERTICAL ? mode : HORIZONTAL;
+        layout = UiOrientationPolicy.layoutForBounds(layout, getWidth(), getHeight());
         if (isTiles()) tileGrid.setItems(items.size(), selected, wasTiles);
         position = selected;
         lastPosition = selected;
@@ -402,13 +464,20 @@ final class PlayStationHomeView extends View {
     }
 
     void setMenuActive(boolean value) {
+        if (!value) glass.release();
         menuActive = value;
         if (sounds != null) sounds.setAmbientActive(value);
         if (value) invalidate();
     }
 
     void setTheme(int index) {
-        theme = THEMES[Math.max(0, Math.min(THEMES.length - 1, index))];
+        int selected = SkinSpec.availableTheme(index);
+        if (sounds != null) sounds.setTheme(selected);
+        theme = THEMES[selected];
+        skin = SkinSpec.forTheme(selected);
+        glass.setSkin(skin);
+        for (Drawable icon : functionIcons) if (icon != null) icon.setTint(
+                skin == SkinSpec.ORIGINAL ? Color.WHITE : skin.foreground);
         rebuildShaders();
         invalidate();
     }
@@ -456,6 +525,7 @@ final class PlayStationHomeView extends View {
     }
 
     void release() {
+        glass.release();
         released = true;
         loader.shutdownNow();
         bitmaps.evictAll();
@@ -484,8 +554,13 @@ final class PlayStationHomeView extends View {
 
     private float pitch() {
         if (isTiles()) return tilePitch() * 0.5f;
-        if (isLibrary()) return isHorizontal() ? dp(150) : dp(102);
-        return isHorizontal() ? cardSlot() : dp(78);
+        if (isLibrary()) return isHorizontal() ? dp(UiListDensity.libraryPitch(compactHome())) : dp(compactList() ? 52 : 102);
+        return isHorizontal() ? cardSlot() : dp(UiListDensity.ribbonPitch(compactList()));
+    }
+
+    private boolean compactList() { return !isHorizontal() && UiListDensity.compact(getWidth(), getHeight()); }
+    private boolean compactHome() {
+        return UiCompactPolicy.compact(Math.round(getWidth() / density), Math.round(getHeight() / density));
     }
 
     private boolean isHorizontal() {
@@ -495,14 +570,14 @@ final class PlayStationHomeView extends View {
     private boolean isLibrary() { return layout == LIBRARY_HORIZONTAL || layout == LIBRARY_VERTICAL; }
     private boolean isTiles() { return layout == TILES_HORIZONTAL || layout == TILES_VERTICAL; }
 
-    private float tilePitch() { return isHorizontal() ? dp(202) : dp(140); }
+    private float tilePitch() { return isHorizontal() ? dp(UiListDensity.tilePitch(compactHome())) : dp(140); }
 
     private float cardBaseWidth() {
-        return dp(180);
+        return dp(UiListDensity.horizontalCardWidth(compactHome()));
     }
 
     private float cardBaseHeight() {
-        return dp(110);
+        return dp(UiListDensity.horizontalCardHeight(compactHome()));
     }
 
     private float cardSlot() {
@@ -787,6 +862,26 @@ final class PlayStationHomeView extends View {
         }
     }
 
+    void setBackgroundOnly(boolean value) {
+        backgroundOnly = value;
+        invalidate();
+    }
+
+    View createSystemStatusStrip() {
+        return new View(getContext()) {
+            @Override protected void onDraw(Canvas canvas) {
+                refreshSystemStatus(false);
+                drawSystemStatus(canvas, getWidth(), dp(18));
+                postInvalidateDelayed(SYSTEM_STATUS_REFRESH_MS);
+            }
+        };
+    }
+
+    void setEmptyMessage(String value) {
+        emptyMessage = value;
+        invalidate();
+    }
+
     private void updateAmbient() {
         if (sounds != null) {
             sounds.setAmbientActive(menuActive && isShown() && getWindowVisibility() == VISIBLE && !released);
@@ -803,15 +898,25 @@ final class PlayStationHomeView extends View {
                     WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             insetTop = bars.top;
             insetBottom = bars.bottom;
+            insetLeft = bars.left;
+            insetRight = bars.right;
         } else {
             insetTop = insets.getSystemWindowInsetTop();
             insetBottom = insets.getSystemWindowInsetBottom();
+            insetLeft = insets.getSystemWindowInsetLeft();
+            insetRight = insets.getSystemWindowInsetRight();
+            if (Build.VERSION.SDK_INT >= 28 && insets.getDisplayCutout() != null) {
+                insetLeft = Math.max(insetLeft, insets.getDisplayCutout().getSafeInsetLeft());
+                insetRight = Math.max(insetRight, insets.getDisplayCutout().getSafeInsetRight());
+            }
         }
     }
 
     @Override
     protected void onSizeChanged(int w, int h, int oldW, int oldH) {
         super.onSizeChanged(w, h, oldW, oldH);
+        int fitting = UiOrientationPolicy.layoutForBounds(layout, w, h);
+        if (fitting != layout) setLayoutMode(fitting);
         rebuildShaders();
     }
 
@@ -849,12 +954,14 @@ final class PlayStationHomeView extends View {
         playEnabled = false;
         settingsEnabled = false;
         footerTop = Float.MAX_VALUE;
-        if (items.isEmpty()) {
+        if (backgroundOnly) {
+
+        } else if (items.isEmpty()) {
             text.setTypeface(light);
             text.setTextSize(sp(16));
             text.setColor(0xccffffff);
             text.setTextAlign(Paint.Align.CENTER);
-            canvas.drawText(status.isEmpty()
+            canvas.drawText(emptyMessage != null ? emptyMessage : status.isEmpty()
                             ? getContext().getString(R.string.library_empty_status) : status,
                     w * 0.5f, h * 0.45f, text);
             text.setTextAlign(Paint.Align.LEFT);
@@ -867,13 +974,19 @@ final class PlayStationHomeView extends View {
         } else {
             drawVertical(canvas, w, h);
         }
-        if (!sectionMode) drawDock(canvas, w, h);
-        drawSystemStatus(canvas, w, insetTop + dp(18));
+        if (!sectionMode && !backgroundOnly) drawDock(canvas, w, h);
+        if (!backgroundOnly) {
+            originalText = skin != SkinSpec.ORIGINAL;
+            drawSystemStatus(canvas, w, systemStatusBaseline());
+            originalText = false;
+        }
         if (activating) {
             drawActivation(canvas, w, h);
         }
         if (!released && menuActive && isShown() && getWindowVisibility() == VISIBLE) {
-            postInvalidateOnAnimation();
+            if (skin != SkinSpec.ORIGINAL && !UiSkin.effects(getContext()) && !dragging
+                    && !activating && Math.abs(position - target) < .001f) postInvalidateDelayed(1000);
+            else postInvalidateOnAnimation();
         }
     }
 
@@ -883,7 +996,8 @@ final class PlayStationHomeView extends View {
             position = tileGrid.selected();
         } else if (!dragging) {
             float k = 1f - (float) Math.exp(-dt * 11f);
-            position += (target - position) * k;
+            position = layout == VERTICAL ? RibbonScrollPhysics.step(position, target, dt)
+                    : position + (target - position) * k;
             if (Math.abs(target - position) < 0.0005f) {
                 position = target;
             }
@@ -926,6 +1040,12 @@ final class PlayStationHomeView extends View {
 
 
     private void drawBackground(Canvas canvas, int w, int h) {
+        if (skin != SkinSpec.ORIGINAL) {
+            skinRenderer.background(canvas, w, h, skin, theme.background, UiSkin.effects(getContext()) ? time : 0);
+            fill.setShader(null); fill.setColor(0xff14212e);
+            canvas.drawRect(0, 0, w, insetTop + dp(52), fill);
+            return;
+        }
         if (hasGameBackground()) {
 
 
@@ -1044,7 +1164,6 @@ final class PlayStationHomeView extends View {
         stroke.setAlpha(255);
     }
 
-
     private void drawParticles(Canvas canvas, int w, int h) {
         float multiplier = 2f;
         float scale = density * 0.5f;
@@ -1052,39 +1171,16 @@ final class PlayStationHomeView extends View {
             float radius = seedRadius[i] * multiplier * scale;
             float t = time + seedPhase[i];
             float x = wrap(seedX[i] * w + t * seedDrift[i] * scale, w + radius * 2f) - radius;
-            float y = wrap(seedY[i] * h + t * seedSpeed[i] * scale, h + radius * 2f) - radius;
+            if (theme.particle != PARTICLE_CIRCLE)
+                x += (float) Math.sin(t * .6f + seedRotation[i]) * radius * 2f;
+            float y = wrap(seedY[i] * h + t * seedSpeed[i] * scale * ThemeParticleGlyph.fallSpeed(theme),
+                    h + radius * 2f) - radius;
             float twinkle = 0.7f + 0.3f * (float) Math.sin(t * 0.8f);
             float rotation = seedRotation[i] + t * 20f;
-            androidGlyph.draw(canvas, x, y, radius * 3f, rotation,
-                    withAlpha(theme.primary, seedAlpha[i] * twinkle * 0.45f));
+            particleGlyph.draw(canvas, theme.particle, x, y, radius * 3f, rotation,
+                    withAlpha(ThemeParticleGlyph.color(theme, i), seedAlpha[i] * twinkle * 0.45f));
         }
         fill.setAlpha(255);
-    }
-
-    private void buildParticleShape(float cx, float cy, float size) {
-        shape.reset();
-        if (theme.particle == PARTICLE_PETAL) {
-            shape.moveTo(cx, cy - size);
-            shape.quadTo(cx + size * 0.8f, cy - size * 0.3f, cx, cy + size * 0.5f);
-            shape.quadTo(cx - size * 0.8f, cy - size * 0.3f, cx, cy - size);
-            shape.close();
-            return;
-        }
-        shape.moveTo(cx, cy - size);
-        shape.lineTo(cx + size * 0.25f, cy - size * 0.6f);
-        shape.lineTo(cx + size * 0.7f, cy - size * 0.5f);
-        shape.lineTo(cx + size * 0.4f, cy - size * 0.2f);
-        shape.lineTo(cx + size * 0.8f, cy + size * 0.1f);
-        shape.lineTo(cx + size * 0.3f, cy + size * 0.4f);
-        shape.lineTo(cx + size * 0.1f, cy + size * 0.7f);
-        shape.lineTo(cx, cy + size * 0.9f);
-        shape.lineTo(cx - size * 0.1f, cy + size * 0.7f);
-        shape.lineTo(cx - size * 0.3f, cy + size * 0.4f);
-        shape.lineTo(cx - size * 0.8f, cy + size * 0.1f);
-        shape.lineTo(cx - size * 0.4f, cy - size * 0.2f);
-        shape.lineTo(cx - size * 0.7f, cy - size * 0.5f);
-        shape.lineTo(cx - size * 0.25f, cy - size * 0.6f);
-        shape.close();
     }
 
 
@@ -1095,8 +1191,8 @@ final class PlayStationHomeView extends View {
         float maxW = cardMaxWidth();
         float maxH = cardMaxHeight();
         float slot = cardSlot();
-        float focusX = dp(130) + slot * 0.5f;
-        float rowY = Math.max(insetTop + maxH * 0.5f + dp(14), h * 0.5f - dp(100));
+        float focusX = dp(compactHome() ? 24 : 130) + slot * 0.5f;
+        float rowY = Math.max(insetTop + libraryHeaderInset + maxH * 0.5f + dp(12), h * 0.5f - dp(compactHome() ? 70 : 100));
         lastFocusX = focusX;
         lastFocusY = rowY;
 
@@ -1122,7 +1218,7 @@ final class PlayStationHomeView extends View {
 
         float settle = 1f - Math.min(1f, Math.abs(position - focused) * 3f);
         float infoLeft = focusX - maxW * 0.5f;
-        float infoTop = rowY + maxH * 0.5f + dp(22);
+        float infoTop = rowY + maxH * 0.5f + dp(compactHome() ? 12 : 22);
         float infoWidth = w - infoLeft - dp(24);
         Item item = items.get(focused);
         if (item.device) {
@@ -1155,13 +1251,18 @@ final class PlayStationHomeView extends View {
 
     private void drawCard(Canvas canvas, Item item, float cx, float cy, float cardW, float cardH,
                           float s, float rotateY, float rotateX, float focusOffset) {
+        if (skin != SkinSpec.ORIGINAL) {
+            tile.set(cx - cardW / 2, cy - cardH / 2, cx + cardW / 2, cy + cardH / 2);
+            drawSkinCard(canvas, item, tile, s > .5f);
+            return;
+        }
         float radius = dp(6);
         canvas.save();
         applyTilt(canvas, cx, cy, rotateY, rotateX);
         tile.set(cx - cardW * 0.5f, cy - cardH * 0.5f, cx + cardW * 0.5f, cy + cardH * 0.5f);
         if (s > 0.02f) {
             fill.setColor(Color.BLACK);
-            fill.setAlpha((int) (120 * s));
+            fill.setAlpha((int) (48 * s));
             canvas.drawRoundRect(tile.left + dp(3), tile.top + dp(8), tile.right - dp(3),
                     tile.bottom + dp(14), radius, radius, fill);
             stroke.setColor(theme.highlight);
@@ -1225,22 +1326,39 @@ final class PlayStationHomeView extends View {
     }
 
     private void drawUtilityCardFace(Canvas canvas, Item item, RectF bounds, float radius, float alpha) {
-        fill.setShader(new LinearGradient(bounds.left, bounds.top, bounds.right, bounds.bottom,
-                blend(theme.gradientStart, 0xff3a2a7a, 0.55f), 0xff120d24, Shader.TileMode.CLAMP));
-        fill.setAlpha((int) (255 * alpha));
-        canvas.drawRoundRect(bounds, radius, radius, fill);
-        fill.setShader(null);
+        boolean themes = "menu:themes".equals(item.key);
+        boolean compatibility = "menu:compatibility".equals(item.key);
+        boolean cache = "menu:cache".equals(item.key);
+        glass.draw(canvas, bounds, radius, false, 0, 0);
         float circle = bounds.height() * 0.2f;
         float cx = bounds.centerX();
         float cy = bounds.top + bounds.height() * 0.4f;
         fill.setColor(0xff7752c8);
         fill.setAlpha((int) (255 * alpha));
-        androidGlyph.draw(canvas, cx, cy, circle * 2f, 0f, withAlpha(0xffa4d879, alpha));
+        Drawable icon = "menu:users".equals(item.key) ? membersIcon
+                : themes ? themeIcon : item.device ? deviceIcon
+                : compatibility ? compatibilityIcon : cache ? cacheIcon : null;
+        if (icon != null) {
+            icon.setBounds(Math.round(cx - circle), Math.round(cy - circle),
+                    Math.round(cx + circle), Math.round(cy + circle));
+            icon.setAlpha((int) (255 * alpha));
+            icon.draw(canvas);
+            icon.setAlpha(255);
+        } else if ("menu:thanks".equals(item.key) || "menu:credits".equals(item.key)
+                || "menu:support".equals(item.key)) {
+            boolean heart = !"menu:credits".equals(item.key);
+            text.setTextAlign(Paint.Align.CENTER); text.setTextSize(circle * 1.8f);
+            text.setColor(heart ? 0xffffb7d5 : 0xffb7d9ff);
+            canvas.drawText(heart ? "♥" : "★", cx, cy + circle * .6f, text);
+            text.setTextAlign(Paint.Align.LEFT);
+        } else {
+            androidGlyph.draw(canvas, cx, cy, circle * 2f, 0f, withAlpha(0xffa4d879, alpha));
+        }
         text.setColor(0xffffffff);
         text.setAlpha((int) (255 * alpha));
         text.setTextAlign(Paint.Align.CENTER);
         text.setTypeface(regular);
-        text.setTextSize(Math.min(sp(15), bounds.height() * 0.13f));
+        text.setTextSize(Math.min(sp(compactHome() ? 13 : 15), bounds.height() * (compactHome() ? .18f : .13f)));
         canvas.drawText(ellipsize(item.title, text,
                 bounds.width() - dp(12)), cx, bounds.top + bounds.height() * 0.8f, text);
         text.setTextAlign(Paint.Align.LEFT);
@@ -1294,7 +1412,7 @@ final class PlayStationHomeView extends View {
                     y + dp(12), text);
         }
         y += dp(26);
-        float buttonHeight = dp(30);
+        float buttonHeight = dp(skin == SkinSpec.ORIGINAL ? 30 : 48);
         playRect.set(left, y, left + dp(96), y + buttonHeight);
         settingsRect.set(playRect.right + dp(8), y, playRect.right + dp(8) + buttonHeight,
                 y + buttonHeight);
@@ -1325,9 +1443,9 @@ final class PlayStationHomeView extends View {
     private void drawLibrary(Canvas canvas, int w, int h) {
         float bottom = h - insetBottom - dp(sectionMode ? 8 : 84);
         boolean horizontal = isHorizontal();
-        float side = horizontal ? dp(94) : dp(18);
+        float side = horizontal ? dp(compactHome() ? 58 : 94) : dp(18);
         float heroTop = contentTop() + dp(8);
-        float heroHeight = horizontal ? dp(78) : dp(104);
+        float heroHeight = compactHome() ? dp(36) : horizontal ? dp(78) : dp(104);
         int focused = clampIndex(Math.round(position));
         if (horizontal) {
             fill.setColor(0xc0101822);
@@ -1340,12 +1458,12 @@ final class PlayStationHomeView extends View {
         }
         drawHeroText(canvas, items.get(focused), side, heroTop, w - side - dp(24), heroHeight,
                 R.string.home_style_library);
-        float top = heroTop + heroHeight + dp(16);
+        float top = heroTop + heroHeight + dp(compactList() ? 8 : 16);
         canvas.save();
         canvas.clipRect(side, top, w, bottom);
         if (horizontal) {
-            float cardH = Math.max(dp(72), Math.min(dp(176), bottom - top - dp(10)));
-            float cardW = dp(136);
+            float cardH = Math.max(dp(72), Math.min(dp(compactHome() ? 112 : 176), bottom - top - dp(10)));
+            float cardW = dp(compactHome() ? 100 : 136);
             float center = side + cardW * 0.5f + dp(8);
             for (int i = 0; i < items.size(); i++) {
                 float x = center + (i - position) * pitch();
@@ -1358,21 +1476,21 @@ final class PlayStationHomeView extends View {
             }
             lastFocusY = top + cardH * 0.5f;
         } else {
-            float focusY = top + dp(46);
+            float halfRow = dp(compactList() ? 24 : 46);
+            float focusY = top + halfRow;
             for (int i = 0; i < items.size(); i++) {
                 float y = focusY + (i - position) * pitch();
-                if (y + dp(46) < top || y - dp(46) > bottom) continue;
-                RectF bounds = new RectF(side, y - dp(44), w - dp(18), y + dp(44));
-                fill.setColor(i == focused ? 0xdd182938 : 0xa6101822);
-                canvas.drawRoundRect(bounds, dp(8), dp(8), fill);
-                drawTile(canvas, items.get(i), side + dp(40), y, dp(72), i == focused ? 1 : 0,
+                if (y + halfRow < top || y - halfRow > bottom) continue;
+                RectF bounds = new RectF(side, y - halfRow + dp(2), w - dp(18), y + halfRow - dp(2));
+                glass.draw(canvas, bounds, dp(8), i == focused, 0, 0);
+                drawTile(canvas, items.get(i), side + dp(compactList() ? 24 : 40), y, dp(compactList() ? 36 : 72), i == focused ? 1 : 0,
                         0, 0);
                 text.setTypeface(i == focused ? medium : regular);
-                text.setTextSize(sp(16));
+                text.setTextSize(sp(compactList() ? 13 : 16));
                 text.setColor(0xffffffff);
-                float titleLeft = side + dp(86);
+                float titleLeft = side + dp(compactList() ? 50 : 86);
                 float titleWidth = bounds.right - titleLeft - (i == focused ? dp(48) : dp(8));
-                List<String> lines = wrap(items.get(i).title, text, titleWidth, 2);
+                List<String> lines = wrap(items.get(i).title, text, titleWidth, compactList() ? 1 : 2);
                 float baseline = y - (lines.size() - 1) * sp(9) + sp(5);
                 for (String line : lines) { drawReadableTitle(canvas, line, titleLeft, baseline); baseline += sp(19); }
                 if (i == focused) {
@@ -1388,12 +1506,12 @@ final class PlayStationHomeView extends View {
 
     private void drawTiles(Canvas canvas, int w, int h) {
         float left = dp(22);
-        float top = contentTop() + dp(60);
+        float top = contentTop() + dp(compactHome() ? 40 : 60);
         float bottom = h - insetBottom - dp(84);
         int focused = tileGrid.selected();
-        drawHeroText(canvas, items.get(focused), left, contentTop(), w - left - dp(20), dp(50),
+        drawHeroText(canvas, items.get(focused), left, contentTop(), w - left - dp(20), dp(compactHome() ? 36 : 50),
                 R.string.home_style_tiles);
-        float width = isHorizontal() ? dp(190) : (w - left * 2f - dp(12)) * 0.5f;
+        float width = isHorizontal() ? dp(compactHome() ? 124 : 190) : (w - left * 2f - dp(12)) * 0.5f;
         float height = isHorizontal() ? Math.min(dp(124), (bottom - top - dp(12)) * 0.5f)
                 : dp(128);
         tileGrid.setViewport((isHorizontal() ? w - left : bottom - top) / tilePitch(),
@@ -1421,6 +1539,10 @@ final class PlayStationHomeView extends View {
         canvas.drawRoundRect(left - dp(8), top - dp(4), left + width + dp(8), top + height,
                 dp(8), dp(8), fill);
         text.setTypeface(medium);
+        if (height < dp(48)) {
+            text.setTextSize(sp(16)); text.setColor(0xffffffff);
+            drawReadableTitle(canvas, ellipsize(item.title, text, width), left, top + sp(24)); return;
+        }
         text.setTextSize(sp(11));
         text.setColor(isTiles() ? 0xffa9dc6e : 0xffa8d8ef);
         canvas.drawText(getContext().getString(label).toUpperCase(Locale.getDefault()), left,
@@ -1449,9 +1571,9 @@ final class PlayStationHomeView extends View {
         if (item.utility) drawUtilityCardFace(canvas, item, bounds, radius, 1f);
         else if (cover != null) drawRoundedBitmap(canvas, cover, bounds, radius, 1f, 1f, 0f);
         else drawPlaceholder(canvas, item, bounds, radius, 1f);
-        fill.setColor(0xcc000000);
         float captionH = Math.min(bounds.height() * 0.48f, dp(46));
-        canvas.drawRect(bounds.left, bounds.bottom - captionH, bounds.right, bounds.bottom, fill);
+        glass.draw(canvas, new RectF(bounds.left, bounds.bottom - captionH, bounds.right, bounds.bottom),
+                0, selected, 0, 0);
         text.setTypeface(selected ? medium : regular);
         text.setTextSize(sp(12));
         text.setColor(0xffffffff);
@@ -1489,27 +1611,36 @@ final class PlayStationHomeView extends View {
 
 
     private void drawReadableTitle(Canvas canvas, String value, float x, float baseline) {
+        if (skin != SkinSpec.ORIGINAL && skin.light()) { canvas.drawText(value, x, baseline, text); return; }
         titleOutline.set(text);
         titleOutline.setColor(Color.BLACK);
-        titleOutline.setAlpha(text.getAlpha());
+        titleOutline.setAlpha(Math.round(text.getAlpha() * 0.55f));
         titleOutline.setStyle(Paint.Style.STROKE);
         titleOutline.setStrokeJoin(Paint.Join.ROUND);
-        titleOutline.setStrokeWidth(dp(2.5f));
+        titleOutline.setStrokeWidth(dp(1.5f));
         canvas.drawText(value, x, baseline, titleOutline);
         canvas.drawText(value, x, baseline, text);
     }
 
 
 
+    private int libraryHeaderInset;
+    void setLibraryHeaderInset(int pixels) {
+        libraryHeaderInset = Math.max(0, pixels);
+        invalidate();
+    }
+
     private float contentTop() {
-        return insetTop + dp(40);
+        if (skin != SkinSpec.ORIGINAL) return insetTop + dp(56) + libraryHeaderInset;
+        return insetTop + dp(compactHome() ? 26 : 40) + libraryHeaderInset;
     }
 
     private void drawVertical(Canvas canvas, int w, int h) {
-        float baseIcon = dp(54);
-        float selIcon = dp(86);
+        boolean compact = compactList();
+        float baseIcon = dp(UiListDensity.baseIcon(compact));
+        float selIcon = dp(UiListDensity.selectedIcon(compact));
         float pitch = pitch();
-        float focusY = contentTop() + dp(64);
+        float focusY = contentTop() + dp(compact ? 28 : 64);
         float left = dp(22);
         lastFocusX = left + selIcon * 0.5f;
         lastFocusY = focusY;
@@ -1523,10 +1654,10 @@ final class PlayStationHomeView extends View {
                 break;
             }
         }
-        float devicePanel = deviceIndex >= 0
+        float devicePanel = deviceIndex >= 0 && !compact
                 ? (Math.min(3, deviceLines.size()) * dp(30) + dp(20)) * selection(deviceIndex - position)
                 : 0f;
-        float footerHeight = dp(82);
+        float footerHeight = dp(compact ? 56 : 82);
         footerTop = h - insetBottom - footerHeight;
         canvas.save();
         canvas.clipRect(0, contentTop(), w, footerTop);
@@ -1547,11 +1678,15 @@ final class PlayStationHomeView extends View {
             float distanceAlpha = Math.abs(d) < 0.5f ? 1f : Math.abs(d) < 1.5f ? 0.94f : 0.86f;
             float rowAlpha = lerp(distanceAlpha, 1f, s);
 
+            glass.draw(canvas, new RectF(dp(10), y - size * .5f - dp(compact ? 4 : 8),
+                    w - dp(10), y + size * .5f + dp(compact ? 4 : 8)), dp(14), i == focused, 0, 0);
+
             if (s > 0.02f) {
                 drawSelectionBand(canvas, w, y, size, s);
             }
             float iconX = left + s * dp(6) + size * 0.5f;
-            float pulse = 1f + 0.012f * s * (0.5f + 0.5f * (float) Math.sin(time * 2.85f));
+            float pulse = skin != SkinSpec.ORIGINAL && !UiSkin.effects(getContext()) ? 1f
+                    : 1f + 0.012f * s * (0.5f + 0.5f * (float) Math.sin(time * 2.85f));
             drawTile(canvas, item, iconX, y, size * pulse, s, tilt * 0.4f * s,
                     (float) Math.sin(time * 1.5f) * 1.2f * s);
             rect.set(0, y - pitch * 0.5f, w, y + pitch * 0.5f);
@@ -1562,17 +1697,19 @@ final class PlayStationHomeView extends View {
             boolean rowSettings = !item.utility && !sectionMode && i == focused && s > 0.5f;
             float textWidth = w - textLeft - (rowSettings ? dp(62) : dp(16));
             if (rowSettings) {
-                settingsRect.set(w - dp(50), y - dp(18), w - dp(14), y + dp(18));
+                float actionSize = dp(skin == SkinSpec.ORIGINAL ? 36 : 48);
+                settingsRect.set(w - dp(14) - actionSize, y - actionSize * .5f,
+                        w - dp(14), y + actionSize * .5f);
                 drawRoundButton(canvas, settingsRect, "☰", rowAlpha);
                 settingsEnabled = true;
             }
             String title = item.device
                     ? getContext().getString(R.string.home_device_title) : item.title;
             text.setTypeface(s > 0.5f ? medium : regular);
-            float titleSize = lerp(sp(16), sp(20), s);
+            float titleSize = compact ? lerp(sp(13), sp(14), s) : lerp(sp(16), sp(20), s);
             text.setTextSize(titleSize);
             List<String> lines;
-            if (s > 0.5f) {
+            if (s > 0.5f && !compact) {
                 while (text.measureText(title) > textWidth && titleSize > sp(16)) {
                     titleSize -= sp(1);
                     text.setTextSize(titleSize);
@@ -1584,7 +1721,7 @@ final class PlayStationHomeView extends View {
             text.setColor(0xffffffff);
             text.setAlpha((int) (255 * rowAlpha));
             float lineHeight = titleSize * 1.18f;
-            float blockHeight = lines.size() * lineHeight + (s > 0.05f ? dp(22) * s : 0f);
+            float blockHeight = lines.size() * lineHeight + (s > 0.05f ? dp(compact ? 12 : 22) * s : 0f);
             float titleY = y - blockHeight * 0.5f + titleSize * 0.92f;
             for (String line : lines) {
                 drawReadableTitle(canvas, line, textLeft, titleY);
@@ -1593,7 +1730,7 @@ final class PlayStationHomeView extends View {
             if (s > 0.05f) {
                 drawRowSubtitle(canvas, item, textLeft, titleY + dp(4), textWidth, s);
             }
-            if (item.device && s > 0.02f) {
+            if (item.device && s > 0.02f && !compact) {
                 drawInfoLines(canvas, deviceLines.subList(0, Math.min(3, deviceLines.size())),
                         left + dp(4), y + size * 0.5f + dp(4),
                         w - left - dp(26), s);
@@ -1603,8 +1740,9 @@ final class PlayStationHomeView extends View {
     }
 
     private void drawSelectionBand(Canvas canvas, int w, float y, float size, float s) {
-        float top = y - size * 0.5f - dp(10);
-        float bottom = y + size * 0.5f + dp(10);
+        float top = y - size * 0.5f - dp(compactList() ? 4 : 10);
+        float bottom = y + size * 0.5f + dp(compactList() ? 4 : 10);
+        glass.draw(canvas, new RectF(dp(10), top, w - dp(10), bottom), dp(14), true, 0, 0);
         fill.setShader(new LinearGradient(0, 0, w, 0,
                 hasGameBackground() ? new int[]{0x30000000, 0x10000000, 0x00000000}
                         : new int[]{withAlpha(theme.primary, 0.3f), withAlpha(theme.primary, 0.1f),
@@ -1626,12 +1764,13 @@ final class PlayStationHomeView extends View {
                                  float width, float s) {
         float x = left;
         text.setTypeface(regular);
-        text.setTextSize(sp(13));
+        text.setTextSize(sp(compactList() ? 10 : 13));
         if (item.utility) {
             text.setColor(0xb3ffffff);
             text.setAlpha((int) (200 * s));
-            canvas.drawText(ellipsize(getContext().getString(item.device ? R.string.home_device_subtitle : R.string.menu_section_open),
-                    text, width), x, baseline, text);
+            String subtitle = "menu:support".equals(item.key) ? "ko-fi.com/lsx"
+                    : getContext().getString(item.device ? R.string.home_device_subtitle : R.string.menu_section_open);
+            canvas.drawText(ellipsize(subtitle, text, width), x, baseline, text);
             return;
         }
         if (item.platform != null && layout == HORIZONTAL) {
@@ -1639,12 +1778,12 @@ final class PlayStationHomeView extends View {
                     + dp(8);
         }
         text.setTypeface(regular);
-        text.setTextSize(sp(13));
+        text.setTextSize(sp(compactList() ? 10 : 13));
         text.setColor(0xb3ffffff);
         text.setAlpha((int) (200 * s));
         String detail = item.titleId;
         if (sectionMode && item.status == STATUS_SUPPORTED) {
-            detail = item.platform + " · Playable";
+            detail = item.platform + " · " + getContext().getString(R.string.game_status_supported);
         } else if (!item.launchable) {
             detail += " · " + getContext().getString(R.string.metadata_only);
         }
@@ -1654,6 +1793,11 @@ final class PlayStationHomeView extends View {
 
     private void drawTile(Canvas canvas, Item item, float cx, float cy, float size, float s,
                           float rotateY, float rotateX) {
+        if (skin != SkinSpec.ORIGINAL) {
+            tile.set(cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2);
+            drawSkinCard(canvas, item, tile, s > .5f);
+            return;
+        }
         float half = size * 0.5f;
         float radius = dp(10) * (size / dp(120));
         canvas.save();
@@ -1668,7 +1812,7 @@ final class PlayStationHomeView extends View {
                         tile.bottom + grow, radius + grow, radius + grow, fill);
             }
             fill.setColor(Color.BLACK);
-            fill.setAlpha((int) (110 * s));
+            fill.setAlpha((int) (44 * s));
             canvas.drawRoundRect(tile.left + dp(2), tile.top + dp(10), tile.right - dp(2),
                     tile.bottom + dp(14), radius, radius, fill);
             fill.setAlpha(255);
@@ -1727,6 +1871,10 @@ final class PlayStationHomeView extends View {
                 Shader.TileMode.CLAMP));
         canvas.drawRect(0, top - dp(40), w, h, fill);
         fill.setShader(null);
+        if (skin != SkinSpec.ORIGINAL) {
+            rect.set(0, top, w, h);
+            skinRenderer.panel(canvas, rect, skin, false);
+        }
         if (buttons) {
             float buttonHeight = dp(34);
             float playWidth = dp(112);
@@ -1760,8 +1908,19 @@ final class PlayStationHomeView extends View {
 
 
     private void drawDock(Canvas canvas, int w, int h) {
+        if (skin != SkinSpec.ORIGINAL) {
+            float slot = Math.min(dp(84), (w - insetLeft - insetRight - dp(16)) / functionIcons.length);
+            float cy = h - insetBottom - dp(34);
+            rect.set(insetLeft + dp(4), cy - dp(29), w - insetRight - dp(4), h - insetBottom - dp(3));
+            skinRenderer.panel(canvas, rect, skin, false);
+            for (int i = 0; i < functionIcons.length; i++)
+                drawFunctionIcon(canvas, i, (insetLeft + w - insetRight) / 2f + slot * (i - 2),
+                        cy - dp(5), slot, dp(26), sp(10));
+            footerTop = cy - dp(29);
+            return;
+        }
         float slot = isHorizontal() ? dp(52) : Math.min(dp(68), (w - dp(16)) / functionIcons.length);
-        float centerY = h - insetBottom - dp(36);
+        float centerY = h - insetBottom - dp(compactList() ? 26 : 36);
         fill.setShader(new LinearGradient(0, centerY - dp(50), 0, h,
                 new int[]{0x00000000, 0x80000000}, null, Shader.TileMode.CLAMP));
         canvas.drawRect(0, centerY - dp(50), w, h, fill);
@@ -1779,6 +1938,16 @@ final class PlayStationHomeView extends View {
 
 
     private void drawTopFunctionArea(Canvas canvas, int w) {
+        if (skin != SkinSpec.ORIGINAL) {
+            float slot = Math.min(dp(68), (w - insetLeft - insetRight - dp(16)) / functionIcons.length);
+            float cy = insetTop + dp(86);
+            rect.set(insetLeft + dp(4), insetTop + dp(56), w - insetRight - dp(4), cy + dp(29));
+            skinRenderer.panel(canvas, rect, skin, false);
+            for (int i = 0; i < functionIcons.length; i++)
+                drawFunctionIcon(canvas, i, (insetLeft + w - insetRight) / 2f + slot * (i - 2),
+                        cy, slot, dp(26), sp(10));
+            return;
+        }
         float bottom = contentTop();
         fill.setShader(new LinearGradient(0, 0, 0, bottom + dp(24),
                 hasGameBackground() ? new int[]{0xf2000000, 0xb3000000, 0x00000000}
@@ -1797,6 +1966,20 @@ final class PlayStationHomeView extends View {
 
     private void drawFunctionIcon(Canvas canvas, int i, float cx, float cy, float slot,
                                   float iconSize, float labelSize) {
+        if (skin != SkinSpec.ORIGINAL) {
+            functionRects[i].set(cx - slot * .5f + dp(3), cy - dp(20),
+                    cx + slot * .5f - dp(3), cy + dp(29));
+            skinIcons.button(canvas, functionRects[i], skin, functionFocus == i, pressedFunction == i);
+            float offset = pressedFunction == i ? dp(1) : 0;
+            skinIcons.draw(canvas, skin, i, cx + offset, cy + offset, iconSize);
+            text.setTypeface(UiSkin.font(skin, functionFocus == i ? Typeface.BOLD : Typeface.NORMAL));
+            text.setTextSize(labelSize); text.setColor(skin.foreground); text.setAlpha(255);
+            text.setTextAlign(Paint.Align.CENTER);
+            canvas.drawText(ellipsize(getContext().getString(functionLabels[i]), text, slot - dp(10)),
+                    cx, cy + iconSize * .5f + labelSize + dp(4), text);
+            text.setTextAlign(Paint.Align.LEFT);
+            return;
+        }
         functionRects[i].set(cx - slot * 0.5f, cy - iconSize - dp(6), cx + slot * 0.5f,
                 cy + iconSize + dp(10));
         boolean focused = functionFocus == i;
@@ -1831,6 +2014,11 @@ final class PlayStationHomeView extends View {
         text.setTextAlign(Paint.Align.LEFT);
     }
 
+
+    private float systemStatusBaseline() {
+        if (skin != SkinSpec.ORIGINAL) return insetTop + dp(22);
+        return getHeight() > getWidth() ? dp(22) : insetTop + dp(18);
+    }
 
     private void drawSystemStatus(Canvas canvas, int w, float baseline) {
         Calendar now = Calendar.getInstance();
@@ -1885,7 +2073,7 @@ final class PlayStationHomeView extends View {
             fill.setColor(0xffffffff);
             canvas.drawCircle(cx, cy - dp(0.8f), dp(1.2f), fill);
         }
-        if (!isHorizontal()) {
+        if (!isHorizontal() && !backgroundOnly) {
             drawLibraryStatus(canvas, right, baseline + dp(16), w * 0.4f, Paint.Align.RIGHT);
         }
     }
@@ -1983,6 +2171,17 @@ final class PlayStationHomeView extends View {
     }
 
     private void drawRoundButton(Canvas canvas, RectF bounds, String glyph, float alpha) {
+        if (skin != SkinSpec.ORIGINAL) {
+            skinRenderer.panel(canvas, bounds, skin, false);
+            text.setTypeface(UiSkin.font(skin, Typeface.NORMAL));
+            text.setTextSize(bounds.height() * .42f);
+            text.setColor(skin.foreground);
+            text.setAlpha((int) (255 * alpha));
+            text.setTextAlign(Paint.Align.CENTER);
+            canvas.drawText(glyph, bounds.centerX(), bounds.centerY() + text.getTextSize() * .36f, text);
+            text.setTextAlign(Paint.Align.LEFT);
+            return;
+        }
         fill.setShader(null);
         fill.setColor(0xff0a1018);
         fill.setAlpha((int) (220 * alpha));
@@ -2029,6 +2228,8 @@ final class PlayStationHomeView extends View {
 
     private float drawBadge(Canvas canvas, String platform, float anchorX, float bottom,
                             Paint.Align align, float alpha, float scale) {
+        boolean priorOriginalText = originalText;
+        originalText = true;
         text.setTypeface(Typeface.DEFAULT_BOLD);
         text.setTextSize(sp(10) * scale);
         float textWidth = text.measureText(platform);
@@ -2049,7 +2250,29 @@ final class PlayStationHomeView extends View {
         text.setAlpha((int) (255 * alpha));
         canvas.drawText(platform, rect.left + dp(6) * scale, rect.bottom - dp(4.5f) * scale, text);
         fill.setAlpha(255);
+        originalText = priorOriginalText;
         return rect.right;
+    }
+
+    private void drawSkinCard(Canvas canvas, Item item, RectF bounds, boolean selected) {
+        skinRenderer.panel(canvas, bounds, skin, selected);
+        RectF image = new RectF(bounds);
+        boolean caption = skin == SkinSpec.CLASSIC98 || skin == SkinSpec.ARCHIVE || skin == SkinSpec.ANALOG;
+        image.inset(dp(6), dp(6));
+        if (caption) image.top += dp(13);
+        if (image.width() > 0 && image.height() > 0) {
+            originalText = true;
+            if (item.utility) drawUtilityCardFace(canvas, item, image, dp(Math.min(8, skin.radiusDp)), 1);
+            else {
+                Bitmap cover = coverFor(item);
+                if (cover == null) drawPlaceholder(canvas, item, image, dp(Math.min(8, skin.radiusDp)), 1);
+                else drawContainedBitmap(canvas, cover, image, dp(Math.min(8, skin.radiusDp)), 1);
+                if (item.platform != null && image.width() > dp(48))
+                    drawBadge(canvas, item.platform, image.right - dp(3), image.bottom - dp(3), Paint.Align.RIGHT, 1, .8f);
+            }
+            originalText = false;
+        }
+        skinRenderer.cardHeader(canvas, bounds, skin);
     }
 
     private void drawPlaceholder(Canvas canvas, Item item, RectF bounds, float radius,
@@ -2310,6 +2533,7 @@ final class PlayStationHomeView extends View {
     }
 
     private float sp(float value) {
+        if (compactHome() && value > 12) value = Math.max(12, value * .85f);
         return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value,
                 getResources().getDisplayMetrics());
     }

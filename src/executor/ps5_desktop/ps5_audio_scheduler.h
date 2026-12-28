@@ -26,10 +26,6 @@ using Ps5AudioGuestReadCallback =
 
 
 
-void SetPs5AudioSessionPaused(bool paused) noexcept;
-
-
-
 [[nodiscard]] Ps5AudioPortHandle OpenPs5AudioPort(
     const Ps5AudioPortConfig& config);
 

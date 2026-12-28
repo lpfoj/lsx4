@@ -1,0 +1,87 @@
+[
+  {
+    "path": "meson.build",
+    "normalizedSha256": "5afec4548354151aed123b3ef87a20d73bb70ff8b259dbb1a6d0c87ec3985d9f",
+    "observedBuildRawSha256": "81cdbacdb7c09d4d96a4d0b9dbc0d3d063fc7baa3b18f1d153e17731f2b216fe"
+  },
+  {
+    "path": "src/compiler/nir/meson.build",
+    "normalizedSha256": "97bff41b71e52ea849c25161bc5add827bd54ddec970acc786ed265cba76cf20",
+    "observedBuildRawSha256": "7d44a91ecc7cf60189cdd2bfa4797513ed0399a79a8948bd7976d9e0ac858d4c"
+  },
+  {
+    "path": "src/compiler/nir/nir_opt_varyings.c",
+    "normalizedSha256": "5edbb0e0908521db54b2da52a0c7117fe9ec2cda832f23cb8537c1417583ffc9",
+    "observedBuildRawSha256": "095cdfdeedcddef205b8d8e01d1d497e9939ae124e65a6d6ed6e69768f9e269c"
+  },
+  {
+    "path": "src/compiler/nir/tests/opt_varyings_tests_src_ownership.cpp",
+    "normalizedSha256": "bc7153d19db382e3ab685932f291f5f71d688a7af27b091209148ad49e5d0d0b",
+    "observedBuildRawSha256": "bc7153d19db382e3ab685932f291f5f71d688a7af27b091209148ad49e5d0d0b"
+  },
+  {
+    "path": "src/freedreno/vulkan/tu_cs.cc",
+    "normalizedSha256": "213981d624f20673b9201ff41b0b9d3870deb6cd65c9be08f01c7ca0f8a2e555",
+    "observedBuildRawSha256": "595829dec2018c7e339b04a1b5dd47840dfbe3e302e600fa70099a0d7ff5b666"
+  },
+  {
+    "path": "src/freedreno/vulkan/tu_device.cc",
+    "normalizedSha256": "4ba6bffcfdc978127a1512c0f84d760ab479e641fced75fc4e3beb51d81e51a9",
+    "observedBuildRawSha256": "36a3eeeacced402e22fd37522e8ef14ad4843b6a23dda96d4689c3862f9d3a8c"
+  },
+  {
+    "path": "src/freedreno/vulkan/tu_device.h",
+    "normalizedSha256": "65b1e5ac837c18787d9683213b74d5b1af5569dbdc2c0a1537e8337f02cd7a31",
+    "observedBuildRawSha256": "efb64f04397a7bce5547edf7b845f43048aa2977da0ed38d5ecebd6bcaffb64d"
+  },
+  {
+    "path": "src/freedreno/vulkan/tu_image.cc",
+    "normalizedSha256": "5fabc1ee7026824a3c7d46464c4fc45d57aead77ff2d81136fd3047c1e01339c",
+    "observedBuildRawSha256": "db0b98ca4f1b1dbb66800e19810c13460997b9fe53acf1588a823806f61e0e42"
+  },
+  {
+    "path": "src/freedreno/vulkan/tu_knl.h",
+    "normalizedSha256": "2b4d0b236bb80294d0ade4825a63d0e3fc3cf0da70f22f9cfd53a82407ae59c3",
+    "observedBuildRawSha256": "b7c3d9a2dee4711fb42e803e8a0f0ba1c134a480febe07dedb93c491b168b864"
+  },
+  {
+    "path": "src/freedreno/vulkan/tu_knl_drm.cc",
+    "normalizedSha256": "c1669316e7e705084aab4aeb5c94dfc04c58cc30eb4d94f39862b70915574baa",
+    "observedBuildRawSha256": "88217fadb47123b8f3fac32311896d6daa4ff819c1f985c1044f3b3911769b9c"
+  },
+  {
+    "path": "src/freedreno/vulkan/tu_knl_kgsl.cc",
+    "normalizedSha256": "023fbe704c79db45b1f52de87c0b63e81d2726beeccbf6acc01da977c4ed8c80",
+    "observedBuildRawSha256": "3fe7159eee1681cda8ca9a175de044a2f39e9f4158a2e759b616fc59f7e180cc"
+  },
+  {
+    "path": "src/util/u_gralloc/meson.build",
+    "normalizedSha256": "20fc12b460bd96fdaf160fa625cd2ea976f70d836786aeae0d5c7d1181261373",
+    "observedBuildRawSha256": "e4ddb6ce556752d47ed1348013687ec0f7052a51ee432fa5902aa4783462cc6f"
+  },
+  {
+    "path": "src/util/u_gralloc/u_gralloc.c",
+    "normalizedSha256": "b3b38ebd3c6d049b8f14c5462209842bbf51771bec6e977c7232891eb14acb06",
+    "observedBuildRawSha256": "85e26928e380dbec9c4c8d779b9e6bf34ac841a22a31e33be78e63cf91d33ca5"
+  },
+  {
+    "path": "src/util/u_gralloc/u_gralloc_imapper5_stablec.c",
+    "normalizedSha256": "6b0c5ba8b6266a144ab7a38ce801f7d7db3bb57fde9aef7a86648f90f5f71545",
+    "observedBuildRawSha256": "5747109220ad3a2bd67ee574fbac07786543b7147f31655cea0db3b0d7d405ff"
+  },
+  {
+    "path": "src/util/u_gralloc/u_gralloc_internal.h",
+    "normalizedSha256": "bdbac5aaecab9d13b9e4bbd81830259b7b6a4c1631fa9d1a026cb70d7c486d8f",
+    "observedBuildRawSha256": "67bc5fe271941f5e9c805373eb49b5c9160cf793fbcaff0193bf1e3aff39438f"
+  },
+  {
+    "path": "src/vulkan/runtime/vk_android.c",
+    "normalizedSha256": "e36340abb9fe20b34e63124f7ef23871303623ccb2614d2128ee146809e2bc71",
+    "observedBuildRawSha256": "90ca74e5f13c442d4be4be33c56eac668a7cf352fcc33901f20148ce9e82d528"
+  },
+  {
+    "path": "src/vulkan/vulkan-android.sym",
+    "normalizedSha256": "25284f7266e9fefc20a66632d9a876b53f9d9ce11da04d52d888a5ea3b73a345",
+    "observedBuildRawSha256": "3e6cccdaff68d65cc357d686c86a2c9b9dfff511a6edf689bbc66886023bbf28"
+  }
+]

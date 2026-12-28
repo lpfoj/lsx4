@@ -927,6 +927,29 @@ bool AddOrSubtractSaturating(void* const destination, const void* const left,
     return true;
 }
 
+
+bool AverageUnsignedRounded(void* const destination, const void* const left,
+                            const void* const right,
+                            const std::size_t element_width,
+                            const std::size_t total_width) noexcept {
+    if (destination == nullptr || left == nullptr || right == nullptr ||
+        (element_width != 1 && element_width != 2) ||
+        (total_width != 16 && total_width != 32)) {
+        return false;
+    }
+    const auto* lhs = static_cast<const std::uint8_t*>(left);
+    const auto* rhs = static_cast<const std::uint8_t*>(right);
+    auto* output = static_cast<std::uint8_t*>(destination);
+    for (std::size_t offset = 0; offset < total_width; offset += element_width) {
+        const std::uint64_t l = ReadUnsignedLane(lhs + offset, element_width);
+        const std::uint64_t r = ReadUnsignedLane(rhs + offset, element_width);
+        if (!WriteLane(output + offset, (l + r + 1u) >> 1u, element_width)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool ReplicateElement(void* const destination, const void* const element,
                       const std::size_t element_width,
                       const std::size_t total_width) noexcept {

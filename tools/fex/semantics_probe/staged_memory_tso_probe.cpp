@@ -312,7 +312,7 @@ void RunPublication(const Harness &harness, PublicationKind kind,
               Lsx4::FexMemoryTsoProbe::kPublicationIterations);
 }
 
-} // namespace
+}
 
 int main(int argc, char **argv) {
   Require(argc == 3, "usage-context-bridge-and-mode", argc);
@@ -416,8 +416,8 @@ int main(int argc, char **argv) {
   create_request.host_features.struct_size =
       sizeof(create_request.host_features);
   create_request.host_features.abi_version = LSX4_FEX2608_CONTEXT_BRIDGE_ABI;
-  // Deliberately expose the architectural baseline. This exercises FEX's
-  // software-TSO lowering without relying on device-specific LRCPC/LSE paths.
+
+
   create_request.host_features.feature_mask = 0;
   create_request.host_features.dcache_line_size =
       CacheLineSize(_SC_LEVEL1_DCACHE_LINESIZE);

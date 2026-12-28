@@ -7,8 +7,8 @@
     <string name="game_hold_countdown">按住目标：%1$d 秒</string>
     <string name="app_name">LSX4</string><string name="library_scanning">正在扫描已安装游戏…</string><string name="library_found">找到游戏：%1$d</string><string name="library_empty_status">未找到游戏</string><string name="library_empty">没有已安装的游戏。点击 + 导入已解压目录或 PKG。</string>
     <string name="menu_import_directory">导入目录</string><string name="menu_import_pkg">导入 PKG</string><string name="menu_settings">设置</string><string name="menu_add">添加游戏</string><string name="menu_remove_game">删除所选游戏</string><string name="game_remove_title">删除游戏？</string><string name="game_remove_message">从此设备删除 %1$s 及其已安装文件？</string><string name="game_remove_confirm">删除</string><string name="game_removing">正在删除 %1$s…</string><string name="game_removed">已删除 %1$s</string><string name="game_remove_failed">无法删除 %1$s</string>
-    <string name="game_selected_for_removal">已选择删除 %1$s</string><string name="game_selection_cleared">已取消选择 %1$s</string><string name="game_marked_unsupported">已将 %1$s 标记为不可玩</string><string name="game_marked_supported">已将 %1$s 标记为可玩</string>
-    <string name="game_status_unclassified">未分类</string><string name="game_status_unsupported">不可玩</string><string name="game_status_supported">可玩</string>
+    <string name="game_selected_for_removal">已选择删除 %1$s</string><string name="game_selection_cleared">已取消选择 %1$s</string><string name="game_marked_unsupported">已将 %1$s 添加到不受支持游戏</string><string name="game_marked_supported">已将 %1$s 添加到受支持游戏</string>
+    <string name="game_status_unclassified">未分类</string><string name="game_status_unsupported">不受支持</string><string name="game_status_supported">受支持</string>
     <string name="game_item_accessibility">%1$s，%2$s。%3$s。</string>
     <string name="metadata_only">仅元数据 · 缺少 eboot</string>
     <string name="settings_title">设置</string><string name="settings_subtitle">更改会自动保存</string><string name="section_general">通用</string><string name="language">应用语言</string>
@@ -97,4 +97,102 @@
     <string name="loading_waiting">正在等待游戏。尚未确认错误</string>
     <string name="loading_failed">检测到错误，可以关闭游戏</string>
     <string name="loading_blocks">代码块：%1$,d</string>
+
+                                                                    
+    <string name="game_preset_title">预设</string>
+    <string name="game_preset_recommended">已应用本应用推荐的预设</string>
+    <string name="game_preset_none">使用标准设置，此游戏没有预设</string>
+    <string name="game_preset_value_on">开</string>
+    <string name="game_preset_value_off">关</string>
+    <string name="game_preset_patch">已启用补丁：%1$s</string>
+    <string name="game_preset_native">为此游戏调优的渲染优化：已启用 %1$d 项</string>
+    <string name="game_preset_override_note">你在下方各部分中所做的更改优先于预设。</string>
+    <string name="game_preset_cpu_base">基础配置</string>
+
+                                                                     
+    <string name="patch_title_tlou_0100_ssao">关闭 SSAO</string>
+    <string name="patch_title_tlou_0100_motion_blur">关闭运动模糊</string>
+    <string name="patch_title_tlou_0100_dof">关闭景深</string>
+    <string name="patch_title_tlou_0100_sun_shadows">关闭阳光阴影</string>
+    <string name="patch_title_tlou_0100_subsurface">关闭次表面散射</string>
+    <string name="patch_title_tlou_0100_frame_assert">移除 2 秒帧检查 · shadPS4（不提升帧率）</string>
+    <string name="patch_title_tlou_0100_standard_shadows">标准阴影设置 · LSX4 实验性（需重启）</string>
+    <string name="patch_title_tlou_0100_foreground_lod_08">前景 LOD 距离 0.8 · LSX4 实验性（需重启）</string>
+    <string name="patch_title_tlou_0100_idle_worker_wait">空闲工作线程等待而非空转 · LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_local_shadow_fade">局部光源阴影在 8–12 米处淡出 · LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_local_shadow_range">局部光源阴影范围 10 米 · LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l2_fxaa_off">2级 · 关闭 FXAA · LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l2_ssr_8">2级 · 屏幕空间反射 8 步 · LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l2_fade_60">2级 · 物体在 50–60 米处淡出 · LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l2_lod_075">2级 · 几何 LOD 距离 ×0.75 · LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l3_spot_shadows_off">3级 · 关闭所有聚光灯阴影（含手电）· LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l3_ssr_2">3级 · 屏幕空间反射 2 步 · LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l3_fade_30">3级 · 物体在 25–30 米处淡出 · LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l3_lod_050">3级 · 几何 LOD 距离 ×0.5 · LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l4_local_lights_off">4级 · 关闭灯具和点光源（可能含手电）· LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l4_fade_15">4级 · 物体在 12–15 米处淡出 · LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l4_lod_025">4级 · 几何 LOD 距离 ×0.25 · LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l5_depth_prepass_skip">5级 · 跳过深度预渲染（绘制调用 −28%）· LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l5_ssr_off">5级 · 关闭屏幕空间反射 · LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l5_fade_8">5级 · 物体在 6–8 米处淡出 · LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l5_sun_cascades_2">5级 · 太阳阴影 2 级级联 · LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l6_sun_cascades_1">6级 · 太阳阴影 1 级级联 · LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l6_texture_bias_1">6级 · 纹理 ½ 分辨率（mip +1）· LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l6_lod_010">6级 · 几何 LOD 距离 ×0.1 · LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l6_foot_light_off">6级 · 关闭玩家周围补光 · LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l7_fade_5">7级 · 物体在 4–5 米处淡出 · LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l7_texture_bias_2">7级 · 纹理 ¼ 分辨率（mip +2）· LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l7_sun_shadow_setup_off">7级 · 跳过太阳阴影准备（CPU）· LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l8_sun_light_off">8级 · 关闭日光/月光 · LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l8_texture_bias_3">8级 · 纹理 ⅛ 分辨率（mip +3）· LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l8_fade_3">8级 · 物体在 2.5–3 米处淡出 · LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l9_ambient_off">9级 · 关闭环境光 · LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l9_lod_001">9级 · 全部使用最低几何 LOD · LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l10_gbuffer_skip">10级 · 跳过 G-buffer 渲染（绘制调用 −27%，光照错误）· LSX4（需重启）</string>
+    <string name="patch_title_tlou_0100_l10_texture_bias_5">10级 · 纹理 1/32 分辨率（mip +5）· LSX4（需重启）</string>
+    <string name="home_layout_action">游戏库视图</string>
+    <string name="home_layout_list">列表</string>
+    <string name="home_layout_horizontal">卡片带 · 横向</string>
+    <string name="home_layout_vertical">卡片带 · 纵向</string>
+    <string name="home_style_library">游戏库</string>
+    <string name="home_style_tiles">磁贴</string>
+    <string name="home_layout_library_horizontal">游戏库 · 横向</string>
+    <string name="home_layout_library_vertical">游戏库 · 纵向</string>
+    <string name="home_layout_tiles_horizontal">磁贴 · 横向</string>
+    <string name="home_layout_tiles_vertical">磁贴 · 纵向</string>
+    <string name="home_sound_effects">菜单音效</string>
+    <string name="home_music">背景音乐</string>
+    <string name="home_play">开始游戏</string>
+    <string name="home_device_title">本机信息</string>
+    <string name="home_device_subtitle">系统信息</string>
+    <string name="home_hint_horizontal">滑动浏览 · 再次点击或点“开始游戏”启动 · 长按提交游戏报告</string>
+    <string name="home_hint_vertical">滚动列表 · 再次点击或点 ▶ 启动 · 长按提交游戏报告</string>
+    <string name="home_info_model">型号</string>
+    <string name="home_info_soc">芯片</string>
+    <string name="home_info_cpu">处理器</string>
+    <string name="home_info_cores">%1$d 核</string>
+    <string name="home_info_cores_frequency">%1$d 核 · 最高 %2$s GHz</string>
+    <string name="home_info_ram">内存</string>
+    <string name="home_info_storage">存储</string>
+    <string name="home_info_free_of">可用 %1$s / 共 %2$s</string>
+    <string name="home_info_android">Android</string>
+    <string name="home_info_battery">电池</string>
+    <string name="home_info_thermal">温度状态</string>
+    <string name="home_info_app">LSX4 版本</string>
+    <string name="home_thermal_none">正常</string>
+    <string name="home_thermal_light">温热</string>
+    <string name="home_thermal_moderate">较热 · 可能降频</string>
+    <string name="home_thermal_severe">过热 · 正在降频</string>
+    <string name="home_thermal_critical">临界</string>
+    <string name="home_fn_view">视图</string>
+    <string name="home_fn_search">搜索</string>
+    <string name="home_fn_sort">排序</string>
+    <string name="home_fn_add">添加</string>
+    <string name="home_fn_settings">设置</string>
+    <string name="home_theme">主题</string>
+    <string name="home_theme_playstation">蔚蓝</string>
+    <string name="home_theme_classic">经典</string>
+    <string name="home_theme_sakura">樱花</string>
+    <string name="home_theme_autumn">秋天</string>
+    <string name="web_link_unavailable">没有应用可以打开此链接。您可以复制网址。</string>
 </resources>

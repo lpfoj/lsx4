@@ -479,7 +479,7 @@ fatal signal. Сохранённый golden после прежнего Isaac fi
     маркеры обязаны быть title-scoped; render correctness принимается только по
     20--30-секундной temporal серии без белых/raw/старых кадров.
 
-## Краткий запрет для будущего AI
+## Краткие ограничения
 
 Не расширяй playable-набор ценой уже playable-игр. Не исправляй compatibility ценой
 Bloodborne performance. Не ускоряй Bloodborne ценой AIO/Mono/Unity/Isaac correctness.

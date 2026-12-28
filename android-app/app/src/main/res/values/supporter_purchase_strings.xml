@@ -1,0 +1,34 @@
+<resources>
+    <string name="supporter_purchase_title">Support the app</string>
+    <string name="supporter_offer_title">Unlock 10 extra themes</string>
+    <string name="supporter_purchase_body">Support development and get all 10 extra themes, including their music and game-launch animations. Core app features remain available without this purchase.</string>
+    <string name="supporter_one_time">One-time purchase • No subscription</string>
+    <string name="supporter_name_label">Name in Thanks (optional)</string>
+    <string name="supporter_name_hint">Name or nickname</string>
+    <string name="supporter_name_description">If you enter a name, it will be public in Thanks after the purchase is verified. Leave this field empty to stay anonymous. It does not affect access to the themes. Do not enter private information.</string>
+    <string name="supporter_terms_accept">I accept the public-name rules</string>
+    <string name="supporter_terms_link">Public-name rules</string>
+    <string name="supporter_terms_title">Public-name rules</string>
+    <string name="supporter_terms_body">Use a name or nickname you have the right to publish. No hateful, sexual, threatening or harassing names, impersonation, links or private information. Names can be reported, hidden or removed. Theme access does not depend on publishing your name.</string>
+    <string name="supporter_buy">Continue with Google Play</string>
+    <string name="supporter_price">%1$s • one-time payment</string>
+    <string name="supporter_price_loading">Loading price from Google Play…</string>
+    <string name="supporter_restore">Restore purchase</string>
+    <string name="supporter_unavailable">Purchase currently unavailable</string>
+    <string name="supporter_processing">Processing…</string>
+    <string name="supporter_pending">Payment is pending. Themes unlock after payment and verification.</string>
+    <string name="supporter_verifying">Verifying your purchase securely…</string>
+    <string name="supporter_success">Thank you! Extra themes are unlocked.</string>
+    <string name="supporter_retry">Could not verify yet. Your Google Play purchase is retained. Try Restore purchase again.</string>
+    <string name="supporter_canceled">Purchase canceled. You have not been charged.</string>
+    <string name="supporter_nothing_to_restore">No completed theme purchase was found for this Google Play account.</string>
+    <string name="supporter_invalid_name">Use up to 40 letters, numbers, spaces, dots, hyphens or underscores. No links or private information.</string>
+    <string name="supporter_thanks_intro">Thank you to everyone who supports development, testing and the community.</string>
+    <string name="supporter_thanks_action">Support the app and unlock themes</string>
+    <string name="supporter_owned">Extra themes are already unlocked</string>
+    <string name="supporter_locked">Included in the supporter theme pack</string>
+    <string name="supporter_report">Report this name</string>
+    <string name="supporter_hide">Hide this name on this device</string>
+    <string name="supporter_reported">Report sent. Thank you.</string>
+    <string name="supporter_name_pending">Themes are unlocked. Your name is awaiting review.</string>
+</resources>

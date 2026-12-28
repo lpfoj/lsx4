@@ -2,7 +2,10 @@ package app.lsx4.android;
 
 import android.app.Application;
 import android.os.Build;
+import android.system.ErrnoException;
+import android.system.Os;
 
+import java.io.File;
 import java.io.FileInputStream;
 import java.nio.charset.StandardCharsets;
 
@@ -10,6 +13,21 @@ public final class Lsx4Application extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+
+
+
+        if (Build.VERSION.SDK_INT >= 28 && (getPackageName() + ":ps5reference")
+                .equals(Application.getProcessName())) {
+            return;
+        }
+        File nativeUserDirectory = new File(getFilesDir(), "lsx4-home/native");
+        try {
+            Os.setenv("SHADPS4_USER_DIR", nativeUserDirectory.getAbsolutePath(), true);
+        } catch (ErrnoException error) {
+            throw new IllegalStateException("Cannot configure native user directory", error);
+        }
+        Telemetry.initialize(this);
+        LocalCrashDiagnostics.initialize(this);
         if (isDriverProbeProcess()) {
             return;
         }
@@ -34,6 +52,7 @@ public final class Lsx4Application extends Application {
             } catch (Exception ignored) {
             }
         }
-        return (getPackageName() + ":driverprobe").equals(processName);
+        return (getPackageName() + ":driverprobe").equals(processName)
+                || (getPackageName() + ":deviceinfo").equals(processName);
     }
 }

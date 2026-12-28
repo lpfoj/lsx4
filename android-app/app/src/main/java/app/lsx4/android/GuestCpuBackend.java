@@ -13,6 +13,15 @@ public final class GuestCpuBackend {
         return storedId == FEX_EXPERIMENTAL ? FEX_EXPERIMENTAL : CURRENT;
     }
 
+
+
+    public static int forLaunch(boolean ps5, int executionMode, int memoryManager,
+                                int explicitPs5Backend) {
+        return ps5 ? sanitize(explicitPs5Backend)
+                : (executionMode == 0 && memoryManager != 0
+                        ? FEX_EXPERIMENTAL : CURRENT);
+    }
+
     public static int fromPosition(int position) {
         return position == 1 ? FEX_EXPERIMENTAL : CURRENT;
     }

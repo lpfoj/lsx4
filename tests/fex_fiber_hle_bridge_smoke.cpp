@@ -292,7 +292,7 @@ void CheckNoReplacementAndFailurePaths() {
             "get-failure-no-publication");
 }
 
-} // namespace
+}
 
 int main() {
     CheckExactTargetSet();

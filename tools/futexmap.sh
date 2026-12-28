@@ -1,18 +1,18 @@
 #!/bin/bash
-# What are the blocked threads waiting ON?
-#
-# schedstat says a thread is blocked; it does not say on what. If every worker is
-# parked on the SAME futex word, one lock is serialising the whole game and no
-# amount of code optimisation will fill the idle cores. If they are parked on
-# different words - or not on futexes at all - the sleeping is honest and the
-# frame really is short of work.
-#
-# /proc/<tid>/syscall gives the syscall number and its arguments for a thread
-# that is currently blocked in the kernel; for futex(2) the first argument is the
-# address being waited on. Sampling it costs two file reads per thread and does
-# not stop anything, unlike a tracer.
-#
-# usage: futexmap.sh <serial> [seconds] [name-filter]
+                                          
+ 
+                                                                                 
+                                                                              
+                                                                             
+                                                                             
+                                
+ 
+                                                                             
+                                                                                 
+                                                                               
+                                     
+ 
+                                                     
 
 set -u
 export MSYS2_ARG_CONV_EXCL='*'

@@ -1,0 +1,7 @@
+/patches/*.patch -text
+/source-recipe/*.patch -text
+/source-recipe/manifest.json text eol=lf
+/prepare_gold_fex_sources.py text eol=lf
+/test_source_recipe.py text eol=lf
+/build_android_fex_runtime.ps1 text eol=crlf
+/GOLD_SOURCE_RECIPE.md text eol=lf

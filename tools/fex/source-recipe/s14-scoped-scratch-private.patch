@@ -1,0 +1,177 @@
+--- a/src/fex_context_bridge_api.h
++++ b/src/fex_context_bridge_api.h
+@@ -44,6 +44,14 @@
+   "lsx4_fex_backend_deferred_write_epoch_kick_owner_v1"
+ #define LSX4_FEX_BACKEND_DEFERRED_WRITE_EPOCH_QUERY_V1_SYMBOL \
+   "lsx4_fex_backend_deferred_write_epoch_query_v1"
++
++// Optional synchronous read extension; does not alter any ABI88 structure.
++#define LSX4_FEX2608_READ_CALLBACK_SCRATCH_V1_SYMBOL \
++  "lsx4_fex2608_read_callback_scratch_v1"
++#define LSX4_FEX_BACKEND_READ_CALLBACK_SCRATCH_V1_SYMBOL \
++  "lsx4_fex_backend_read_callback_scratch_v1"
++typedef int32_t (*Lsx4Fex2608ReadCallbackScratchFnV1)(
++    void* runtime, uint64_t address, void* destination, uint64_t size);
+ 
+ #define LSX4_FEX2608_DEFERRED_WRITE_EPOCH_ABI_V1 UINT32_C(1)
+ 
+--- a/src/fex_context_bridge.cpp
++++ b/src/fex_context_bridge.cpp
+@@ -3866,6 +3866,74 @@
+   return record;
+ }
+ 
++
++
++// Only a live callback may lend its private scratch to synchronous HLE reads.
++struct CallbackScratchReadAuthority {
++  Runtime *runtime{};
++  ThreadRecord *record{};
++  uint64_t epoch{}, host_tid{};
++  uint32_t depth{};
++};
++thread_local CallbackScratchReadAuthority g_callback_scratch_read_authority{};
++
++// Install after RunGuestCallback has selected the callback RSP and before
++// ExecuteGuestCallbackWithSignalResume. Destruction precedes ActivityGuard.
++struct ScopedCallbackScratchReadAuthority {
++  CallbackScratchReadAuthority previous = g_callback_scratch_read_authority;
++  ScopedCallbackScratchReadAuthority(Runtime *runtime, ThreadRecord *record,
++                                     uint64_t callback_rsp) noexcept {
++    g_callback_scratch_read_authority = {};
++    const uint64_t tid = CurrentTid();
++    if (runtime == nullptr || record == nullptr ||
++        CurrentRecord(runtime, nullptr, true) != record ||
++        record->finalized.load(std::memory_order_acquire) ||
++        !record->active.load(std::memory_order_acquire) ||
++        record->bound_tid.load(std::memory_order_acquire) != tid || tid == 0 ||
++        record->controlled_failure || record->nonlocal_pending)
++      return;
++    const uint64_t epoch = record->context_epoch.load(std::memory_order_acquire);
++    const bool inherited = previous.runtime == runtime && previous.record == record &&
++                           previous.epoch == epoch && previous.host_tid == tid &&
++                           previous.depth != 0;
++    const bool uses_scratch = record->scratch_allocation != nullptr &&
++                              record->scratch_allocation_size >= record->scratch_size &&
++                              lsx4::fex2608::CanSelfLeaseCallbackScratch(
++                                  callback_rsp, sizeof(uint64_t), record->scratch_base,
++                                  record->scratch_size, true, tid, tid);
++    if ((!inherited && !uses_scratch) || (inherited && previous.depth == UINT32_MAX))
++      return;
++    g_callback_scratch_read_authority = {runtime, record, epoch, tid,
++                                         inherited ? previous.depth + 1 : 1};
++  }
++  ~ScopedCallbackScratchReadAuthority() { g_callback_scratch_read_authority = previous; }
++  ScopedCallbackScratchReadAuthority(const ScopedCallbackScratchReadAuthority &) = delete;
++  ScopedCallbackScratchReadAuthority &
++  operator=(const ScopedCallbackScratchReadAuthority &) = delete;
++};
++
++int ReadCurrentCallbackScratchMemory(void *const opaque, const uint64_t address,
++                                     void *const destination, const uint64_t size) noexcept {
++  auto *const runtime = static_cast<Runtime *>(opaque);
++  if (runtime == nullptr || destination == nullptr || size == 0 || size > SIZE_MAX)
++    return LSX4_FEX_STATUS_INVALID_ARGUMENT;
++  ThreadRecord *const record = CurrentRecord(runtime, nullptr, true);
++  const auto authority = g_callback_scratch_read_authority;
++  if (record == nullptr || g_thread_binding.thunk_depth == 0 || authority.runtime != runtime ||
++      authority.record != record || authority.depth == 0 || authority.host_tid != CurrentTid() ||
++      authority.epoch != record->context_epoch.load(std::memory_order_acquire) ||
++      record->finalized.load(std::memory_order_acquire) || record->controlled_failure ||
++      record->nonlocal_pending || record->scratch_allocation == nullptr ||
++      record->scratch_allocation_size < record->scratch_size ||
++      !lsx4::fex2608::CanSelfLeaseCallbackScratch(
++          address, size, record->scratch_base, record->scratch_size,
++          record->active.load(std::memory_order_acquire),
++          record->bound_tid.load(std::memory_order_acquire), CurrentTid()))
++    return LSX4_FEX_STATUS_INVALID_STATE;
++  std::memmove(destination, reinterpret_cast<const void *>(address), size);
++  return LSX4_FEX_STATUS_OK;
++}
++
+ void ResetCallRetShadowStack(ThreadRecord *record);
+ 
+ void ForceCurrentToSentinel(Runtime *runtime, ThreadRecord *record,
+@@ -5803,6 +5871,10 @@
+   }
+   runtime->context->SetXMMRegistersFromState(record->thread, lows.data(),
+                                              highs.data());
++  // Revoke before ActivityGuard releases record activity. Nested callbacks
++  // retain their suspended parent's storage only in the same context epoch.
++  ScopedCallbackScratchReadAuthority scratch_read_scope{
++      runtime, record, state.gregs[FEXCore::X86State::REG_RSP]};
+   LogCallbackCheckpoint(runtime, record, diagnostic_sequence, "before-handle",
+                         request->guest_function);
+   signal_status = ExecuteGuestCallbackWithSignalResume(runtime, record,
+@@ -8529,3 +8601,10 @@
+   };
+   return LSX4_FEX_STATUS_OK;
+ }
++
++extern "C" __attribute__((visibility("default"))) int32_t
++lsx4_fex2608_read_callback_scratch_v1(
++    void* const runtime, const uint64_t address, void* const destination,
++    const uint64_t size) noexcept {
++  return ReadCurrentCallbackScratchMemory(runtime, address, destination, size);
++}
+--- a/src/adapter.cpp
++++ b/src/adapter.cpp
+@@ -178,6 +178,7 @@
+   Lsx4Fex2608DeferredWriteEpochKickOwnerFnV1 deferred_write_epoch_kick_owner;
+   Lsx4Fex2608DeferredWriteEpochQueryFnV1 deferred_write_epoch_query;
+   Lsx4Fex2608ProofMetricsQueryFnV1 proof_metrics_query;
++  Lsx4Fex2608ReadCallbackScratchFnV1 read_callback_scratch;
+   uint64_t runtime_features;
+   uint64_t runtime_diagnostics;
+   uint32_t strong_memory_mode;
+@@ -218,6 +219,7 @@
+     .deferred_write_epoch_kick_owner = nullptr,
+     .deferred_write_epoch_query = nullptr,
+     .proof_metrics_query = nullptr,
++    .read_callback_scratch = nullptr,
+     .runtime_features = 0,
+     .runtime_diagnostics = 0,
+     .strong_memory_mode = 0,
+@@ -905,6 +907,9 @@
+       reinterpret_cast<Lsx4Fex2608ProofMetricsQueryFnV1>(
+           dlsym(bridge_handle,
+                 LSX4_FEX2608_PROOF_METRICS_QUERY_V1_SYMBOL));
++  auto read_callback_scratch =
++      reinterpret_cast<Lsx4Fex2608ReadCallbackScratchFnV1>(
++          dlsym(bridge_handle, LSX4_FEX2608_READ_CALLBACK_SCRATCH_V1_SYMBOL));
+   const bool complete_deferred_write_epoch =
+       deferred_write_epoch_configure != nullptr &&
+       deferred_write_epoch_arm_current != nullptr &&
+@@ -1027,6 +1032,7 @@
+       g_state.deferred_write_epoch_kick_owner = nullptr;
+       g_state.deferred_write_epoch_query = nullptr;
+       g_state.proof_metrics_query = nullptr;
++      g_state.read_callback_scratch = nullptr;
+       g_state.runtime_features = 0;
+       g_state.runtime_diagnostics = 0;
+       g_state.strong_memory_mode = 0;
+@@ -1056,6 +1062,7 @@
+         deferred_write_epoch_kick_owner;
+     g_state.deferred_write_epoch_query = deferred_write_epoch_query;
+     g_state.proof_metrics_query = proof_metrics_query;
++    g_state.read_callback_scratch = read_callback_scratch;
+     g_state.runtime_features = bridge_result.runtime_features;
+     g_state.runtime_diagnostics = bridge_result.diagnostics;
+     g_state.strong_memory_mode = bridge_result.strong_memory_mode;
+@@ -1566,3 +1573,16 @@
+              ? query(runtime, stats)
+              : LSX4_FEX_STATUS_NOT_FOUND;
+ }
++
++extern "C" __attribute__((visibility("default"))) int32_t
++lsx4_fex_backend_read_callback_scratch_v1(
++    const uint64_t address, void* const destination, const uint64_t size) noexcept {
++  if (LoadLifecycle() != LSX4_FEX_LIFECYCLE_ACTIVE) {
++    return LSX4_FEX_STATUS_INVALID_STATE;
++  }
++  void* const runtime = __atomic_load_n(&g_state.runtime, __ATOMIC_ACQUIRE);
++  const auto read = __atomic_load_n(&g_state.read_callback_scratch, __ATOMIC_ACQUIRE);
++  return runtime != nullptr && read != nullptr
++             ? read(runtime, address, destination, size)
++             : LSX4_FEX_STATUS_NOT_FOUND;
++}

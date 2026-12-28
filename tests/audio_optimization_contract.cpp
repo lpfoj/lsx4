@@ -35,7 +35,7 @@ bool CheckChannelContracts() {
     return false;
   }
 
-  // Standard Orbis order places semantic SL at physical lane 6.
+
   surround.fill(0);
   surround[6] = std::numeric_limits<s16>::max();
   guard = {};
@@ -89,8 +89,8 @@ bool CheckImmediateToggle() {
 }
 
 bool CheckPerChannelVolumeBeforeStdDownmix() {
-  // Std physical order is FL/FR/FC/LFE/BL/BR/SL/SR. The gain array is
-  // canonical/semantic, matching sceAudioOutSetVolume channel flags.
+
+
   const std::array<float, 8> source{0.25f, -0.5f, 0.75f, 0.875f,
                                     -0.625f, 0.5f, 0.375f, -0.25f};
   const std::array<float, 8> gains{1.0f, 1.0f, 0.0f, 0.0f,
@@ -118,8 +118,8 @@ bool CheckPerChannelVolumeBeforeStdDownmix() {
     return false;
   }
 
-  // Non-Std uses physical SL/SR at lanes 4/5; independent semantic gains
-  // must remain attached to the same speakers in both layout variants.
+
+
   const std::array<float, 8> non_std_source{0.0f, 0.0f, 0.0f, 0.0f,
                                             0.5f, -0.25f, 0.0f, 0.0f};
   const std::array<float, 8> surround_gains{0.0f, 0.0f, 0.0f, 0.0f,
@@ -196,7 +196,7 @@ bool CheckStreamContracts() {
          underrun.underrun;
 }
 
-} // namespace
+}
 
 int main() {
   ResetAudioOptimizationStats();
@@ -227,9 +227,9 @@ int main() {
     return 7;
   }
 #if defined(__ANDROID__)
-  // Android production runs keep pure conversion timing/counting off unless
-  // the explicit app-private diagnostic marker is present. Functional guard,
-  // continuity and error counters above remain live.
+
+
+
   if (stats.conversion_calls != 0 || stats.converted_frames != 0 ||
       stats.simd_frames != 0 || stats.scalar_frames != 0 ||
       stats.conversion_nanoseconds != 0) {

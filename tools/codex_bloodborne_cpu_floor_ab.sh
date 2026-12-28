@@ -424,8 +424,8 @@ sleep "${BB_DOOR_WAIT:-65}"
 adb_device shell 'input swipe 2903 1231 2903 1231 1000' >/dev/null
 sleep "${BB_DOOR_SETTLE_WAIT:-5}"
 
-# Position once, then leave both A/B phases completely stationary.  This
-# avoids the scene mismatch caused by low-FPS game-time movement.
+                                                                        
+                                                                 
 position_window="${BB_POSITION_WINDOW:-30}"
 adb_device shell "input swipe 950 1245 950 1060 $((position_window * 1000))" >/dev/null 2>&1
 sleep "${BB_POSITION_SETTLE_WAIT:-5}"

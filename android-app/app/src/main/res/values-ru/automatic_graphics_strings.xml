@@ -1,0 +1,15 @@
+<resources>
+    <string name="graphics_auto_profile">Автоматический профиль графики</string>
+    <string name="graphics_auto_summary">Auto: %1$s. Ручные настройки и профили игр сохраняются.</string>
+    <string name="graphics_auto_low">Низкий, рендер 544p / вывод 720p</string>
+    <string name="graphics_auto_medium">Средний, рендер 544p / вывод 720p</string>
+    <string name="graphics_auto_unchanged">По умолчанию, рендер 544p / вывод 720p</string>
+    <string name="graphics_auto_manual_driver">Сохранённое качество, выбран ручной драйвер</string>
+    <string name="graphics_auto_probe_unavailable">Определить устройство не удалось. Будут использованы прежние настройки.</string>
+    <string name="driver_auto_system">Auto (системный, более быстрый вариант не подтверждён)</string>
+    <string name="driver_builtin_experimental">%1$s (встроенный, экспериментальный)</string>
+    <string name="driver_licenses">Лицензии драйверов</string>
+    <string name="driver_license_next">Далее</string>
+    <string name="driver_license_previous">Назад</string>
+    <string name="driver_licenses_unavailable">Текст лицензии отсутствует в этой сборке.</string>
+</resources>

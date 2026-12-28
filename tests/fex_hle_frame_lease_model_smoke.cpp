@@ -255,7 +255,7 @@ void TestDepthBound() {
     Require(depth == 0, "depth-release-balanced");
 }
 
-} // namespace
+}
 
 int main() {
     TestMonotonicNoWrap();

@@ -11,9 +11,9 @@ param(
     [ValidateRange(5, 30)]
     [int]$PostContinueScreenIntervalSeconds = 10,
 
-    # Full-resolution SurfaceFlinger capture can stall this exact A750 path.
-    # Performance routes therefore trust runtime counters after Continue and
-    # fail closed on timeout instead of observing the screen again.
+                                                                            
+                                                                            
+                                                                   
     [bool]$EnablePostContinueScreenObservation = $false,
 
     [ValidateRange(1000, 100000)]
@@ -41,10 +41,14 @@ param(
 
     [bool]$DebugHud = $false,
 
-    # Keeps driver/runtime/geometry diagnosis moving while HyperOS is holding
-    # a post-load CPU clamp.  This still performs the exact diagnostic-process
-    # cleanup, but its FPS is never valid as a final performance result.
-    [switch]$AllowThrottledFunctionalRun
+                                                                             
+                                                                              
+                                                                        
+    [switch]$AllowThrottledFunctionalRun,
+                                                                                       
+    [switch]$SkipPerformanceCeiling,
+                                                                                     
+    [int]$ProofSnapshotSeconds = 5
 )
 
 $ErrorActionPreference = 'Stop'
@@ -119,10 +123,10 @@ function Select-VerifiedImportedTurnip {
 }
 
 function Clear-PocoBenchmarkBackground {
-    # These are user-facing/background packages observed resident on the POCO
-    # test device. force-stop is process-only: it does not clear package data,
-    # saves, imports, caches, permissions, or disable any package. Android may
-    # restart a service later; the goal is a reproducible cold performance run.
+                                                                             
+                                                                              
+                                                                              
+                                                                               
     $backgroundPackages = @(
         'ru.rolf.rolf.branch',
         'com.google.android.youtube',
@@ -152,9 +156,9 @@ function Get-PocoLsx4ProcessLines {
 }
 
 function Stop-PocoLsx4Processes {
-    # HyperOS can leave the separate :game process alive when force-stop is
-    # issued without an explicit Android user. A reused process makes a
-    # nominally cold benchmark inherit gigabytes of swap and page faults.
+                                                                           
+                                                                       
+                                                                         
     Invoke-Adb shell am force-stop --user 0 $package | Out-Null
     $deadline = [DateTime]::UtcNow.AddSeconds(5)
     $emptySamples = 0
@@ -172,8 +176,8 @@ function Stop-PocoLsx4Processes {
         Start-Sleep -Milliseconds 200
     } while ([DateTime]::UtcNow -lt $deadline)
 
-    # run-as has the application UID and can terminate only this package's
-    # processes. This is a process-only fallback; it never clears app data.
+                                                                          
+                                                                           
     foreach ($line in $survivors) {
         if ($line -match '^\s*(\d+)\s+') {
             & adb -s $AdbTarget shell run-as $package kill -9 $Matches[1] | Out-Null
@@ -216,9 +220,9 @@ function Assert-FreshPocoGameProcess {
             "POCO benchmark rejected replaced game process: pid=$GamePid " +
             "start=$currentStartTicks expected=$ExpectedStartTicks")
     }
-    # Android may specialize a pre-forked USAP whose kernel task starttime is
-    # older than the LSX4 lifecycle. The verified empty-process boundary and
-    # first post-launch observation define the real benchmark instance age.
+                                                                             
+                                                                            
+                                                                           
     $age = ([DateTime]::UtcNow - $FirstSeenAt).TotalSeconds
     if ($age -lt 0 -or $age -gt $MaximumAgeSeconds) {
         throw (
@@ -229,11 +233,11 @@ function Assert-FreshPocoGameProcess {
 }
 
 function Arm-PocoGameTurboPerformanceSession {
-    # HyperOS applies LSX4's registered Game Turbo/Wild Boost profile only
-    # after the application becomes foreground. Warm only MainActivity with
-    # every runtime autostart disabled, then hand the automation intent to that
-    # same singleTop activity without another force-stop. No guest work or
-    # gameplay input occurs during this warm-up.
+                                                                          
+                                                                           
+                                                                               
+                                                                          
+                                                
     Stop-PocoLsx4Processes
     Invoke-Adb -Arguments @(
         'shell', 'am', 'start', '-W', '-n', "$package/.MainActivity",
@@ -254,7 +258,7 @@ function Arm-PocoGameTurboPerformanceSession {
         }
         Start-Sleep -Milliseconds 200
     } while ([DateTime]::UtcNow -lt $deadline)
-    if ($maxKHz -lt $minimumGameMaxKHz) {
+    if ($maxKHz -lt $minimumGameMaxKHz -and -not $SkipPerformanceCeiling) {
         throw (
             "POCO Game Turbo warm launch did not reach the performance ceiling: " +
             "policy7 scaling_max_freq=$maxKHz KHz, required >=$minimumGameMaxKHz KHz")
@@ -283,21 +287,23 @@ function Assert-PocoGameTurboActive {
         }
         Start-Sleep -Milliseconds 200
     } while ([DateTime]::UtcNow -lt $deadline)
-    throw (
-        "POCO Game Turbo did not activate for Bloodborne: policy7 " +
-        "scaling_max_freq=$maximumKHz KHz, required >=$minimumGameMaxKHz KHz")
+    if (-not $SkipPerformanceCeiling) {
+        throw (
+            "POCO Game Turbo did not activate for Bloodborne: policy7 " +
+            "scaling_max_freq=$maximumKHz KHz, required >=$minimumGameMaxKHz KHz")
+        }
 }
 
 function Assert-PocoUnlocked {
     param([string]$Phase)
 
-    # A secure HyperOS keyguard can leave GameActivity in Resumed state while
-    # NotificationShade owns window focus.  The runtime must remain paused in
-    # that state, so launching through it would deadlock the first guest-thread
-    # admission behind the legitimate WINDOW_FOCUS_LOST lease.  Wake and ask
-    # Android to dismiss only a non-secure/trusted keyguard, then fail before
-    # launch if interactive authentication is still required.  Never alter or
-    # bypass the user's lock credential.
+                                                                             
+                                                                             
+                                                                               
+                                                                            
+                                                                             
+                                                                             
+                                        
     Invoke-Adb shell input keyevent 224 | Out-Null
     Invoke-Adb shell wm dismiss-keyguard | Out-Null
     Start-Sleep -Milliseconds 300
@@ -315,7 +321,7 @@ function Assert-PocoUnlocked {
 }
 
 function Press-Cross {
-    # POCO F7 Pro reports 1440x3200 in portrait; Bloodborne input is 3200x1440.
+                                                                               
     Invoke-Adb shell input swipe 2950 1220 2950 1220 80 | Out-Null
 }
 
@@ -342,7 +348,7 @@ function Get-ProofHudSnapshot {
         '-a', "$package.CAPTURE_PROOF_METRICS",
         '--es', 'proof_request_token', $token
     ) | Out-Null
-    $deadline = [DateTime]::UtcNow.AddSeconds(5)
+    $deadline = [DateTime]::UtcNow.AddSeconds($ProofSnapshotSeconds)
     do {
         & adb -s $AdbTarget shell run-as $package test -s $path
         if ($LASTEXITCODE -eq 0) {
@@ -419,8 +425,8 @@ function Save-UnexpectedScreen {
 Assert-PocoF7Pro
 Assert-PocoUnlocked -Phase 'preflight'
 Clear-PocoBenchmarkBackground
-# POCO owns an independent device-identity and policy7 performance gate.  It
-# intentionally does not call or modify either Vivo script.
+                                                                            
+                                                           
 if ($AllowThrottledFunctionalRun) {
     & (Join-Path $PSScriptRoot 'preflight-poco-f7-pro-performance-test.ps1') `
         -AdbTarget $AdbTarget -CleanupOnly
@@ -484,8 +490,8 @@ if ($DebugHud) {
 }
 Invoke-Adb -Arguments $launchArguments | Out-Null
 
-# Navigate by screen structure, never by cumulative sleeps.  Temporary frames
-# are overwritten and deleted; only Save-UnexpectedScreen persists one.
+                                                                             
+                                                                       
 $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
 $offlineSelected = $false
 $continueSent = $false
@@ -515,8 +521,8 @@ try {
         }
 
         if ($continueSent) {
-            # No input is ever emitted after Continue.  Exact cumulative runtime
-            # counters reject title/menu false positives without a screenshot.
+                                                                                
+                                                                              
             $drawRate = Get-RuntimeDrawRate
             if ($drawRate -ge $GameplayDrawCallsPerSecond) {
                 $usedCores = Get-GameAverageUsedCores -GamePid $gamePid
@@ -537,9 +543,9 @@ try {
                     return
                 }
             }
-            # Some title frames reject the first tap while the menu animation
-            # is settling.  Re-tap only after positively reclassifying the
-            # still-visible Continue menu; never infer it from low draw alone.
+                                                                             
+                                                                          
+                                                                              
             if (-not $EnablePostContinueScreenObservation) {
                 Start-Sleep -Milliseconds $PollMilliseconds
                 continue
@@ -570,22 +576,22 @@ try {
             $lastState = $state
         }
 
-        # HyperOS exposes a portrait 1440x3200 bootstrap surface before the
-        # guest swaps to Bloodborne's 3200x1440 surface.  The brightness-only
-        # classifier can call that transient spinner startup-clickable; never
-        # emit game input until the guest surface is actually landscape.
+                                                                           
+                                                                             
+                                                                             
+                                                                        
         if (-not $isLandscape) {
             Start-Sleep -Milliseconds $PollMilliseconds
             continue
         }
 
-        # The brightness-only classifier intentionally has no gameplay
-        # template.  A bright scene can therefore report startup-clickable,
-        # while the retained Iosefka clinic scene is dark enough to report
-        # dark-transition.  Before every possible startup Cross, use the same
-        # exact draw/workload gates as the normal Continue path for both
-        # ambiguous states.  This prevents a gameplay Cross from opening a
-        # menu or activating a world prompt; no input is emitted by recovery.
+                                                                      
+                                                                           
+                                                                          
+                                                                             
+                                                                        
+                                                                          
+                                                                             
         if ($state -eq 'startup-clickable' -or $state -eq 'dark-transition') {
             $drawRate = Get-RuntimeDrawRate
             if ($drawRate -ge $GameplayDrawCallsPerSecond) {

@@ -1,0 +1,3 @@
+- Optimizations for Bloodborne and The Last of Us.
+- Added FSR upscaling.
+- Other minor improvements.

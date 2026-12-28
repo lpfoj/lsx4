@@ -40,12 +40,14 @@ final class MenuCardList extends ScrollView {
     private boolean active = true;
     private boolean compactRail;
     private MenuSoundEngine sounds;
+    private DeviceInfoBackground backdrop;
+    void setBackdrop(DeviceInfoBackground value) { backdrop = value; updateHighlight(); }
     MenuCardList(Context context) { super(context); setFillViewport(true); setClipToPadding(false); }
     void setListener(Listener value) { listener = value; }
     void setSounds(MenuSoundEngine value) { sounds = value; }
     void setMenuStyle(int value) { style = value; }
     void setCompactRail(boolean value) { compactRail = value; }
-    void setTheme(int value) { theme = value; updateHighlight(); }
+    void setTheme(int value) { theme = SkinSpec.availableTheme(value); updateHighlight(); }
     void setMenuActive(boolean value) { active = value; if (value) post(this::visibleCards); }
     void setItems(List<PlayStationHomeView.Item> items) {
         removeAllViews(); cards.clear();
@@ -75,11 +77,11 @@ final class MenuCardList extends ScrollView {
             LinearLayout labels = new LinearLayout(getContext()); labels.setOrientation(LinearLayout.VERTICAL);
             labels.setPadding(dp(stacked ? 0 : 10), dp(stacked ? 6 : 0), 0, 0);
             TextView title = label(item.title, compactRail ? 13 : 16, 0xfff4f6f8);
-            title.setTypeface(null, 1); title.setShadowLayer(dp(2), 0, dp(1), 0xff000000);
+            title.setTypeface(null, android.graphics.Typeface.BOLD); title.setShadowLayer(dp(1), 0, dp(1), 0x66000000);
             title.setMinLines(tiles ? 2 : 1); labels.addView(title);
             if (compactRail) title.setGravity(Gravity.CENTER);
             if (item.status == PlayStationHomeView.STATUS_SUPPORTED)
-                labels.addView(label(compactRail ? item.platform : item.platform + " · Playable", 11, 0xff67d391));
+                labels.addView(label(compactRail ? item.platform : item.platform + " · " + getContext().getString(R.string.game_status_supported), 11, 0xff67d391));
             card.addView(labels, new LinearLayout.LayoutParams(stacked ? -1 : 0, -2, stacked ? 0 : 1));
             final Card record = new Card(item, card, image); cards.add(record);
             card.setOnClickListener(v -> { if (sounds != null) sounds.tick(); selectKey(item.key); });
@@ -104,6 +106,7 @@ final class MenuCardList extends ScrollView {
     void selectKey(String key) {
         selected = key; updateHighlight();
         for (Card card : cards) if (card.item.key.equals(key) && listener != null) {
+            card.root.requestFocus();
             listener.onSelected(card.item); return;
         }
     }
@@ -126,9 +129,11 @@ final class MenuCardList extends ScrollView {
         for (Card card : cards) {
             boolean chosen = card.item.key.equals(selected);
             GradientDrawable background = new GradientDrawable(); background.setCornerRadius(dp(12));
-            background.setColor(chosen ? 0xf0222b32 : 0xee10161c);
+            background.setColor(backdrop == null ? (chosen ? 0xf0222b32 : 0xee10161c) : 0x10101c2c);
             background.setStroke(dp(chosen ? 2 : 1), chosen ? PlayStationHomeView.THEMES[theme].primary : 0xff34414e);
-            card.root.setBackground(background); card.root.setSelected(chosen);
+            card.root.setBackground(backdrop == null ? background : new android.graphics.drawable.LayerDrawable(
+                    new android.graphics.drawable.Drawable[]{backdrop.glass(card.root, 12), background}));
+            card.root.setSelected(chosen);
         }
     }
     private void visibleCards() {
@@ -155,7 +160,7 @@ final class MenuCardList extends ScrollView {
         private final PlayStationHomeView.Theme palette;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path wave = new Path();
-        private final AndroidMenuGlyph glyph = new AndroidMenuGlyph();
+        private final ThemeParticleGlyph glyph = new ThemeParticleGlyph();
         private Shader gradient;
         ThemeIcon(Context context, int theme) { super(context); palette = PlayStationHomeView.THEMES[theme]; }
         @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
@@ -167,7 +172,8 @@ final class MenuCardList extends ScrollView {
             paint.setShader(gradient); canvas.drawRoundRect(0, 0, getWidth(), getHeight(), 12, 12, paint);
             paint.setShader(null); paint.setColor(palette.primary); paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(3); canvas.drawPath(wave, paint); paint.setStyle(Paint.Style.FILL);
-            glyph.draw(canvas, getWidth() * .5f, getHeight() * .5f, getHeight() * .55f, 0, palette.highlight);
+            glyph.draw(canvas, palette.particle, getWidth() * .5f, getHeight() * .5f,
+                    getHeight() * .55f, 0, palette.highlight);
         }
     }
 }

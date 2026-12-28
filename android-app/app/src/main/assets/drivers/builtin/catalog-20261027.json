@@ -1,0 +1,248 @@
+{
+  "schema": "lsx4.additional-driver-catalog.v1",
+  "date": "2026-10-27",
+  "autoChanged": false,
+  "entries": [
+    {
+      "id": "builtin:turnip-faux-1.2",
+      "archive": "turnip-faux-1.2.zip",
+      "name": "Turnip faux123 1.2.0",
+      "family": "turnip",
+      "minApi": 30,
+      "maxPageSize": 16384,
+      "gpuModelsRegex": "[678][0-9]{2}",
+      "archiveSha256": "112954defe85c2ca0f185fbb0d1f8563bff8dc8d7e6b5015225acf62d85f5829",
+      "payloadSha256": "47761a30ffdb063938c354d83246534c7f905807e0116a0402b5d88e73d5ad89",
+      "library": "libvulkan_freedreno.so",
+      "release": "https://github.com/faux123/turnip-faux123-driver/releases/tag/v1.2.0",
+      "download": "https://github.com/faux123/turnip-faux123-driver/releases/download/v1.2.0/turnip_faux123_v1.2.0.adpkg.zip",
+      "licenseNotice": "turnip-NOTICE.txt",
+      "manualOnly": true,
+      "experimental": true,
+      "lsx4GameplayVerified": false,
+      "notes": "New compute/shared-memory and light GMEM pass changes; publisher samples only, no LSX4 FPS validation."
+    },
+    {
+      "id": "builtin:turnip-white-stable-v2",
+      "archive": "turnip-white-stable-v2.zip",
+      "name": "Stable Turnip v2",
+      "family": "turnip",
+      "minApi": 28,
+      "maxPageSize": 16384,
+      "gpuModelsRegex": "6[0-9]{2}|7(?!(?:10|20|22)$)[0-9]{2}|810|825|829|840",
+      "archiveSha256": "426846964f9b9c3f182b9298a805e85c1f062a590f622cf4ddc9b0b5934a581e",
+      "payloadSha256": "c2dc3ff00a1016bfc96e1513a7b0e21b92ea79d33fc8076b34e5fa70b0af8e9e",
+      "library": "libvulkan_freedreno.so",
+      "release": "https://github.com/whitebelyash/AdrenoToolsDrivers/releases/tag/stu_v2",
+      "download": "https://github.com/whitebelyash/AdrenoToolsDrivers/releases/download/stu_v2/stable-turnip-V2.zip",
+      "licenseNotice": "turnip-NOTICE.txt",
+      "manualOnly": true,
+      "experimental": true,
+      "lsx4GameplayVerified": false,
+      "notes": "Mesa 26.2.3 branch fallback. A710/A720/A722 unstable sysmem and A830/A812 risks excluded from this built-in list."
+    },
+    {
+      "id": "builtin:turnip-faux-1.1.20",
+      "archive": "turnip-faux-1.1.20.zip",
+      "name": "Turnip faux123 1.1.20",
+      "family": "turnip",
+      "minApi": 30,
+      "maxPageSize": 16384,
+      "gpuModelsRegex": "[678][0-9]{2}",
+      "archiveSha256": "79c92062f825534884cd1d40bbab24dcf642c95e8c04d6c1a25d2627897c06eb",
+      "payloadSha256": "e0d6c59170793755a225259c1248086ed96b8837ff883077090efccd33ee9a71",
+      "library": "libvulkan_freedreno.so",
+      "release": "https://github.com/faux123/turnip-faux123-driver/releases/tag/v1.1.20",
+      "download": "https://github.com/faux123/turnip-faux123-driver/releases/download/v1.1.20/turnip_faux123_v1.1.20.adpkg.zip",
+      "licenseNotice": "turnip-NOTICE.txt",
+      "manualOnly": true,
+      "experimental": true,
+      "lsx4GameplayVerified": false,
+      "notes": "Fallback before the 1.2 performance changes; memory-map, gralloc 4.0 and A730 density-map fixes."
+    },
+    {
+      "id": "builtin:panvk-rc3-android",
+      "archive": "panvk-rc3-android.zip",
+      "name": "PanVK Kbase G615",
+      "family": "panvk",
+      "minApi": 35,
+      "maxPageSize": 16384,
+      "gpuModelsRegex": "57|68|77|78|610|710|615|715|720",
+      "archiveSha256": "4ef95dfd5118f1f7854de97ed342a551971c1e339bea3160566a5725a792c85f",
+      "payloadSha256": "b46b9f0416f207a05482349dffb37b6f3d84c20762151c623774831ce3939445",
+      "library": "libvulkan_panfrost.so",
+      "release": "https://github.com/zenithblue-oss/panvk-kbase-android/releases/tag/panvk-kbase-v0.1.0-rc3",
+      "download": "https://github.com/zenithblue-oss/panvk-kbase-android/releases/download/panvk-kbase-v0.1.0-rc3/PanVK-Kbase-Android-g615-v11-csf-v0.1.0-rc3-5a07217f.adpkg.zip",
+      "licenseNotice": "panvk-NOTICE.txt",
+      "manualOnly": true,
+      "experimental": true,
+      "lsx4GameplayVerified": false,
+      "notes": "Android bionic build, not EMULATOR/glibc. MinApi35 retained. v9 chunk/viewport limitations and lossy BCn/AFRC default; experimental."
+    },
+    {
+      "id": "builtin:panvk-minegraph-4",
+      "archive": "panvk-minegraph-4.zip",
+      "name": "Mesa 26.3.0 panvk",
+      "family": "panvk",
+      "minApi": 30,
+      "maxPageSize": 4096,
+      "gpuModelsRegex": "610|710|615|715|720",
+      "archiveSha256": "5164c9a6cda7f25ed6288918ff6ac5b3c9c0bcb08b9e77c616d0664adff75db7",
+      "payloadSha256": "1473315e42d70bf1c6035b2c09c73f742669be4f04187db03ba7328a8de4de33",
+      "library": "libvulkan_panfrost.so",
+      "release": "https://github.com/MineGraph-bilibili/panvk-Android/releases/tag/Mesa.26.3.0-panvk.4",
+      "download": "https://github.com/MineGraph-bilibili/panvk-Android/releases/download/Mesa.26.3.0-panvk.4/Mesa.26.3.0-panvk.4.zip",
+      "licenseNotice": "panvk-NOTICE.txt",
+      "manualOnly": true,
+      "experimental": true,
+      "lsx4GameplayVerified": false,
+      "notes": "G610 robustness and legacy MEM_ALLOC_EX fallback. Does not claim a speed increase; restricted GPU branch."
+    },
+    {
+      "id": "builtin:panvk-faux-1.1",
+      "archive": "panvk-faux-1.1.zip",
+      "name": "PanVK faux123 v1.1.0",
+      "family": "panvk",
+      "minApi": 29,
+      "maxPageSize": 4096,
+      "gpuModelsRegex": "57|77|610|710",
+      "archiveSha256": "299e067bfea161e26178bd147bc8c1079809f313b6d2431b658eac67cccaeaa0",
+      "payloadSha256": "765688adc56fb5738e90cb44f16687b8291333ca48b7147c6431a353326e0bc2",
+      "library": "libvulkan_panfrost.so",
+      "release": "https://github.com/faux123/panvk-faux123-driver-rp4pro/releases/tag/v1.1.0",
+      "download": "https://github.com/faux123/panvk-faux123-driver-rp4pro/releases/download/v1.1.0/panvk_faux123_v1.1.0.adpkg.zip",
+      "licenseNotice": "panvk-NOTICE.txt",
+      "manualOnly": true,
+      "experimental": true,
+      "lsx4GameplayVerified": false,
+      "notes": "Universal kbase build for four named GPUs, not four separate variants. Not Vulkan conformant; sample SHAREABILITY_FAULT known on RP4Pro."
+    },
+    {
+      "id": "builtin:radv-xclipse-1.7",
+      "archive": "radv-xclipse-1.7.zip",
+      "name": "RADV Xclipse (Mesa 27.0.0-devel-0340c63)",
+      "family": "radv",
+      "minApi": 34,
+      "maxPageSize": 16384,
+      "gpuModelsRegex": "530|540|550|920|940",
+      "archiveSha256": "0155e9114f8f8b975107c49495e4730161b45805d52fe955cd1e4aed888b4763",
+      "payloadSha256": "ac33d85daeb2d828ae194b4c74d09a5661103ef4c3076ad664917bd19efd5b2b",
+      "library": "vulkan.radeon.so",
+      "release": "https://github.com/JimVulkan/radv-xclipse/releases/tag/v1.7.0",
+      "download": "https://github.com/JimVulkan/radv-xclipse/releases/download/v1.7.0/radv-xclipse-27.0.0-devel-0340c63.zip",
+      "licenseNotice": "radv-NOTICE.txt",
+      "manualOnly": true,
+      "experimental": true,
+      "lsx4GameplayVerified": false,
+      "notes": "Mesa27 branch fallback, native Android only. Xclipse950/960 excluded from this built-in entry due to known ray-tracing GPU/phone hangs; no physical LSX4 Xclipse validation."
+    },
+    {
+      "id": "builtin:radv-xclipse-1.6",
+      "archive": "radv-xclipse-1.6.zip",
+      "name": "RADV Xclipse (Mesa 26.3.0-devel-cd63891)",
+      "family": "radv",
+      "minApi": 34,
+      "maxPageSize": 16384,
+      "gpuModelsRegex": "530|920|940",
+      "archiveSha256": "2b2fd55f24143fff1008789efdb9fe4c1a4b02855fdfe1c68af4d40760cbee3f",
+      "payloadSha256": "14a9a945d6fff6bcedee577fa5e0c5a17bf1de3e8d8e477af75f354808c4d032",
+      "library": "vulkan.radeon.so",
+      "release": "https://github.com/JimVulkan/radv-xclipse/releases/tag/v.1.6.0",
+      "download": "https://github.com/JimVulkan/radv-xclipse/releases/download/v.1.6.0/radv-xclipse-26.3.0-devel-cd63891.zip",
+      "licenseNotice": "radv-NOTICE.txt",
+      "manualOnly": true,
+      "experimental": true,
+      "lsx4GameplayVerified": false,
+      "notes": "Mesa26.3 branch with tessellation, XFB, BC and scratch fixes. Kernel/firmware GPU hangs may remain."
+    },
+    {
+      "id": "builtin:radv-xclipse-1.5",
+      "archive": "radv-xclipse-1.5.zip",
+      "name": "RADV Xclipse (Mesa 26.3.0-devel-313870e)",
+      "family": "radv",
+      "minApi": 34,
+      "maxPageSize": 16384,
+      "gpuModelsRegex": "530|920",
+      "archiveSha256": "b9e34d18150df1c7644078306e6e6bb271d8fdc225ca87fda4cd525f19a07486",
+      "payloadSha256": "4f082a41e58a5b609bb2c4913561938768ddcdab65960fab3bc3bfa6e427c810",
+      "library": "vulkan.radeon.so",
+      "release": "https://github.com/JimVulkan/radv-xclipse/releases/tag/v1.5.0",
+      "download": "https://github.com/JimVulkan/radv-xclipse/releases/download/v1.5.0/radv-xclipse-26.3.0-devel-313870e.zip",
+      "licenseNotice": "radv-NOTICE.txt",
+      "manualOnly": true,
+      "experimental": true,
+      "lsx4GameplayVerified": false,
+      "notes": "Earlier Mesa26.3 fallback, not a performance recommendation. Kernel/firmware GPU hangs may remain."
+    }
+  ],
+  "sourceProvenance": [
+    {
+      "key": "white-stable-v2",
+      "repo": "whitebelyash/mesa-unified",
+      "commit": "fbc44a3bcc21f8a503fde9cca99d8a7a8e3fb956",
+      "sourceArchiveSha256": "f550711cff68c820e8ff6aefb47f4fa37b496f89f3eee7481ccc57bf2f55faa3",
+      "licensePaths": [
+        "docs/license.rst",
+        "licenses/Apache-2.0",
+        "licenses/BSL-1.0",
+        "licenses/GPL-1.0-or-later",
+        "licenses/GPL-2.0-only",
+        "licenses/MIT",
+        "licenses/SGI-B-2.0",
+        "licenses/exceptions/Linux-Syscall-Note"
+      ]
+    },
+    {
+      "key": "minegraph-4",
+      "repo": "MineGraph-bilibili/panvk-Android",
+      "commit": "09928161e962eb3112463a2a75e3c2e1fc7ec1de",
+      "sourceArchiveSha256": "5f0203ca3530d4805cd2b3cc4604bc3c3212217f88b481434de8925fdd046ebe",
+      "licensePaths": [
+        "docs/license.rst",
+        "licenses/Apache-2.0",
+        "licenses/BSL-1.0",
+        "licenses/GPL-1.0-or-later",
+        "licenses/GPL-2.0-only",
+        "licenses/MIT",
+        "licenses/SGI-B-2.0",
+        "licenses/exceptions/Linux-Syscall-Note"
+      ]
+    },
+    {
+      "key": "faux-turnip-1.2",
+      "repo": "faux123/turnip-faux123-driver",
+      "commit": "540d6d0074062562b5423deabb884cf25fc54876",
+      "licensePaths": [
+        "LICENSE"
+      ]
+    },
+    {
+      "key": "faux-turnip-1.1.20",
+      "repo": "faux123/turnip-faux123-driver",
+      "commit": "d78f11b3797146f8947dea60121085cee89ee0bc",
+      "licensePaths": [
+        "LICENSE"
+      ]
+    },
+    {
+      "key": "faux-panvk-1.1",
+      "repo": "faux123/panvk-faux123-driver-rp4pro",
+      "commit": "30d5b59da4d3c765faa24aad43337c3945977392",
+      "licensePaths": [
+        "LICENSE"
+      ]
+    },
+    {
+      "key": "panvk-rc3",
+      "repo": "zenithblue-oss/panvk-kbase-android",
+      "commit": "fd6ed91eff1c8d3a83307a2348b959bb93797011",
+      "licensePaths": [
+        "NOTICE.md",
+        "LICENSES/README.md",
+        "LICENSES/MIT.txt",
+        "LICENSES/GPL-2.0.txt",
+        "LICENSES/Linux-syscall-note.txt"
+      ]
+    }
+  ]
+}

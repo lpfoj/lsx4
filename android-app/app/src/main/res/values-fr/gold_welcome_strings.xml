@@ -1,0 +1,13 @@
+<resources>
+    <string name="gold_welcome_title">Merci de soutenir le développeur !</string>
+    <string name="gold_welcome_message">Les thèmes supplémentaires se trouvent dans la section Thèmes. Vous recevrez les mises à jour de l\'application parmi les premiers.\n\nSi vous souhaitez figurer dans Thanks, saisissez le pseudo de votre choix.</string>
+    <string name="gold_welcome_nickname">Pseudo (facultatif)</string>
+    <string name="gold_welcome_hint">Votre pseudo, 40 caractères maximum</string>
+    <string name="gold_welcome_public_note">Après vérification, ce pseudo sera public dans Thanks sur Android et iOS. Rien n\'est envoyé avant d\'appuyer sur Envoyer.</string>
+    <string name="gold_welcome_send">Envoyer</string>
+    <string name="gold_welcome_close">Fermer</string>
+    <string name="gold_welcome_sending">Envoi du pseudo…</string>
+    <string name="gold_welcome_sent">Pseudo envoyé. Il apparaîtra dans Thanks après vérification.</string>
+    <string name="gold_welcome_failed">Impossible d\'envoyer le pseudo. Vérifiez la connexion et réessayez.</string>
+    <string name="gold_welcome_open">Ajouter votre pseudo à Thanks</string>
+</resources>

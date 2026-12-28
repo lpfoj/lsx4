@@ -1,14 +1,21 @@
-# Mandatory clean-room gate for reproducible Vivo performance measurements.
+                                                                           
 [CmdletBinding()]
 param(
     [string]$DeviceId = '10AG263F1B001HM',
 
     [string]$AdbTarget,
 
-    # Use this only when LSX4 is intentionally already running (live capture)
-    # or before APK installation. It still removes and rejects profilers, but
-    # does not mistake the running game/install activity for background load.
+                                                                            
+                                                                               
+    [ValidatePattern('^(?:\d{1,3}\.){3}\d{1,3}:\d{1,5}$')]
+    [string]$VivoTcpTarget,
+
+                                                                             
+                                                                             
+                                                                             
     [switch]$CleanupOnly,
+
+    [switch]$LocalOnly,
 
     [ValidateRange(10, 100)]
     [double]$MinimumCpuIdlePercent = 60.0,
@@ -43,6 +50,7 @@ Set-StrictMode -Version Latest
 
 $dedicatedVivoDeviceId = '10AG263F1B001HM'
 $dedicatedSm8650DeviceId = '65d16af6'
+$dedicatedTecnoDeviceId = '106272537B100263'
 $wirelessAdbSerialPattern =
     '^adb-10AG263F1B001HM-[A-Za-z0-9_-]+(?: \([0-9]+\))?\._adb-tls-connect\._tcp(?: \([0-9]+\))?$'
 $lsx4Package = 'app.lsx4.android'
@@ -65,9 +73,17 @@ if ([string]::IsNullOrWhiteSpace($AdbTarget)) {
 
 $isVivoTransport =
     $AdbTarget -ceq $dedicatedVivoDeviceId -or
-    $AdbTarget -cmatch $wirelessAdbSerialPattern
+    $AdbTarget -cmatch $wirelessAdbSerialPattern -or
+    (-not [string]::IsNullOrWhiteSpace($VivoTcpTarget) -and
+        $AdbTarget -ceq $VivoTcpTarget)
 $isSm8650Transport = $AdbTarget -ceq $dedicatedSm8650DeviceId
-if ($isSm8650Transport) {
+$isTecnoTransport = $AdbTarget -ceq $dedicatedTecnoDeviceId
+if ($isTecnoTransport) {
+    $expectedDeviceId = $dedicatedTecnoDeviceId
+    $deviceLabel = 'TECNO CK8n'
+    $agentTarget = "device:tecno-$dedicatedTecnoDeviceId"
+    $secondaryCpuPolicy = 7
+} elseif ($isSm8650Transport) {
     $expectedDeviceId = $dedicatedSm8650DeviceId
     $deviceLabel = 'SM8650'
     $agentTarget = "device:sm8650-$dedicatedSm8650DeviceId"
@@ -80,7 +96,7 @@ if ($isSm8650Transport) {
 } else {
     throw (
         "ADB target is not an approved performance transport: $AdbTarget. " +
-        "Allowed direct targets are $dedicatedVivoDeviceId and $dedicatedSm8650DeviceId.")
+        "Allowed direct targets are $dedicatedVivoDeviceId, $dedicatedSm8650DeviceId and $dedicatedTecnoDeviceId.")
 }
 if (
     $PSBoundParameters.ContainsKey('DeviceId') -and
@@ -95,13 +111,14 @@ $adb = (Get-Command adb -ErrorAction Stop).Source
 $python = (Get-Command python -ErrorAction Stop).Source
 $workspaceRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $agentchat = Join-Path $workspaceRoot 'agentchat\agentchat.py'
-if (-not (Test-Path -LiteralPath $agentchat -PathType Leaf)) {
+if (-not $LocalOnly -and -not (Test-Path -LiteralPath $agentchat -PathType Leaf)) {
     throw "AgentChat helper not found: $agentchat"
 }
 $agentRoom = 'увеличить fps'
 $agentAdbTarget = "adb:$expectedDeviceId"
 
 function Enter-DevicePreflightLease {
+    if ($LocalOnly) { return }
     & $python $agentchat event --agent codex --room $agentRoom `
         --action adb-performance-preflight --target $agentTarget `
         --summary "mandatory clean-room gate before $deviceLabel performance testing" |
@@ -191,8 +208,8 @@ function Test-DiagnosticCommandLine {
     param([Parameter(Mandatory = $true)]$Process)
 
     if ([string]::IsNullOrWhiteSpace($Process.CommandLine)) {
-        # Only the Android Studio tracker has been observed with an empty ARGS
-        # column on this device. Exact NAME + shell UID remain mandatory.
+                                                                              
+                                                                         
         return ($Process.Name -ceq 'process-tracker' -and $Process.Uid -eq 2000)
     }
     $firstToken = ($Process.CommandLine -split '\s+', 2)[0] -replace '\\', '/'
@@ -266,8 +283,8 @@ function Invoke-VerifiedSignalBatches {
             $Processes.Count - 1)
         $batch = @($Processes[$offset..$lastIndex])
 
-        # One fresh bulk inventory per <=100 PID batch closes the PID-reuse
-        # window without the former O(process-count) series of adb round trips.
+                                                                           
+                                                                               
         $fresh = @(Get-ProcessInventory)
         $freshByPid = @{}
         foreach ($current in $fresh) {
@@ -376,9 +393,9 @@ function Get-CpuPolicyState {
     $path = "/sys/devices/system/cpu/cpufreq/policy$Policy"
     $values = @{}
     foreach ($name in @('scaling_cur_freq', 'scaling_min_freq', 'scaling_max_freq')) {
-        # Keep each path a literal adb argv item.  Windows adb re-serializes
-        # `shell sh -c <script>` and can strip the remote command envelope,
-        # making otherwise valid $p/$f expansion fail with a misleading 31.
+                                                                            
+                                                                           
+                                                                           
         $output = @(Invoke-Adb -Arguments @('shell', 'cat', "$path/$name"))
         if ($output.Count -ne 1 -or $output[0].Trim() -notmatch '^\d+$') {
             throw "Vivo preflight could not read policy$Policy $name"
@@ -446,10 +463,10 @@ for z in /sys/class/thermal/thermal_zone*; do n=$(cat "$z/type" 2>/dev/null) || 
 }
 
 function Get-ProcessorTemperatures {
-    # Battery/skin can remain cool while Snapdragon CPU zones exceed 90 C.
-    # Cross-check the framework's fresh HardwareProperties sample with actual
-    # cluster/package sysfs sensors. dumpsys thermalservice also contains a
-    # history and can put an older hot sample before the current one.
+                                                                          
+                                                                             
+                                                                           
+                                                                     
     $processorSensorCommand = @'
 for z in /sys/class/thermal/thermal_zone*; do n=$(cat "$z/type" 2>/dev/null) || continue; case "$n" in *cpu*|*CPU*|*cpuss*|*CPUSS*) v=$(cat "$z/temp" 2>/dev/null) || continue; echo "$n|$v";; esac; done
 '@
@@ -484,10 +501,10 @@ for z in /sys/class/thermal/thermal_zone*; do n=$(cat "$z/type" 2>/dev/null) || 
             continue
         }
         $sensorName = $matches[1]
-        # Qualcomm exposes fixed thermal trip thresholds through zones whose
-        # type still contains "cpu" (for example cpu-hw-trip-0=105000).
-        # They are limits, not live package temperatures, and must never fail
-        # the preflight temperature gate.
+                                                                            
+                                                                       
+                                                                             
+                                         
         if ($sensorName -match '(?i)(?:^|[-_])(?:hw[-_])?trip(?:[-_]|$)') {
             continue
         }
@@ -592,8 +609,8 @@ if ($cpuTotalDelta -le 0 -or $cpuIdleDelta -lt 0) {
 }
 $cpuIdlePercent = [math]::Round((100.0 * $cpuIdleDelta / $cpuTotalDelta), 1)
 
-# A profiler can reconnect during health sampling. This inventory is the
-# authoritative zero-process gate immediately before the test starts.
+                                                                        
+                                                                     
 $lateDiagnostics = @(Get-DiagnosticInventory -Inventory @(Get-ProcessInventory))
 foreach ($process in $lateDiagnostics) {
     $formatted = Format-ProcessIdentity $process

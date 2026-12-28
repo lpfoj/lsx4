@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Device PMU negative/positive control. This is not a game benchmark.
+
 
 #include <inttypes.h>
 #include <stdint.h>
@@ -74,9 +74,9 @@ static void run_icache(uint64_t iterations) {
   for (size_t slot = 0; slot < SLOT_COUNT; ++slot) {
     uint32_t *entry = code + slot * (SLOT_BYTES / sizeof(uint32_t));
     for (size_t index = 0; index + 1 < SLOT_BYTES / sizeof(uint32_t); ++index) {
-      entry[index] = UINT32_C(0xd503201f);  // nop
+      entry[index] = UINT32_C(0xd503201f);
     }
-    entry[SLOT_BYTES / sizeof(uint32_t) - 1] = UINT32_C(0xd65f03c0);  // ret
+    entry[SLOT_BYTES / sizeof(uint32_t) - 1] = UINT32_C(0xd65f03c0);
   }
   __builtin___clear_cache((char *)code, (char *)code + allocation_size);
   if (mprotect(code, allocation_size, PROT_READ | PROT_EXEC) != 0) {

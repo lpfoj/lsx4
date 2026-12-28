@@ -1,0 +1,15 @@
+<resources>
+    <string name="menu_render_cache">游戏渲染缓存</string>
+    <string name="cache_browser_back">返回</string>
+    <string name="cache_browser_summary">%1$d 款游戏 · %2$s</string>
+    <string name="cache_browser_select">选择游戏以查看缓存</string>
+    <string name="report_game_settings">游戏设置</string>
+    <string name="report_action">提交结果</string>
+    <string name="menu_theme_preview">预览：%1$s</string>
+    <string name="menu_fps_reading">帧率：%1$s · %2$s</string>
+    <string name="import_archive_extracting">正在解压 %1$s…</string>
+    <string name="import_archive_success">已导入 %1$s（%2$s），共 %3$d 个文件，从 %5$s 解压出 %4$s</string>
+    <string name="import_pkg_extracting">正在解压 PKG/PFS…</string>
+    <string name="import_pkg_extracting_size">正在解压 PKG/PFS %1$s…</string>
+    <string name="menu_themes_card">主题</string>
+</resources>

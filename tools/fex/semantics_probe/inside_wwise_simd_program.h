@@ -32,9 +32,9 @@ inline constexpr std::array<const char *, kCaseCount> kCaseNames{{
 }};
 
 struct alignas(32) ProbeData {
-  // Eight deliberately asymmetric signed PCM16 values in the low 128 bits.
-  // The upper 128-bit sentinel detects accidental preservation after a VEX
-  // XMM destination, which must zero the corresponding YMM upper half.
+
+
+
   Vector pcm16_packed{UINT32_C(0x80018000), UINT32_C(0xffffcfc7),
                       UINT32_C(0x00010000), UINT32_C(0x7fff3039),
                       UINT32_C(0xdeadbeef), UINT32_C(0x01234567),
@@ -164,9 +164,9 @@ inline bool EmitProgram(void *mapping, std::size_t mapping_size,
     return offset(offsetof(ProbeData, results) + index * sizeof(Vector));
   };
 
-  // VMOVDQU xmm/ymm, [rdi+disp32] and its store form.  Three-byte VEX is
-  // intentional: it keeps the emitter uniform while decoding to the same
-  // instruction as the two-byte encodings in AkSoundEngine.prx.
+
+
+
   const auto emit_load = [&writer](std::uint8_t reg, std::uint32_t displacement,
                                    bool ymm) {
     const std::uint8_t vex3 = ymm ? UINT8_C(0x7e) : UINT8_C(0x7a);
@@ -193,15 +193,15 @@ inline bool EmitProgram(void *mapping, std::size_t mapping_size,
   const auto lanes_a_offset = input_offset(offsetof(ProbeData, lanes_a));
   const auto lanes_b_offset = input_offset(offsetof(ProbeData, lanes_b));
 
-  // Preserve RDI for the native Win64 oracle, then point it at ProbeData.
+
   if (!writer.Byte(UINT8_C(0x57)) || !writer.Byte(UINT8_C(0x48)) ||
       !writer.Byte(UINT8_C(0xbf)) ||
       !writer.U64(reinterpret_cast<std::uint64_t>(data))) {
     return false;
   }
 
-  // Exact AkSoundEngine.prx chain at file offset 0x86d47.  Its critical
-  // alias is VINSERTF128 ymm1,ymm5,xmm1,1: destination aliases source2.
+
+
   if (!emit_load(1, pcm_offset, false) || !emit_load(0, scale_offset, true) ||
       !writer.Bytes(
           std::array<std::uint8_t, 5>{0xc4, 0xe2, 0x79, 0x23, 0xe9}) ||
@@ -217,8 +217,8 @@ inline bool EmitProgram(void *mapping, std::size_t mapping_size,
     return false;
   }
 
-  // Exact AkSoundEngine.prx chain at file offset 0x88984.  XMM1 receives
-  // the high signed word of each dword, XMM2 the low signed word.
+
+
   if (!emit_load(1, pcm_offset, false) || !emit_load(0, scale_offset, false) ||
       !writer.Bytes(
           std::array<std::uint8_t, 5>{0xc5, 0xe9, 0x72, 0xf1, 0x10}) ||
@@ -235,7 +235,7 @@ inline bool EmitProgram(void *mapping, std::size_t mapping_size,
     return false;
   }
 
-  // Exact sign-mask/unpack chain at file offset 0x88c3d.
+
   if (!emit_load(1, pcm_offset, false) || !emit_load(0, scale_offset, false) ||
       !writer.Bytes(
           std::array<std::uint8_t, 5>{0xc5, 0xe1, 0x71, 0xe1, 0x0f}) ||
@@ -250,8 +250,8 @@ inline bool EmitProgram(void *mapping, std::size_t mapping_size,
     return false;
   }
 
-  // Same widening/half assembly stopped before float conversion.  This
-  // isolates VPMOVSXWD, VPSHUFD 0x4e, and the source2 alias of VINSERTF128.
+
+
   if (!emit_load(1, pcm_offset, true) ||
       !writer.Bytes(
           std::array<std::uint8_t, 5>{0xc4, 0xe2, 0x79, 0x23, 0xe9}) ||
@@ -265,7 +265,7 @@ inline bool EmitProgram(void *mapping, std::size_t mapping_size,
     return false;
   }
 
-  // VINSERTF128 destination aliases source1.
+
   if (!emit_load(1, lanes_a_offset, true) ||
       !emit_load(2, lanes_b_offset, true) ||
       !writer.Bytes(
@@ -274,7 +274,7 @@ inline bool EmitProgram(void *mapping, std::size_t mapping_size,
     return false;
   }
 
-  // VINSERTF128 destination aliases source2.
+
   if (!emit_load(1, lanes_a_offset, true) ||
       !emit_load(2, lanes_b_offset, true) ||
       !writer.Bytes(
@@ -283,7 +283,7 @@ inline bool EmitProgram(void *mapping, std::size_t mapping_size,
     return false;
   }
 
-  // VMULPS destination aliases source1, then source2.
+
   if (!emit_load(1, lanes_a_offset, true) ||
       !emit_load(2, lanes_b_offset, true) ||
       !writer.Bytes(std::array<std::uint8_t, 4>{0xc5, 0xf4, 0x59, 0xca}) ||
@@ -295,21 +295,21 @@ inline bool EmitProgram(void *mapping, std::size_t mapping_size,
     return false;
   }
 
-  // VPUNPCKLWD destination aliases source1.
+
   if (!emit_load(1, pcm_offset, true) || !emit_load(2, lanes_b_offset, true) ||
       !writer.Bytes(std::array<std::uint8_t, 4>{0xc5, 0xf1, 0x61, 0xca}) ||
       !emit_store(1, result_offset(10), true)) {
     return false;
   }
 
-  // VPUNPCKHWD destination aliases source2.
+
   if (!emit_load(1, pcm_offset, true) || !emit_load(2, lanes_b_offset, true) ||
       !writer.Bytes(std::array<std::uint8_t, 4>{0xc5, 0xe9, 0x69, 0xc9}) ||
       !emit_store(1, result_offset(11), true)) {
     return false;
   }
 
-  // VPSHUFD remains lane-local at 256 bits.
+
   if (!emit_load(1, lanes_a_offset, true) ||
       !writer.Bytes(
           std::array<std::uint8_t, 5>{0xc5, 0xfd, 0x70, 0xc9, 0x4e}) ||
@@ -317,9 +317,9 @@ inline bool EmitProgram(void *mapping, std::size_t mapping_size,
     return false;
   }
 
-  // With SVE256 disabled, this catches swapped/dropped 128-bit halves in the
-  // split lowering: shuffle both halves, then replace the high half with the
-  // original low half.
+
+
+
   if (!emit_load(1, lanes_a_offset, true) ||
       !writer.Bytes(
           std::array<std::uint8_t, 5>{0xc5, 0xfd, 0x70, 0xd1, 0x4e}) ||
@@ -329,7 +329,7 @@ inline bool EmitProgram(void *mapping, std::size_t mapping_size,
     return false;
   }
 
-  // Avoid an AVX/SSE transition penalty when the native oracle returns.
+
   if (!writer.Bytes(std::array<std::uint8_t, 3>{0xc5, 0xf8, 0x77}) ||
       !writer.Byte(UINT8_C(0x5f))) {
     return false;
@@ -367,4 +367,4 @@ inline std::uint64_t Digest(const ProbeData &data) {
   return hash;
 }
 
-} // namespace Lsx4::InsideWwiseSimdProbe
+}

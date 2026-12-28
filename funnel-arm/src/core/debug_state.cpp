@@ -1,0 +1,277 @@
+// SPDX-FileCopyrightText: Copyright 2024 shadPS4 Emulator Project
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#include <imgui.h>
+
+#include "common/assert.h"
+#include "common/native_clock.h"
+#include "common/singleton.h"
+#include "core/signals.h"
+#include "debug_state.h"
+#include "devtools/widget/common.h"
+#include "libraries/kernel/time.h"
+#include "libraries/system/msgdialog.h"
+#include "video_core/amdgpu/pm4_cmds.h"
+#include "video_core/renderer_vulkan/vk_pipeline_cache.h"
+
+using namespace DebugStateType;
+
+DebugStateImpl& DebugState = *Common::Singleton<DebugStateImpl>::Instance();
+
+bool DebugStateType::showing_debug_menu_bar = false;
+
+static ThreadID ThisThreadID() {
+#ifdef _WIN32
+    return GetCurrentThreadId();
+#else
+    return pthread_self();
+#endif
+}
+
+static void PauseThread(ThreadID id) {
+#ifdef _WIN32
+    auto handle = OpenThread(THREAD_SUSPEND_RESUME, FALSE, id);
+    SuspendThread(handle);
+    CloseHandle(handle);
+#else
+    pthread_kill(id, SIGSLEEP);
+#endif
+}
+
+static void ResumeThread(ThreadID id) {
+#ifdef _WIN32
+    auto handle = OpenThread(THREAD_SUSPEND_RESUME, FALSE, id);
+    ResumeThread(handle);
+    CloseHandle(handle);
+#else
+    pthread_kill(id, SIGSLEEP);
+#endif
+}
+
+void DebugStateImpl::AddCurrentThreadToGuestList() {
+    std::unique_lock lock{guest_threads_mutex};
+    // A child can begin between its parent's pthread_create and the pause
+    // snapshot. Do not let that new guest escape the paused epoch, and do not
+    // add it to the signalled set until it can actually execute.
+    guest_threads_resumed.wait(lock, [this] { return !is_guest_threads_paused; });
+    const ThreadID id = ThisThreadID();
+    guest_threads.push_back(id);
+}
+
+void DebugStateImpl::RemoveCurrentThreadFromGuestList() {
+    std::lock_guard lock{guest_threads_mutex};
+    const ThreadID id = ThisThreadID();
+    std::erase_if(guest_threads, [&](const ThreadID& v) { return v == id; });
+}
+
+void DebugStateImpl::PauseGuestThreads() {
+    (void)TryPauseGuestThreads();
+}
+
+bool DebugStateImpl::TryPauseGuestThreads() {
+#ifndef _WIN32
+    if (!Core::HasSleepSignalHandler()) {
+        return false;
+    }
+#endif
+    using namespace Libraries::MsgDialog;
+    std::unique_lock lock{guest_threads_mutex};
+    if (is_guest_threads_paused) {
+        return true;
+    }
+    if (ShouldPauseInSubmit()) {
+        waiting_submit_pause = false;
+        should_show_frame_dump = true;
+    }
+    bool self_guest = false;
+    ThreadID self_id = ThisThreadID();
+#ifndef _WIN32
+    Core::SetSleepPauseActive(true);
+#endif
+    for (const auto& id : guest_threads) {
+        if (id == self_id) {
+            self_guest = true;
+        } else {
+            PauseThread(id);
+        }
+    }
+    pause_time = Libraries::Kernel::Dev::GetClock()->GetUptime();
+    is_guest_threads_paused = true;
+    lock.unlock();
+    if (self_guest) {
+        PauseThread(self_id);
+    }
+    return true;
+}
+
+u32 DebugStateImpl::GuestThreadCountExcludingSelf() {
+    std::lock_guard lock{guest_threads_mutex};
+    const ThreadID self_id = ThisThreadID();
+    u32 count = 0;
+    for (const auto& id : guest_threads) {
+        if (id != self_id) {
+            ++count;
+        }
+    }
+    return count;
+}
+
+std::vector<int> DebugStateImpl::GuestThreadTidsExcludingSelf() {
+    std::lock_guard lock{guest_threads_mutex};
+    const ThreadID self_id = ThisThreadID();
+    std::vector<int> tids;
+#ifndef _WIN32
+    for (const auto& id : guest_threads) {
+        if (id != self_id) {
+            tids.push_back(static_cast<int>(pthread_gettid_np(id)));
+        }
+    }
+#endif
+    return tids;
+}
+
+bool DebugStateImpl::TryPauseGuestThreadsQuiet() {
+    quiet_pause.store(true, std::memory_order_relaxed);
+    if (!TryPauseGuestThreads()) {
+        quiet_pause.store(false, std::memory_order_relaxed);
+        return false;
+    }
+    return true;
+}
+
+void DebugStateImpl::ResumeGuestThreads() {
+    std::lock_guard lock{guest_threads_mutex};
+    if (!is_guest_threads_paused) {
+        quiet_pause.store(false, std::memory_order_relaxed);
+        return;
+    }
+
+    u64 delta_time = Libraries::Kernel::Dev::GetClock()->GetUptime() - pause_time;
+    Libraries::Kernel::Dev::GetInitialPtc() += delta_time;
+#ifndef _WIN32
+    // Clear the epoch first so a pause signal that lands after this resume
+    // returns immediately instead of parking the thread for good.
+    Core::SetSleepPauseActive(false);
+#endif
+    for (const auto& id : guest_threads) {
+        ResumeThread(id);
+    }
+    is_guest_threads_paused = false;
+    quiet_pause.store(false, std::memory_order_relaxed);
+    guest_threads_resumed.notify_all();
+}
+
+void DebugStateImpl::RequestFrameDump(s32 count) {
+    ASSERT(!DumpingCurrentFrame());
+    gnm_frame_dump_request_count = count;
+    frame_dump_list.clear();
+    frame_dump_list.resize(count);
+    const auto f = gnm_frame_count.load() + 1;
+    for (size_t i = 0; i < count; ++i) {
+        frame_dump_list[i].frame_id = f + i;
+    }
+    waiting_submit_pause = true;
+}
+
+void DebugStateImpl::PushQueueDump(QueueDump dump) {
+    ASSERT(DumpingCurrentFrame());
+    std::unique_lock lock{frame_dump_list_mutex};
+    auto& frame = GetFrameDump();
+    {
+        auto data = std::span{dump.data};
+        auto initial_data = data.data();
+        while (!data.empty()) {
+            const auto* header = reinterpret_cast<const AmdGpu::PM4Type3Header*>(data.data());
+            const auto type = header->type;
+            if (type == 2) {
+                data = data.subspan(1);
+            } else if (type != 3) {
+                UNREACHABLE();
+            }
+            const AmdGpu::PM4ItOpcode opcode = header->opcode;
+            if (Core::Devtools::Widget::IsDrawCall(opcode)) {
+                const auto offset =
+                    reinterpret_cast<uintptr_t>(header) - reinterpret_cast<uintptr_t>(initial_data);
+                const auto addr = dump.base_addr + offset;
+                waiting_reg_dumps.emplace(addr, &frame);
+                waiting_reg_dumps_dbg.emplace(
+                    addr,
+                    fmt::format("#{} h({}) queue {} {} {}",
+                                frame_dump_list.size() - gnm_frame_dump_request_count, addr,
+                                magic_enum::enum_name(dump.type), dump.submit_num, dump.num2));
+            }
+            data = data.subspan(header->NumWords() + 1);
+        }
+    }
+    frame.queues.push_back(std::move(dump));
+}
+
+std::optional<RegDump*> DebugStateImpl::GetRegDump(uintptr_t base_addr, uintptr_t header_addr) {
+    const auto it = waiting_reg_dumps.find(header_addr);
+    if (it == waiting_reg_dumps.end()) {
+        return std::nullopt;
+    }
+    auto& frame = *it->second;
+    waiting_reg_dumps.erase(it);
+    waiting_reg_dumps_dbg.erase(waiting_reg_dumps_dbg.find(header_addr));
+    return &frame.regs[header_addr - base_addr];
+}
+
+void DebugStateImpl::PushRegsDump(uintptr_t base_addr, uintptr_t header_addr,
+                                  const AmdGpu::Regs& regs) {
+    std::scoped_lock lock{frame_dump_list_mutex};
+
+    auto dump = GetRegDump(base_addr, header_addr);
+    if (!dump) {
+        return;
+    }
+
+    (*dump)->regs = regs;
+
+    for (int i = 0; i < RegDump::MaxShaderStages; i++) {
+        if ((*dump)->regs.stage_enable.IsStageEnabled(i)) {
+            auto stage = (*dump)->regs.ProgramForStage(i);
+            if (stage->address) {
+                const auto params = AmdGpu::GetParams(*stage);
+                (*dump)->stages[i] = PipelineShaderProgramDump{
+                    .name = Vulkan::PipelineCache::GetShaderName(Shader::StageFromIndex(i),
+                                                                 params.hash),
+                    .hash = params.hash,
+                    .user_data = *stage,
+                    .code = std::vector<u32>{params.code.begin(), params.code.end()},
+                };
+            }
+        }
+    }
+}
+
+void DebugStateImpl::PushRegsDumpCompute(uintptr_t base_addr, uintptr_t header_addr,
+                                         const CsState& cs_state) {
+    std::scoped_lock lock{frame_dump_list_mutex};
+
+    auto dump = GetRegDump(base_addr, header_addr);
+    if (!dump) {
+        return;
+    }
+
+    (*dump)->is_compute = true;
+    auto& cs = (*dump)->regs.cs_program;
+    cs = cs_state;
+
+    const auto params = AmdGpu::GetParams(cs);
+    (*dump)->cs_data = PipelineComputerProgramDump{
+        .name = Vulkan::PipelineCache::GetShaderName(Shader::Stage::Compute, params.hash),
+        .hash = params.hash,
+        .cs_program = cs,
+        .code = std::vector<u32>{params.code.begin(), params.code.end()},
+    };
+}
+
+void DebugStateImpl::CollectShader(const std::string& name, Shader::LogicalStage l_stage,
+                                   vk::ShaderModule module, std::span<const u32> spv,
+                                   std::span<const u32> raw_code, std::span<const u32> patch_spv,
+                                   bool is_patched) {
+    shader_dump_list.emplace_back(name, l_stage, module, std::vector<u32>{spv.begin(), spv.end()},
+                                  std::vector<u32>{raw_code.begin(), raw_code.end()},
+                                  std::vector<u32>{patch_spv.begin(), patch_spv.end()}, is_patched);
+}

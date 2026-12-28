@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#version 450
+layout(local_size_x=128) in;
+layout(set=0,binding=0,std430) readonly buffer Linear { uint words[]; } src;
+layout(set=0,binding=1,std430) writeonly buffer Tiled { uint words[]; } dst;
+layout(push_constant) uniform Params {
+    uint width; uint height; uint element_bytes; uint table_word; uint word_count;
+    uint linear_slice_bytes; uint tiled_slice_bytes;
+} p;
+void main() {
+    uint word=gl_GlobalInvocationID.x+gl_GlobalInvocationID.y*gl_NumWorkGroups.x*128u;
+    if(word>=p.word_count)return;
+    uint byte=word*4u, z=byte/p.linear_slice_bytes, local=byte%p.linear_slice_bytes;
+    uint pixel=local/p.element_bytes, x=pixel%p.width, y=pixel/p.width;
+    uint address=z*p.tiled_slice_bytes+
+        (src.words[p.table_word+x]^src.words[p.table_word+p.width+y]^
+         src.words[p.table_word+p.width+2u*p.height+z])+
+        src.words[p.table_word+p.width+p.height+y]+local%p.element_bytes;
+    // The plan admits only >=4-byte elements: every invocation owns one aligned,
+    // unique tiled dword. The destination is zero-filled first for CPU-oracle padding.
+    dst.words[address>>2u]=src.words[word];
+}

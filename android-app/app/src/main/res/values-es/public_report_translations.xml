@@ -1,0 +1,16 @@
+<resources>
+    <string name="public_report_title">Enviar resultado de un juego</string>
+    <string name="public_report_platform_note">Los informes públicos de juegos admiten PS4 y PS5 por ahora.</string>
+    <string name="public_report_notes">Describe brevemente el juego, el rendimiento o el problema (de 10 a 1200 caracteres).</string>
+    <string name="public_report_consent">Publicar el juego, el modelo del dispositivo, la versión de la app, el resultado y el comentario en lsx45.app. No se envían registros, partidas guardadas ni identificadores únicos del dispositivo.</string>
+    <string name="public_report_privacy">Leer la política de privacidad</string>
+    <string name="public_report_send">Enviar informe público</string>
+    <string name="public_report_sending">Enviando…</string>
+    <string name="public_report_required">Elige un resultado, escribe al menos 10 caracteres y acepta la publicación pública.</string>
+    <string name="public_report_failed">No se pudo confirmar el informe. Revisa los informes de la comunidad antes de intentarlo de nuevo; la conexión puede interrumpirse después de guardarlo.</string>
+    <string name="public_report_sent">Informe publicado</string>
+    <string name="public_report_sent_note">Tu informe aparece en Community reports, separado de la lista verificada. La clave privada para eliminarlo se guarda en este teléfono. Conserva una copia para eliminar el informe desde otro navegador.</string>
+    <string name="public_report_view">Ver en el sitio web</string>
+    <string name="public_report_copy_key">Copiar clave de eliminación</string>
+    <string-array name="public_report_results"><item>Elige el resultado observado</item><item>Jugable</item><item>FPS bajos</item><item>No jugable</item><item>En el juego, jugabilidad aún no confirmada</item></string-array>
+</resources>

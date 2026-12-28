@@ -15,6 +15,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 
 
 
@@ -42,18 +45,49 @@ final class MenuSoundEngine {
     private int denyId;
     private int loadedMask;
     private MediaPlayer ambient;
+    private MediaPlayer fadingPlayer;
+    private float fadingGain;
     private boolean ambientWanted;
     private boolean ambientPlaying;
     private float ambientGain;
     private long lastTickAt;
     private volatile boolean released;
+    private final boolean ambientOnly;
+    private final Boolean musicOverride;
+    private float externalGain = 1f;
+    private int themeIndex, loadedTheme = -1, preparingTheme = -1, themeRequest;
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(task -> {
+        Thread thread = new Thread(() -> {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+            task.run();
+        }, "lsx4-menu-sound");
+        thread.setDaemon(true); return thread;
+    });
 
     MenuSoundEngine(Context context, SharedPreferences preferences) {
+        this(context, preferences, false, null);
+    }
+
+    MenuSoundEngine(Context context, SharedPreferences preferences, boolean ambientOnly, Boolean musicOverride) {
+        this(context, preferences, ambientOnly, musicOverride, preferences.getInt(UiSkin.THEME_KEY, 0));
+    }
+
+    MenuSoundEngine(Context context, SharedPreferences preferences, boolean ambientOnly, Boolean musicOverride, int theme) {
         this.context = context.getApplicationContext();
         this.preferences = preferences;
-        Thread worker = new Thread(this::prepare, "lsx4-menu-sound");
-        worker.setDaemon(true);
-        worker.start();
+        this.ambientOnly = ambientOnly;
+        this.musicOverride = musicOverride;
+        themeIndex = SkinSpec.availableTheme(theme);
+        worker.execute(this::prepare);
+    }
+
+    void setTheme(int theme) {
+        synchronized (lock) {
+            int selected = SkinSpec.availableTheme(theme);
+            if (released || themeIndex == selected) return;
+            themeIndex = selected; themeRequest++; preparingTheme = -1;
+            requestMusic();
+        }
     }
 
     boolean effectsEnabled() {
@@ -61,7 +95,18 @@ final class MenuSoundEngine {
     }
 
     boolean musicEnabled() {
-        return preferences.getBoolean(KEY_MUSIC, true);
+        return musicOverride != null ? musicOverride : preferences.getBoolean(KEY_MUSIC, true);
+    }
+
+    void setAmbientLevel(float gain) {
+        synchronized (lock) {
+            externalGain = Math.max(0f, Math.min(1f, gain));
+            if (!released && ambient != null) {
+                try { ambient.setVolume(MUSIC_VOLUME * ambientGain * externalGain, MUSIC_VOLUME * ambientGain * externalGain); }
+                catch (IllegalStateException ignored) { }
+                updateFadingPlayer();
+            }
+        }
     }
 
     void setEffectsEnabled(boolean enabled) {
@@ -99,6 +144,10 @@ final class MenuSoundEngine {
     void setAmbientActive(boolean active) {
         synchronized (lock) {
             ambientWanted = active;
+            if (!active || !musicEnabled()) {
+                if (preparingTheme >= 0) { themeRequest++; preparingTheme = -1; }
+                dispose(fadingPlayer); fadingPlayer = null;
+            } else requestMusic();
             if (released || ambient == null) {
                 return;
             }
@@ -127,7 +176,9 @@ final class MenuSoundEngine {
     void release() {
         synchronized (lock) {
             released = true;
+            themeRequest++; preparingTheme = -1;
             main.removeCallbacks(fadeIn);
+            dispose(fadingPlayer); fadingPlayer = null;
             if (ambient != null) {
                 try {
                     ambient.stop();
@@ -141,6 +192,7 @@ final class MenuSoundEngine {
                 pool = null;
             }
         }
+        worker.shutdownNow();
     }
 
     private final Runnable fadeIn = new Runnable() {
@@ -151,8 +203,9 @@ final class MenuSoundEngine {
                     return;
                 }
                 ambientGain = Math.min(1f, ambientGain + 0.05f);
-                float volume = MUSIC_VOLUME * ambientGain;
+                float volume = MUSIC_VOLUME * ambientGain * externalGain;
                 ambient.setVolume(volume, volume);
+                updateFadingPlayer();
                 if (ambientGain < 1f) {
                     main.postDelayed(this, 60L);
                 }
@@ -173,6 +226,7 @@ final class MenuSoundEngine {
     }
 
     private void prepare() {
+        if (!ambientOnly) {
         try {
             File directory = new File(context.getCacheDir(), "menu-sounds");
             if (!directory.isDirectory() && !directory.mkdirs()) {
@@ -210,23 +264,74 @@ final class MenuSoundEngine {
         } catch (Throwable error) {
             Log.w(TAG, "Menu effects unavailable", error);
         }
+        }
+        synchronized (lock) { requestMusic(); }
+    }
+
+    private void requestMusic() {
+        if (released || !ambientWanted || !musicEnabled() || (ambient != null && loadedTheme == themeIndex)
+                || preparingTheme == themeIndex) return;
+        int selected = themeIndex, request = ++themeRequest; preparingTheme = selected;
+        try { worker.execute(() -> prepareMusic(selected, request)); }
+        catch (RejectedExecutionException stopped) { preparingTheme = -1; }
+    }
+
+    private boolean current(int selected, int request) {
+        synchronized (lock) {
+            return !released && ambientWanted && musicEnabled() && themeIndex == selected && themeRequest == request;
+        }
+    }
+
+    private void prepareMusic(int selected, int request) {
+        MediaPlayer player = null;
         try {
-            MediaPlayer player = MediaPlayer.create(context, R.raw.menu_ambient);
-            if (player == null) {
-                return;
+            if (!current(selected, request)) return;
+            if (selected == 0) player = MediaPlayer.create(context, R.raw.menu_ambient);
+            else {
+                File audio = ThemeMusicCache.prepare(context, selected, () -> current(selected, request));
+                if (!current(selected, request)) return;
+                player = new MediaPlayer();
+                player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+                player.setDataSource(audio.getAbsolutePath()); player.prepare();
             }
-            player.setLooping(true);
+            if (player == null) throw new IOException("Cannot prepare ambient audio");
+            player.setLooping(true); player.setVolume(0, 0);
             synchronized (lock) {
-                if (released) {
-                    player.release();
-                    return;
+                if (!current(selected, request)) return;
+                int position = 0;
+                if (ambient != null) {
+                    try { position = ambient.getCurrentPosition(); }
+                    catch (IllegalStateException ignored) { }
+                    dispose(fadingPlayer);
+                    fadingPlayer = ambient; fadingGain = ambientPlaying ? ambientGain : 0;
                 }
-                ambient = player;
+                main.removeCallbacks(fadeIn);
+                ambient = player; player = null; ambientPlaying = false; ambientGain = 0;
+                loadedTheme = selected; preparingTheme = -1;
+                if (position > 0) ambient.seekTo(position);
             }
             main.post(() -> setAmbientActive(ambientWanted));
-        } catch (Throwable error) {
-            Log.w(TAG, "Menu music unavailable", error);
-        }
+        } catch (Exception error) {
+            if (current(selected, request)) {
+                synchronized (lock) { if (themeRequest == request) preparingTheme = -1; }
+                Log.w(TAG, "Theme music unavailable", error);
+            }
+        } finally { if (player != null) player.release(); }
+    }
+
+    private void updateFadingPlayer() {
+        if (fadingPlayer == null) return;
+        if (ambientGain >= 1 || fadingGain <= 0) { dispose(fadingPlayer); fadingPlayer = null; return; }
+        float volume = MUSIC_VOLUME * fadingGain * (1 - ambientGain) * externalGain;
+        try { fadingPlayer.setVolume(volume, volume); }
+        catch (IllegalStateException unavailable) { dispose(fadingPlayer); fadingPlayer = null; }
+    }
+
+    private static void dispose(MediaPlayer player) {
+        if (player == null) return;
+        try { player.stop(); } catch (IllegalStateException ignored) { }
+        player.release();
     }
 
 

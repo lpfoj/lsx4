@@ -11,6 +11,7 @@ class VulkanTransferTransactionContractTests(unittest.TestCase):
     def setUpClass(cls):
         cls.scheduler_h = (VK / "vk_scheduler.h").read_text(encoding="utf-8")
         cls.scheduler_cpp = (VK / "vk_scheduler.cpp").read_text(encoding="utf-8")
+        cls.capability_profile = (VK / "vk_capability_profile.h").read_text(encoding="utf-8")
         cls.rasterizer = (VK / "vk_rasterizer.cpp").read_text(encoding="utf-8")
         cls.hle = (VK / "vk_shader_hle.cpp").read_text(encoding="utf-8")
         cls.liverpool = (
@@ -82,10 +83,32 @@ class VulkanTransferTransactionContractTests(unittest.TestCase):
         self.assertIn("if (has_conflict)", overlap)
         self.assertIn("FlushPendingBufferTransfers();", overlap)
 
+    def successful_draw_body(self, draw):
+
+
+        from tests.test_android_ps5_terminal_exit_execution import method
+        for guard in ("if (!prepared_vertex_buffers.valid)",
+                      "if (!prepared_index_buffer.valid)"):
+            self.assertEqual(draw.count(guard), 1)
+            failure = method(draw, guard)
+            before, _, after = draw.partition(failure)
+            self.assertNotIn("{", failure[failure.index('{') + 1:])
+            flush = "geometry_upload_batch.Flush()"
+            retire = "buffer_cache.RetireReadOnlyDescriptorSnapshotBatch(scheduler.CurrentTick())"
+            self.assertEqual(failure.count(flush), 1)
+            self.assertEqual(failure.count(retire), 1)
+            self.assertEqual(failure.count("return;"), 1)
+            self.assertLess(failure.index(flush), failure.index(retire))
+            self.assertLess(failure.index(retire), failure.index("return;"))
+            self.assertNotIn("BeginRendering(pipeline)", before + failure)
+            draw = before + after
+        return draw
+
     def test_draw_preparation_separates_resource_and_geometry_publication(self):
         draw = self.rasterizer.split("void Rasterizer::Draw(bool", 1)[1].split(
             "void Rasterizer::DrawIndirect", 1
         )[0]
+        draw = self.successful_draw_body(draw)
         self.assertEqual(draw.count("BeginBufferUploadBatch()"), 2)
         self.assertEqual(draw.count("resource_upload_batch.Flush()"), 2)
         self.assertEqual(draw.count("geometry_upload_batch.Flush()"), 1)
@@ -100,6 +123,7 @@ class VulkanTransferTransactionContractTests(unittest.TestCase):
         draw = self.rasterizer.split("void Rasterizer::DrawIndirect", 1)[1].split(
             "void Rasterizer::DispatchDirect", 1
         )[0]
+        draw = self.successful_draw_body(draw)
         self.assertEqual(draw.count("BeginBufferUploadBatch()"), 2)
         self.assertEqual(draw.count("resource_upload_batch.Flush()"), 2)
         self.assertEqual(draw.count("geometry_upload_batch.Flush()"), 1)
@@ -120,7 +144,9 @@ class VulkanTransferTransactionContractTests(unittest.TestCase):
         for body in (direct, indirect):
             self.assertEqual(body.count("BeginBufferUploadBatch()"), 1)
             self.assertEqual(body.count("buffer_upload_batch.Flush()"), 2)
-            self.assertLess(body.index("BindResources(pipeline)"), body.index("buffer_upload_batch.Flush()"))
+
+
+            self.assertLess(body.index("if (!BindResources(pipeline"), body.index("buffer_upload_batch.Flush()"))
             self.assertLess(body.index("buffer_upload_batch.Flush()"), body.index("pipeline->BindResources"))
             self.assertLess(body.index("buffer_upload_batch.Flush()"), body.index("scheduler.CommandBuffer()"))
 
@@ -219,8 +245,7 @@ class VulkanTransferTransactionContractTests(unittest.TestCase):
         self.assertIn("resident_buffer_bytes < trigger_gc_memory", gc)
         self.assertIn("resident_buffer_bytes >= critical_gc_memory", gc)
         self.assertIn("sampled_device_memory", gc)
-        self.assertIn("exact_proprietary_adreno750", gc)
-        self.assertIn("!instance.CanReportMemoryUsage()", gc)
+        self.assert_aggregate_pressure_policy_contract(gc)
         self.assertIn("aggregate_pressure", gc)
         self.assertNotIn("GetDeviceMemoryUsage", gc)
         self.assertNotIn("DownloadBufferMemory<true>", self.buffer_cache)
@@ -247,13 +272,12 @@ class VulkanTransferTransactionContractTests(unittest.TestCase):
             "if (run_residency_gc)", 1
         )[1].split("pipeline_cache.AdvanceShaderIdentitySubmit", 1)[0]
         self.assertIn(
-            "texture_cache.RunGarbageCollector(cache_pressure_sample)",
+            "const bool run_cache_collectors =\n"
+            "            run_residency_gc || exact_a750_pressure_epoch;",
             submit_gc,
         )
-        self.assertIn(
-            "buffer_cache.RunGarbageCollector(cache_pressure_sample)",
-            submit_gc,
-        )
+        for cache in ("texture_cache", "buffer_cache"):
+            self.assertRegex(submit_gc, cache + r"\.RunGarbageCollector\(cache_pressure_sample,\s*exact_a750_pressure_epoch\)")
 
     def test_texture_gc_uses_global_memory_only_as_near_budget_emergency(self):
         gc = self.texture_cache.split(
@@ -262,13 +286,27 @@ class VulkanTransferTransactionContractTests(unittest.TestCase):
         self.assertIn("maintained incrementally by RegisterImage", gc)
         self.assertIn("const bool device_emergency", gc)
         self.assertNotIn("const bool device_pressure", gc)
-        self.assertIn("exact_proprietary_adreno750", gc)
+        self.assert_aggregate_pressure_policy_contract(gc)
         self.assertIn("? device_budget / 5", gc)
         self.assertIn("device_budget - emergency_headroom", gc)
         self.assertNotIn("for (const Image& image : slot_images)", gc)
         self.assertNotIn("estimated_image_memory", gc)
         self.assertNotIn("std::max<u64>(*sampled_device_memory", gc)
         self.assertNotIn("instance.GetDeviceMemoryUsage()", gc)
+
+    def assert_aggregate_pressure_policy_contract(self, collector):
+
+
+
+        self.assertIn("instance.GetCapabilityProfile().aggregate_memory_pressure", collector)
+        self.assertIn("aggregate_pressure_policy.cache_pressure_active", collector)
+        policy = self.capability_profile.split(
+            "constexpr AggregateMemoryPressurePolicy ResolveAggregateMemoryPressurePolicy(", 1
+        )[1].split("constexpr GraphicsLookupPolicy", 1)[0]
+        self.assertIn("route == GpuCompatibilityRoute::Adreno750QualcommProprietary &&", policy)
+        self.assertIn("!can_report_memory_usage", policy)
+        self.assertIn("proprietary_vma_sampling || coordinated_turnip_retirement", policy)
+        self.assertIn("proprietary_vma_sampling && combined_gc_requested", policy)
 
     def test_fex_submit_boundary_captures_epochs_before_reopening_writers(self):
         graphics = self.liverpool.split(
@@ -833,12 +871,28 @@ class VulkanTransferTransactionContractTests(unittest.TestCase):
             acquire.count("PageManager::PrepareBulkGuestWrite"),
             2,
         )
+        host_mmap = self.native_runtime.split(
+            "static int32_t ExecutorFexAcquireHostMmapLease(", 1
+        )[1].split("int32_t ExecutorFexAcquireGuestMemoryLease(", 1)[0]
+        self.assertEqual(host_mmap.count("TryBeginFexDeferredBulkGuestWrite"), 1)
         self.assertEqual(
-            self.native_runtime.count(
-                "TryBeginFexDeferredBulkGuestWrite"
-            ),
+            self.native_runtime.replace(host_mmap, "").count("TryBeginFexDeferredBulkGuestWrite"),
             1,
         )
+
+
+        self.assertLess(host_mmap.index("!ExecutorFexLeaseAllowsDeferredWrite(access_flags)"),
+                        host_mmap.index("memory.AcquireSnapshotReadGuard()"))
+        self.assertLess(host_mmap.index("Libraries::Kernel::AcquireHostMmapLease("),
+                        host_mmap.index("memory.SnapshotGpuTrackingActive(*lease->guard)"))
+        self.assertIn("if (!lease->external_stack_guard.owns_lock())", host_mmap)
+        self.assertIn("VideoCore::PageManager::FexDeferredWriteEpochEnabled()", host_mmap)
+        self.assertIn("VideoCore::PageManager::IsFexGuestMemoryReadReady", host_mmap)
+        self.assertLess(host_mmap.index("TryBeginFexDeferredBulkGuestWrite"),
+                        host_mmap.index("VideoCore::BeginBulkGuestWrite(address, size)"))
+        self.assertIn("lease->bulk_write_active = true", host_mmap)
+        self.assertIn("lease.reset();", host_mmap)
+        self.assertIn("return LSX4_FEX_STATUS_BACKEND_FAILURE", host_mmap)
         self.assertNotIn(
             "PageManager::TryPrepareFexDeferredBulkGuestWrite",
             acquire,
@@ -877,10 +931,14 @@ class VulkanTransferTransactionContractTests(unittest.TestCase):
             "require_read_ready && ActualReadProtected",
             self.page_manager,
         )
-        self.assertIn(
-            "executor_fex_bulk_lease_phase = ExecutorFexBulkLeasePhase::Entered",
-            transaction,
-        )
+        self.assertIn("auto& phase = CurrentFexBulkLeasePhase();", transaction)
+        self.assertIn("phase = ExecutorFexBulkLeasePhase::Entered", transaction)
+        phase_resolver = self.page_manager.split(
+            "ExecutorFexBulkLeasePhase& CurrentFexBulkLeasePhase() noexcept", 1
+        )[1].split("void BeginCurrentFexBulkLease", 1)[0]
+        self.assertIn("ResolveBulkGuestWriteThreadState()", phase_resolver)
+        self.assertIn("return state->fex_lease_phase;", phase_resolver)
+        self.assertIn("return executor_fex_bulk_lease_phase;", phase_resolver)
 
         wrapper = self.page_manager.split(
             "bool PageManager::TryPrepareFexDeferredBulkGuestWrite", 1
@@ -892,14 +950,14 @@ class VulkanTransferTransactionContractTests(unittest.TestCase):
             "bool PageManager::BeginFexDeferredWriteSubmitBoundary", 1
         )[1].split("void PageManager::EndFexDeferredWriteSubmitBoundary", 1)[0]
         self.assertIn(
-            "executor_fex_bulk_lease_phase != ExecutorFexBulkLeasePhase::Idle",
+            "CurrentFexBulkLeasePhase() != ExecutorFexBulkLeasePhase::Idle",
             submit_boundary,
         )
         self.assertIn(
-            "std::unique_lock<std::mutex> topology_lock",
+            "std::shared_lock<Common::SharedFirstMutex> topology_lock",
             self.memory_h,
         )
-        self.assertIn("std::mutex unmap_mutex", self.memory_h)
+        self.assertIn("Common::SharedFirstMutex unmap_mutex", self.memory_h)
 
 
 if __name__ == "__main__":

@@ -73,6 +73,9 @@ struct HleBridgeRequest {
                                          const EntryRequest& request);
 [[nodiscard]] bool CompleteCurrentGuestExecution(
     std::uint64_t result) noexcept;
+
+[[nodiscard]] bool SnapshotActiveGuestRegisters(
+    std::array<std::uint64_t, 16>& gpr, std::uint64_t& rflags) noexcept;
 void ConfigureArtifactStore(const std::string& directory, const std::string& title,
                             std::uint64_t executable_identity, bool enabled);
 [[nodiscard]] TranslationCounters ReadTranslationCounters() noexcept;

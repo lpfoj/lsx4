@@ -105,6 +105,8 @@ static void vkFacts(Facts& out) {
     vkGetPhysicalDeviceMemoryProperties(device, &memory);
     out.emplace_back("vk.available", "1");
     out.emplace_back("vk.device", p.deviceName);
+    out.emplace_back("vk.vendorId", std::to_string(p.vendorID));
+    out.emplace_back("vk.deviceId", std::to_string(p.deviceID));
     out.emplace_back("vk.api", version(p.apiVersion));
 
     out.emplace_back("vk.driver", std::to_string(p.driverVersion));
@@ -220,21 +222,7 @@ static void vkFacts(Facts& out) {
     out.emplace_back("vk.missing", missing);
 }
 
-extern "C" JNIEXPORT jobjectArray JNICALL
-Java_app_lsx4_android_DeviceGraphicsInfo_query(JNIEnv* env, jclass) {
-    Facts facts;
-    for (auto property : {std::pair<const char*, const char*>{"boot.locked", "ro.boot.flash.locked"},
-                          {"boot.verified", "ro.boot.verifiedbootstate"}}) {
-        char value[PROP_VALUE_MAX]{};
-        if (__system_property_get(property.second, value) > 0)
-            facts.emplace_back(property.first, value);
-    }
-    try {
-        glFacts(facts);
-        vkFacts(facts);
-    } catch (const std::exception&) {
-
-    }
+static jobjectArray javaFacts(JNIEnv* env, const Facts& facts) {
     auto stringClass = env->FindClass("java/lang/String");
     if (!stringClass) return nullptr;
     auto result = env->NewObjectArray(static_cast<jsize>(facts.size() * 2), stringClass, nullptr);
@@ -250,4 +238,31 @@ Java_app_lsx4_android_DeviceGraphicsInfo_query(JNIEnv* env, jclass) {
         }
     }
     return result;
+}
+
+extern "C" JNIEXPORT jobjectArray JNICALL
+Java_app_lsx4_android_DeviceGraphicsInfo_query(JNIEnv* env, jclass) {
+    Facts facts;
+    for (auto property : {std::pair<const char*, const char*>{"boot.locked", "ro.boot.flash.locked"},
+                          {"boot.verified", "ro.boot.verifiedbootstate"}}) {
+        char value[PROP_VALUE_MAX]{};
+        if (__system_property_get(property.second, value) > 0)
+            facts.emplace_back(property.first, value);
+    }
+    try {
+        glFacts(facts);
+        vkFacts(facts);
+    } catch (const std::exception&) {
+    }
+    return javaFacts(env, facts);
+}
+
+extern "C" JNIEXPORT jobjectArray JNICALL
+Java_app_lsx4_android_DeviceGraphicsInfo_queryVulkanIdentity(JNIEnv* env, jclass) {
+    Facts facts;
+    try {
+        vkFacts(facts);
+    } catch (const std::exception&) {
+    }
+    return javaFacts(env, facts);
 }

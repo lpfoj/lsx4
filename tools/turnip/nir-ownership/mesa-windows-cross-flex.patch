@@ -1,0 +1,14 @@
+--- a/meson.build
++++ b/meson.build
+@@ -2190,7 +2190,10 @@
+   if prog_flex.found()
+     # windows compatibility (uses <io.h> instead of <unistd.h> and _isatty,
+     # _fileno functions)
+-    prog_flex = [prog_flex, '--wincompat']
++    prog_flex = [prog_flex]
++    if host_machine.system() == 'windows'
++      prog_flex += ['--wincompat']
++    endif
+   else
+     prog_flex = [find_program('flex', 'lex', required : needs_flex_bison, disabler : true)]
+   endif

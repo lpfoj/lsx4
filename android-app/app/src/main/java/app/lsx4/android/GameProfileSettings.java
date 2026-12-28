@@ -23,6 +23,7 @@ final class GameProfileSettings implements SharedPreferences {
     static final String EXTRA_GAME_TITLE_ID = "settings_game_title_id";
     static final String EXTRA_GAME_TITLE = "settings_game_title";
     static final String PROFILE_PREFIX = "game.profile.";
+    static final String K_AUTO_GRAPHICS = "graphics_auto_profile_v1";
     private static final String TITLE_PREFIX = "game.library.title.";
     private static final String TITLE_IDS_KEY = "game.library.title_ids";
 
@@ -70,7 +71,11 @@ final class GameProfileSettings implements SharedPreferences {
     static void clearOverrides(SharedPreferences preferences, String titleId) {
         String prefix = PROFILE_PREFIX + CpuTuningSettings.normalizeTitleId(titleId) + ".";
         SharedPreferences.Editor editor = preferences.edit();
-        ProcessSafePreferences.removePrefix(editor, preferences, prefix);
+        for (String key : preferences.getAll().keySet()) {
+            if (key.startsWith(prefix)) {
+                editor.remove(key);
+            }
+        }
         editor.apply();
     }
 
@@ -135,6 +140,10 @@ final class GameProfileSettings implements SharedPreferences {
             return true;
         }
         switch (key) {
+            case Ps5Implementation.KEY:
+            case Ps5Implementation.RESOLUTION:
+            case Ps5Implementation.ASYNC_SHADERS:
+            case K_AUTO_GRAPHICS:
             case SettingsActivity.K_RES_MODE:
             case SettingsActivity.K_UPSCALED_OUTPUT_RES_MODE:
             case SettingsActivity.K_DISPLAY_SCALING_MODE:
@@ -185,6 +194,43 @@ final class GameProfileSettings implements SharedPreferences {
         }
     }
 
+
+
+
+    private static final Map<String, Map<String, Object>> TITLE_DEFAULTS = titleDefaults();
+
+    private static Map<String, Map<String, Object>> titleDefaults() {
+        Map<String, Map<String, Object>> defaults = new HashMap<>();
+        Map<String, Object> tlou = new HashMap<>();
+        tlou.put(SettingsActivity.K_ARM_GPU_FAST_PATH, Boolean.FALSE);
+        tlou.put(SettingsActivity.K_DISABLE_VK_ROBUSTNESS, Boolean.FALSE);
+        tlou.put(SettingsActivity.K_PERSISTENT_JIT_CACHE, Boolean.TRUE);
+
+        tlou.put(SettingsActivity.K_VULKAN_DRIVER_SELECTION, VulkanDriverManager.SELECTION_SYSTEM);
+        tlou.put(SettingsActivity.K_VULKAN_DRIVER, 0);
+        defaults.put("CUSA00556", Collections.unmodifiableMap(tlou));
+        return Collections.unmodifiableMap(defaults);
+    }
+
+    static Map<String, Object> titleDefaultsFor(String titleId) {
+        Map<String, Object> values =
+                TITLE_DEFAULTS.get(CpuTuningSettings.normalizeTitleId(titleId));
+        return values == null ? Collections.emptyMap() : values;
+    }
+
+    static Object titleDefault(String titleId, String key) {
+        Map<String, Object> values =
+                TITLE_DEFAULTS.get(CpuTuningSettings.normalizeTitleId(titleId));
+        return values == null ? null : values.get(key);
+    }
+
+    private Object titleDefaultFor(String key) {
+        if (!isIndividualKey(key) || base.contains(prefix + key)) {
+            return null;
+        }
+        return titleDefault(titleId, key);
+    }
+
     private String readKey(String key) {
         String scoped = prefix + key;
         return isIndividualKey(key) && base.contains(scoped) ? scoped : key;
@@ -211,10 +257,22 @@ final class GameProfileSettings implements SharedPreferences {
                 }
             }
         }
+        Map<String, Object> presets = TITLE_DEFAULTS.get(titleId);
+        if (presets != null) {
+            for (Map.Entry<String, Object> preset : presets.entrySet()) {
+                if (!source.containsKey(prefix + preset.getKey())) {
+                    merged.put(preset.getKey(), preset.getValue());
+                }
+            }
+        }
         return Collections.unmodifiableMap(merged);
     }
 
     @Override public String getString(String key, String defValue) {
+        Object preset = titleDefaultFor(key);
+        if (preset instanceof String) {
+            return (String) preset;
+        }
         return base.getString(readKey(key), defValue);
     }
 
@@ -224,6 +282,10 @@ final class GameProfileSettings implements SharedPreferences {
     }
 
     @Override public int getInt(String key, int defValue) {
+        Object preset = titleDefaultFor(key);
+        if (preset instanceof Integer) {
+            return (Integer) preset;
+        }
         return base.getInt(readKey(key), defValue);
     }
 
@@ -236,11 +298,15 @@ final class GameProfileSettings implements SharedPreferences {
     }
 
     @Override public boolean getBoolean(String key, boolean defValue) {
+        Object preset = titleDefaultFor(key);
+        if (preset instanceof Boolean) {
+            return (Boolean) preset;
+        }
         return base.getBoolean(readKey(key), defValue);
     }
 
     @Override public boolean contains(String key) {
-        return base.contains(readKey(key));
+        return titleDefaultFor(key) != null || base.contains(readKey(key));
     }
 
     @Override public Editor edit() {
@@ -254,15 +320,13 @@ final class GameProfileSettings implements SharedPreferences {
             return;
         }
         OnSharedPreferenceChangeListener bridge = (preferences, changedKey) -> {
-            if (changedKey == null) {
-                listener.onSharedPreferenceChanged(this, null);
-            } else if (changedKey.startsWith(prefix)) {
+            if (changedKey.startsWith(prefix)) {
                 listener.onSharedPreferenceChanged(this,
                         changedKey.substring(prefix.length()));
             } else if (isIndividualKey(changedKey)
                     && !base.contains(prefix + changedKey)) {
                 listener.onSharedPreferenceChanged(this, changedKey);
-            } else if (!changedKey.startsWith(PROFILE_PREFIX) && !isIndividualKey(changedKey)) {
+            } else if (!isIndividualKey(changedKey)) {
                 listener.onSharedPreferenceChanged(this, changedKey);
             }
         };
@@ -323,7 +387,11 @@ final class GameProfileSettings implements SharedPreferences {
         }
 
         @Override public Editor clear() {
-            ProcessSafePreferences.removePrefix(editor, base, prefix);
+            for (String key : base.getAll().keySet()) {
+                if (key.startsWith(prefix)) {
+                    editor.remove(key);
+                }
+            }
             return this;
         }
 

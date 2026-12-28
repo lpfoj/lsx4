@@ -242,7 +242,7 @@ void PrintResults(const ProbeData& data) {
   }
 }
 
-} // namespace
+}
 
 int main(int argc, char** argv) {
   Require(argc == 3, "usage-context-bridge-and-mode", argc);

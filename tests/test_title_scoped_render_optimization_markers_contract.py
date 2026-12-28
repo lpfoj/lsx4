@@ -40,6 +40,7 @@ class TitleScopedRenderOptimizationMarkersContract(unittest.TestCase):
                 "run-enable-program-hot-occupancy-mask",
                 "run-enable-program-hot-grouped-tls",
                 "run-enable-program-flattened-scratch-recycle",
+                "run-enable-program-clean-scratch-recycle-ab",
                 "run-enable-borrowed-fetch-shader-result",
                 "run-enable-program-hot-call-scope-tls-hoist",
                 "run-enable-program-hot-legacy-tls-cold-split",
@@ -52,13 +53,36 @@ class TitleScopedRenderOptimizationMarkersContract(unittest.TestCase):
                 "run-enable-direct-region-modified-range",
                 "run-enable-single-page-descriptor-snapshot-fast-path",
                 "run-enable-descriptor-snapshot-local-chunk-hoist",
+                "run-enable-single-chunk-descriptor-snapshot-fast-path",
             ),
-            LIVERPOOL: ("run-enable-gpu-thread-token",),
+            LIVERPOOL: (
+                "run-enable-gpu-thread-token",
+                "run-enable-ctx-reg-change-notify-ab",
+            ),
             PORTABLE_SRT: (
                 "run-enable-portable-srt-precomputed-layout",
                 "run-enable-portable-srt-scratch-default-init",
             ),
         }
+        retained_sources = {
+            "vulkan_driver_optimization.cpp": ("run-enable-stage-bind-reuse-ab",),
+            "renderer_vulkan/vk_pipeline_cache.cpp": ("run-enable-stage-bind-reuse-refresh-ab",),
+            "renderer_vulkan/vk_rasterizer.cpp": (
+                "run-enable-dma-clean-epoch-skip-ab", "run-enable-dma-dirty-sweep-ab",
+            ),
+            "renderer_vulkan/vk_shader_hle.cpp": ("run-enable-hle-copy-cpu-batch-ab",),
+            "buffer_cache/buffer_cache.cpp": (
+                "run-enable-obtain-buffer-memo-ab", "run-enable-obtain-buffer-memo-range-ab",
+                "run-enable-descriptor-snapshot-arena",
+            ),
+            "buffer_cache/memory_tracker.h": ("run-enable-tracker-lockfree-query-ab",),
+            "buffer_cache/region_manager.h": (
+                "run-enable-hash-fast-demote-ab", "run-enable-hash-bounce-aware-ab",
+            ),
+        }
+        for path, markers in retained_sources.items():
+            source = (ROOT / "funnel-arm/src/video_core" / path).read_text(encoding="utf-8")
+            marker_sources[source] = marker_sources.get(source, ()) + markers
         for source, markers in marker_sources.items():
             for marker in markers:
                 with self.subTest(marker=marker):

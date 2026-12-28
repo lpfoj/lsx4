@@ -1,0 +1,56 @@
+diff --git a/FEXCore/Source/Interface/Core/JIT/JIT.cpp b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+index 01548363a..8af86720f 100644
+--- a/FEXCore/Source/Interface/Core/JIT/JIT.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+@@ -36,6 +36,31 @@ $end_info$
+ #include <FEXCore/Utils/TypeDefines.h>
+ #include <FEXCore/HLE/SyscallHandler.h>
+ 
++#include <cstdlib>
++#if defined(__aarch64__) && defined(__linux__)
++#include <sys/auxv.h>
++#include <asm/hwcap.h>
++#endif
++
++namespace {
++bool Lsx4EventStreamPollPC(uint64_t pc) {
++#if defined(__aarch64__) && defined(__linux__)
++  // Local, default-off experiment configured by the host only after validating
++  // a title's exact polling-loop bytes. EVTSTRM supplies periodic WFE events;
++  // no assumption is made about a guest SEV producer or relaxed memory ordering.
++  const char* selected = std::getenv("LSX4_EXPERIMENT_EVENT_SPIN_PC");
++  if (!selected || !*selected || (getauxval(AT_HWCAP) & HWCAP_EVTSTRM) == 0) {
++    return false;
++  }
++  char* end = nullptr;
++  const auto configured = std::strtoull(selected, &end, 16);
++  return end != selected && *end == '\0' && configured == pc;
++#else
++  return false;
++#endif
++}
++} // namespace
++
+ #include <cstdio>
+ #include <cstring>
+ #include <unistd.h>
+@@ -979,6 +1004,19 @@ CPUBackend::CompiledCode Arm64JITCore::CompileCode(uint64_t Entry, uint64_t Size
+       BindOrRestart(Target);
+     }
+ 
++    if (!BlockIROp->DeferPendingInterrupt && Lsx4EventStreamPollPC(BlockStartRIP)) {
++      // WFE does not clobber GPRs, vectors or NZCV. The original condition loads
++      // and branches still execute after every wake, including spurious wakes.
++      wfe();
++      LogMan::Msg::IFmt("LSX4_EVENT_STREAM_POLL emitted=1 pc={:#x} evtstrm=1", BlockStartRIP);
++#if defined(__ANDROID__)
++      if (auto* proof = std::fopen("/data/data/app.lsx4.android/files/runtime/event-stream-poll-compiled.txt", "w")) {
++        std::fprintf(proof, "pc=%llx emitted=1 evtstrm=1\n", static_cast<unsigned long long>(BlockStartRIP));
++        std::fclose(proof);
++      }
++#endif
++    }
++
+     for (auto [CodeNode, IROp] : IR->GetCode(BlockNode)) {
+       switch (IROp->Op) {
+ #define REGISTER_OP(op, x) \

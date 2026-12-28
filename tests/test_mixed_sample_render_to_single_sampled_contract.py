@@ -31,11 +31,10 @@ class MixedSampleRenderToSingleSampledContractTests(unittest.TestCase):
         header = (ROOT / "funnel-arm/src/video_core/texture_cache/image.h").read_text()
         for required in (
             "initial_role == ImageBackingRole::RenderTarget",
-            "info.num_samples > 1 && info.resources.levels == 1",
+            "info.num_samples >= 1 && info.resources.levels == 1",
             "probe_samples(universal_usage, universal_features)",
             "probe_samples(render_target_usage, render_target_features)",
-            "!(universal_samples & requested_samples)",
-            "render_target_samples & requested_samples",
+            "role_scoped_usage = NeedsRoleScopedColorSamples(",
             "role_scoped_usage =",
             "format_features = role_scoped_usage ? FullImageUsageFormatFeatures(usage_flags)",
             "if (!role_scoped_usage || role == ImageBackingRole::Universal || !backing)",

@@ -1,0 +1,11 @@
+{
+  "schema": "lsx4.bundled-driver-notices.v1",
+  "offline": true,
+  "sourceWideMesaNoticeInventory": true,
+  "notAnExactLinkerSBOM": true,
+  "files": {
+    "panvk-NOTICE.txt": "ebf91f421932a885ca4639a78ce2ec4eef77a09caa7f4f0cfdefe7ebc4bcf8f2",
+    "radv-NOTICE.txt": "e0a66b00a2a3533646f2efb13da048cca1e18bcc8843e94b0759bf59c0f2dff0",
+    "turnip-NOTICE.txt": "d6a98060535026b9a27184c3fc61304143ddf265930b5330ef47062d25080060"
+  }
+}

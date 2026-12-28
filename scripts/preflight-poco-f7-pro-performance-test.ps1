@@ -1,13 +1,13 @@
-# Mandatory clean-room gate for reproducible POCO F7 Pro performance measurements.
+                                                                                  
 [CmdletBinding()]
 param(
     [string]$DeviceId = '65d16af6',
 
     [string]$AdbTarget,
 
-    # Use this only when LSX4 is intentionally already running (live capture)
-    # or before APK installation. It still removes and rejects profilers, but
-    # does not mistake the running game/install activity for background load.
+                                                                             
+                                                                             
+                                                                             
     [switch]$CleanupOnly,
 
     [ValidateRange(10, 100)]
@@ -60,7 +60,8 @@ if ([string]::IsNullOrWhiteSpace($AdbTarget)) {
     }
 }
 
-if ($AdbTarget -cne $dedicatedPocoDeviceId) {
+$wirelessPocoPattern = '^adb-' + [regex]::Escape($dedicatedPocoDeviceId) + '-[A-Za-z0-9]+\._adb-tls-connect\._tcp$'
+if ($AdbTarget -cne $dedicatedPocoDeviceId -and $AdbTarget -notmatch $wirelessPocoPattern) {
     throw (
         "POCO F7 Pro preflight rejected ADB target $AdbTarget; " +
         "the only approved target is $dedicatedPocoDeviceId.")
@@ -168,8 +169,8 @@ function Test-DiagnosticCommandLine {
     param([Parameter(Mandatory = $true)]$Process)
 
     if ([string]::IsNullOrWhiteSpace($Process.CommandLine)) {
-        # Only the Android Studio tracker has been observed with an empty ARGS
-        # column on this device. Exact NAME + shell UID remain mandatory.
+                                                                              
+                                                                         
         return ($Process.Name -ceq 'process-tracker' -and $Process.Uid -eq 2000)
     }
     $firstToken = ($Process.CommandLine -split '\s+', 2)[0] -replace '\\', '/'
@@ -243,8 +244,8 @@ function Invoke-VerifiedSignalBatches {
             $Processes.Count - 1)
         $batch = @($Processes[$offset..$lastIndex])
 
-        # One fresh bulk inventory per <=100 PID batch closes the PID-reuse
-        # window without the former O(process-count) series of adb round trips.
+                                                                           
+                                                                               
         $fresh = @(Get-ProcessInventory)
         $freshByPid = @{}
         foreach ($current in $fresh) {
@@ -353,9 +354,9 @@ function Get-CpuPolicyState {
     $path = "/sys/devices/system/cpu/cpufreq/policy$Policy"
     $values = @{}
     foreach ($name in @('scaling_cur_freq', 'scaling_min_freq', 'scaling_max_freq')) {
-        # Keep each path a literal adb argv item.  Windows adb re-serializes
-        # `shell sh -c <script>` and can strip the remote command envelope,
-        # making otherwise valid $p/$f expansion fail with a misleading 31.
+                                                                            
+                                                                           
+                                                                           
         $output = @(Invoke-Adb -Arguments @('shell', 'cat', "$path/$name"))
         if ($output.Count -ne 1 -or $output[0].Trim() -notmatch '^\d+$') {
             throw "POCO F7 Pro preflight could not read policy$Policy $name"
@@ -423,10 +424,10 @@ for z in /sys/class/thermal/thermal_zone*; do n=$(cat "$z/type" 2>/dev/null) || 
 }
 
 function Get-ProcessorTemperatures {
-    # Battery/skin can remain cool while Snapdragon CPU zones exceed 90 C.
-    # Cross-check the framework's fresh HardwareProperties sample with actual
-    # cluster/package sysfs sensors. dumpsys thermalservice also contains a
-    # history and can put an older hot sample before the current one.
+                                                                          
+                                                                             
+                                                                           
+                                                                     
     $processorSensorCommand = @'
 for z in /sys/class/thermal/thermal_zone*; do n=$(cat "$z/type" 2>/dev/null) || continue; case "$n" in *cpu*|*CPU*|*cpuss*|*CPUSS*) v=$(cat "$z/temp" 2>/dev/null) || continue; echo "$n|$v";; esac; done
 '@
@@ -573,8 +574,8 @@ if ($cpuTotalDelta -le 0 -or $cpuIdleDelta -lt 0) {
 }
 $cpuIdlePercent = [math]::Round((100.0 * $cpuIdleDelta / $cpuTotalDelta), 1)
 
-# A profiler can reconnect during health sampling. This inventory is the
-# authoritative zero-process gate immediately before the test starts.
+                                                                        
+                                                                     
 $lateDiagnostics = @(Get-DiagnosticInventory -Inventory @(Get-ProcessInventory))
 foreach ($process in $lateDiagnostics) {
     $formatted = Format-ProcessIdentity $process

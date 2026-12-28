@@ -133,7 +133,7 @@ void PrintResults(const ProbeData& data) {
   }
 }
 
-} // namespace
+}
 
 int main() {
   void* code = VirtualAlloc(nullptr, kCodeCapacity,

@@ -1,0 +1,10 @@
+<resources>
+    <string name="firebase_title">Informes de errores</string>
+    <string name="server_data_title">Envío de datos</string>
+    <string name="firebase_diagnostics">Enviar informes de errores a Firebase Crashlytics</string>
+    <string name="firebase_diagnostics_hint">Ayuda a diagnosticar errores de inicio y gráficos.</string>
+    <string name="firebase_consent">Los informes de errores de Firebase Crashlytics están activados por defecto, salvo que los hayas desactivado. Incluyen ID del juego, fase de inicio, dispositivo, GPU, controlador, memoria, trazas depuradas e identificadores de instalación/sesión de Firebase. No se envían juegos, capturas, rutas de archivos ni datos de cuenta. Puedes desactivarlos aquí o en Ajustes > Envío de datos. La política de privacidad explica el tratamiento por Google Firebase.</string>
+    <string name="firebase_save">Continuar</string>
+    <string name="firebase_not_now">Desactivar</string>
+    <string name="firebase_privacy">Política de privacidad</string>
+</resources>

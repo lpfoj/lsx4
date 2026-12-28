@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gold_promo_row">Support the developer</string>
+    <string name="gold_promo_title">Support the developer. Get Gold</string>
+    <string name="gold_promo_thanks">Optionally submit your chosen nickname in Gold to appear in the shared Thanks list on Android and iOS after review.</string>
+    <string name="gold_promo_updates">Receive app updates among the first.</string>
+    <plurals name="gold_promo_themes">
+        <item quantity="one">%d additional theme.</item>
+        <item quantity="other">%d additional themes.</item>
+    </plurals>
+    <string name="gold_promo_platforms">New platforms.</string>
+    <string name="gold_promo_get">Get Gold</string>
+</resources>

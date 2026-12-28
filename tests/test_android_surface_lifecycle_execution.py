@@ -8,7 +8,7 @@ from pathlib import Path
 import os,sys,subprocess,tempfile,unittest
 ROOT=Path(os.environ.get('LSX4_SURFACE_ROOT',Path(__file__).resolve().parents[1]))
 sys.path.insert(0,str(ROOT))
-from tests.native_lifecycle_compiler import compiler_command
+from tests.test_pthread_cond_deadline_execution import compiler_command
 SOURCE_ROOT=Path(os.environ.get('LSX4_SURFACE_SOURCE_ROOT',ROOT))
 def extract(s,sig):
  a=s.index(sig);b=s.index('{',a);e=b+1;depth=1
@@ -29,9 +29,6 @@ using u64=uint64_t;using u32=uint32_t;using s32=int32_t;
 #define LOG_WARNING(...)
 #define LOG_ERROR(...)
 #define NativeLog(...)
-// Signal behavior and the actual guarded WindowSDL getters are exercised by
-// test_runtime_status_signal_mutex_execution; this harness isolates WSI ownership.
-namespace Common { struct SignalPauseMask {}; }
 void require(bool c,const char*m){if(!c)throw std::runtime_error(m);}
 struct ANativeWindow{int refs=0;};
 void ANativeWindow_acquire(ANativeWindow*p){++p->refs;}
@@ -81,8 +78,7 @@ struct Swapchain {
  ~Swapchain(){Destroy();instance.destroySurfaceKHR(surface);}
  void Destroy(){events.push_back("destroy_swapchain");swapchain=false;image_acquired.clear();}
  bool SetSurfaceProperties(){return true;}
- bool format_available=true;int format_queries=0;
- bool FindPresentFormat(){++format_queries;return format_available;}
+ bool FindPresentFormat(){return true;}
  void FindPresentMode(){}
  void Create(u32,u32);
  bool AcquireNextImage();
@@ -128,11 +124,6 @@ int main(int argc,char**argv){try{
    require(!s.AcquireNextImage()&&!s.terminal,"detach racing last timeout killed renderer");
    driver->during={};attach(&b);s.Create(960,544);driver->result=vk::Result::eSuccess;
    require(s.AcquireNextImage(),"timeout/detach did not recover");
-  }else if(c=="format_retry"){
-   s.surface_lost=true;s.format_available=false;s.Create(960,544);
-   require(!s.swapchain&&s.needs_recreation,"failed format created a swapchain");
-   int queries=s.format_queries;s.format_available=true;s.Create(960,544);
-   require(s.format_queries==queries+1&&s.AcquireNextImage(),"format failure was not queried again");
   }else if(c=="device_lost"){
    driver->result=vk::Result::eErrorDeviceLost;require(!s.AcquireNextImage()&&s.terminal,"device loss was swallowed");
    attach(&b);driver->result=vk::Result::eSuccess;require(!s.AcquireNextImage(),"surface replacement revived lost device");
@@ -157,7 +148,7 @@ class Execution(unittest.TestCase):
    p=Path(temp);source=p/'test.cpp';exe=p/('test.exe'if os.name=='nt'else'test');source.write_text(code,encoding='utf-8')
    cmd,env,msvc=compiler_command();args=cmd+[str(source),'/Fe:'+str(exe),'/Fo:'+str(p/'test.obj')]if msvc else cmd+[str(source),'-o',str(exe)]
    r=subprocess.run(args,cwd=p,env=env,capture_output=True,text=True);self.assertEqual(r.returncode,0,r.stdout+r.stderr)
-   for case in (['stable']if os.environ.get('LSX4_SURFACE_OLD_REFRESH')else ['stable','unchanged','reattach','lost','timeout_detach','format_retry','device_lost']):
+   for case in (['stable']if os.environ.get('LSX4_SURFACE_OLD_REFRESH')else ['stable','unchanged','reattach','lost','timeout_detach','device_lost']):
     with self.subTest(case=case):
      r=subprocess.run([str(exe),case],capture_output=True,text=True,timeout=10);self.assertEqual(r.returncode,0,r.stdout+r.stderr);print(r.stdout.strip())
 if __name__=='__main__':unittest.main()

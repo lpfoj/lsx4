@@ -19,10 +19,11 @@ class VulkanDriverHudContractTests(unittest.TestCase):
     def test_hud_reports_actual_driver_and_visible_fallback(self):
         self.assertIn('json.optString("effective", "")', ACTIVITY)
         self.assertIn('json.optString("deviceName", "")', ACTIVITY)
-        self.assertIn('label.append("Turnip")', ACTIVITY)
+        self.assertIn('family == VulkanDriverFamily.PANVK ? "PanVK"', ACTIVITY)
+        self.assertIn('family == VulkanDriverFamily.RADV ? "RADV" : "Turnip"', ACTIVITY)
         self.assertIn('label.append("Qualcomm")', ACTIVITY)
         self.assertIn('label.append("  VK ").append(apiVersion)', ACTIVITY)
-        self.assertIn('label.append("  TURNIP FALLBACK")', ACTIVITY)
+        self.assertIn('label.append("  CUSTOM DRIVER FALLBACK")', ACTIVITY)
 
     def test_system_driver_is_not_unconditionally_labeled_qualcomm(self):
         self.assertNotIn(
@@ -33,23 +34,20 @@ class VulkanDriverHudContractTests(unittest.TestCase):
 
     def test_locked_actual_driver_properties_override_effective_route(self):
         classifier = ACTIVITY.index("boolean hasActualDriverProperties")
-        body = ACTIVITY[classifier : classifier + 2200]
+        body = ACTIVITY[classifier : classifier + 2800]
         self.assertIn(
             "boolean actualPropertiesAuthoritative = selectionLocked", body
         )
         self.assertIn("&& hasActualDriverProperties", body)
-        self.assertIn("boolean actualTurnip", body)
-        self.assertIn('driverNameLower.contains("mesa")', body)
-        self.assertIn('driverInfoLower.contains("turnip")', body)
-        self.assertIn("boolean actualQualcomm = !actualTurnip", body)
+        self.assertIn('VulkanDriverFamily.fromDriverId(', body)
+        self.assertNotIn('driverNameLower.contains("mesa")', body)
+        self.assertIn('identity.contains("panvk")', body)
+        self.assertIn('identity.contains("radv")', body)
+        self.assertIn('identity.contains("turnip")', body)
+        self.assertIn("boolean actualQualcomm = actualFamily == VulkanDriverFamily.UNKNOWN", body)
         self.assertIn('driverNameLower.contains("qualcomm")', body)
         self.assertIn('driverInfoLower.contains("adreno")', body)
-        self.assertIn(
-            "boolean turnip = actualPropertiesAuthoritative\n"
-            "                    ? actualTurnip\n"
-            "                    : effectiveTurnip",
-            body,
-        )
+        self.assertIn("if (!actualPropertiesAuthoritative)", body)
         self.assertIn(
             "boolean qualcomm = actualPropertiesAuthoritative\n"
             "                    ? actualQualcomm",
@@ -60,7 +58,7 @@ class VulkanDriverHudContractTests(unittest.TestCase):
         mismatch = ACTIVITY.index("boolean actualDriverRouteMismatch")
         body = ACTIVITY[mismatch : mismatch + 500]
         self.assertIn("actualPropertiesAuthoritative", body)
-        self.assertIn("actualQualcomm && effectiveTurnip", body)
+        self.assertIn('!actualFamily.effectiveName().equals(effective)', body)
         self.assertIn('label.append("  DRIVER MISMATCH")', body)
 
     def test_hud_refreshes_status_after_vulkan_device_creation(self):
@@ -71,8 +69,8 @@ class VulkanDriverHudContractTests(unittest.TestCase):
 
     def test_unlocked_turnip_preflight_is_not_reported_as_fallback(self):
         self.assertIn('json.optBoolean("selectionLocked", false)', ACTIVITY)
-        self.assertIn('return "GPU Turnip pending..."', ACTIVITY)
-        fallback = ACTIVITY.index('label.append("  TURNIP FALLBACK")')
+        self.assertIn('return "GPU custom driver pending..."', ACTIVITY)
+        fallback = ACTIVITY.index('label.append("  CUSTOM DRIVER FALLBACK")')
         self.assertIn("selectionLocked", ACTIVITY[fallback - 180 : fallback])
 
     def test_diagnostic_turnip_can_be_packaged_without_replacing_pinned_artifact(self):
@@ -82,7 +80,7 @@ class VulkanDriverHudContractTests(unittest.TestCase):
         self.assertIn("rename { turnipPackagedName }", BUILD_GRADLE)
         self.assertIn("verifyTurnipDriverInApks", BUILD_GRADLE)
         self.assertIn(
-            'String expectedEntry = "lib/arm64-v8a/${turnipPackagedName}"',
+            ': "lib/arm64-v8a/${turnipPackagedName}"',
             BUILD_GRADLE,
         )
         self.assertIn(

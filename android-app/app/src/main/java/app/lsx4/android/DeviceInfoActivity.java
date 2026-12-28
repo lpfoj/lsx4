@@ -1,6 +1,7 @@
 package app.lsx4.android;
 
 import android.app.Activity;
+import android.content.Context;
 import android.app.ActivityManager;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -36,8 +37,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 
-public final class DeviceInfoActivity extends Activity {
+public final class DeviceInfoActivity extends UiActivity {
     static final String EXTRA_THEME = "device_info_theme";
+    static final String EXTRA_STYLE = "device_info_style";
     private static final int[] CATEGORIES = {
         R.string.system_info_category_system, R.string.system_info_category_gpu,
         R.string.system_info_category_vulkan, R.string.system_info_category_temperatures,
@@ -72,7 +74,6 @@ public final class DeviceInfoActivity extends Activity {
     private LinearLayout content;
     private ScrollView scroll;
     private TextView timestamp;
-    private TextView refresh;
     private TextView categoryTitle;
     private DeviceInfoBackground background;
     private int category;
@@ -82,12 +83,17 @@ public final class DeviceInfoActivity extends Activity {
     private boolean portrait;
     private MenuSoundEngine sounds;
 
+    @Override protected void attachBaseContext(Context base) {
+        super.attachBaseContext(AppLocale.wrap(base));
+    }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        UiChrome.preparePortraitWindow(this);
         portrait = getResources().getConfiguration().orientation
                 != android.content.res.Configuration.ORIENTATION_LANDSCAPE;
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR);
-        int theme = Math.max(0, Math.min(3, getIntent().getIntExtra(EXTRA_THEME, 0)));
+        UiOrientation.apply(this);
+        int theme = SkinSpec.availableTheme(getIntent().getIntExtra(EXTRA_THEME, 0));
         accent = PlayStationHomeView.THEMES[theme].primary;
         sounds = new MenuSoundEngine(this, getSharedPreferences("lsx4_library_layout", MODE_PRIVATE));
         if (state != null) category = Math.max(0, Math.min(5, state.getInt("category")));
@@ -99,7 +105,10 @@ public final class DeviceInfoActivity extends Activity {
         scene.addView(background, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(portrait ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        root.setPadding(dp(portrait ? 12 : 32), dp(24), dp(portrait ? 12 : 32), dp(24));
+        int width = getResources().getConfiguration().screenWidthDp;
+        int padding = MenuSectionLayout.padding(getResources().getConfiguration().screenHeightDp);
+        UiChrome.applyInsets(root, dp(padding), dp(Math.max(16, padding)),
+                dp(padding), dp(padding), false);
         ScrollView sidebar = new ScrollView(this);
         sidebar.setFillViewport(true);
         LinearLayout navigation = new LinearLayout(this);
@@ -132,18 +141,15 @@ public final class DeviceInfoActivity extends Activity {
             root.addView(navigation, new LinearLayout.LayoutParams(-1, -2));
         } else {
             sidebar.addView(navigation, new ScrollView.LayoutParams(-1, -1));
-            root.addView(sidebar, new LinearLayout.LayoutParams(dp(200), -1));
+            root.addView(sidebar, new LinearLayout.LayoutParams(dp(MenuSectionLayout.deviceRail(width)), -1));
         }
         LinearLayout details = new LinearLayout(this);
-        details.setPadding(dp(portrait ? 0 : 32), dp(portrait ? 12 : 0), 0, 0);
+        details.setPadding(dp(portrait ? 0 : 12), dp(portrait ? 12 : 0), 0, 0);
         details.setOrientation(LinearLayout.VERTICAL);
         LinearLayout header = new LinearLayout(this);
-        categoryTitle = text(getString(CATEGORIES[category]), 28, 0xff88ddff);
+        categoryTitle = text(getString(CATEGORIES[category]), width < 720 ? 21 : 28, 0xff88ddff);
         categoryTitle.setShadowLayer(dp(8), 0, 0, 0x884488ff);
         header.addView(categoryTitle, new LinearLayout.LayoutParams(0, -2, 1));
-        refresh = action(getString(R.string.device_info_refresh));
-        refresh.setOnClickListener(v -> loadSnapshot());
-        header.addView(refresh);
         details.addView(header);
         timestamp = text(getString(R.string.device_info_loading), 11, 0xff6688aa);
         details.addView(timestamp);
@@ -154,6 +160,7 @@ public final class DeviceInfoActivity extends Activity {
         details.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         root.addView(details, new LinearLayout.LayoutParams(portrait ? -1 : 0, portrait ? 0 : -1, 1));
         scene.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        UiCompactLayout.watch(root);
         setContentView(scene);
         selectCategory(category);
         loadSnapshot();
@@ -161,6 +168,7 @@ public final class DeviceInfoActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        UiOrientation.apply(this);
         if (background != null) background.setActive(true);
         if (sounds != null) sounds.setAmbientActive(true);
     }
@@ -207,7 +215,6 @@ public final class DeviceInfoActivity extends Activity {
 
     private void loadSnapshot() {
         final int request = ++generation;
-        refresh.setEnabled(false);
         timestamp.setText(R.string.device_info_loading);
         worker.execute(() -> {
             List<Row> collected = new ArrayList<>();
@@ -225,7 +232,6 @@ public final class DeviceInfoActivity extends Activity {
                 if (closed || isFinishing() || isDestroyed() || request != generation) return;
                 rows = collected;
                 timestamp.setText(getString(R.string.device_info_snapshot, capturedAt));
-                refresh.setEnabled(true);
                 selectCategory(category);
             });
         });
@@ -347,7 +353,7 @@ public final class DeviceInfoActivity extends Activity {
                     break;
                 }
             }
-        } catch (Exception inaccessible) {   }
+        } catch (Exception inaccessible) {                                       }
         list(out, 4, R.string.system_info_cpu_features_count,
             features == null ? null : features.replace(' ', '\n'));
     }

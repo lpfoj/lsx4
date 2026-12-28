@@ -17,17 +17,17 @@ param(
 
     [bool]$CloseAfterMeasure = $true,
 
-    # A full-resolution screencap allocates and reads back the display image.
-    # Keep it outside POCO performance windows unless explicitly requested.
+                                                                             
+                                                                           
     [bool]$CaptureUnexpectedScreen = $false
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-# Keep the proof window implementation shared, but select the POCO-specific
-# prime CPU policy (policy7), thermal sensor (quiet_therm), and cleanup
-# preflight explicitly.  The Vivo entry point retains its original defaults.
+                                                                           
+                                                                       
+                                                                            
 & (Join-Path $PSScriptRoot 'measure-bloodborne-gameplay-vivo.ps1') `
     -Phase $Phase `
     -OutputDirectory $OutputDirectory `

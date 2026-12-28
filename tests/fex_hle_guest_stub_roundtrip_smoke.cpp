@@ -201,9 +201,9 @@ std::int32_t AcquireStableSmokeGuestMemoryLease(
       (access_flags & ~valid_flags) != 0) {
     return LSX4_FEX_STATUS_INVALID_ARGUMENT;
   }
-  // Every guest mapping in this smoke remains alive until process exit.  The
-  // token therefore only proves the acquire/release protocol; production uses
-  // the executor's real range lease to pin mutable title mappings.
+
+
+
   *lease_token = guest_address;
   return LSX4_FEX_STATUS_OK;
 }
@@ -254,10 +254,10 @@ std::uint64_t InitialGuestRsp(const std::uint8_t* stack) {
 }
 
 std::uint64_t HleScratchUnderflowCanaryAddress(const std::uint8_t* stack) {
-  // run_mapped_entry enters with (top - 8).  The guest probe below uses a
-  // standard 8-byte prologue so RSP is 16-byte aligned immediately before
-  // CALL.  At stub entry S=(top-24), the legacy hidden CALL wrote to
-  // S-0x1000-8, just below its claimed 4-KiB scratch interval.
+
+
+
+
   return InitialGuestRsp(stack) - 8 - 8 - 8 - kHleStackScratchSize - 8;
 }
 
@@ -284,9 +284,9 @@ std::string DirectoryOf(const char* path) {
 
 extern "C" __attribute__((visibility("default"))) int
 executor_lsx4_android_runtime_jit_active() {
-  // The production generator chooses the FEX marker whenever the current
-  // backend is not the independent LSX4 JIT.  Exporting this from the smoke
-  // executable models that backend state without mutating runtime globals.
+
+
+
   return 0;
 }
 
@@ -723,9 +723,9 @@ GuestImage BuildGuestImage() {
   g_nested_guest_function.store(code_base + kNestedCallbackOffset,
                                 std::memory_order_release);
 
-  // SysV AMD64 requires RSP to be 16-byte aligned immediately before CALL.
-  // The mapped-entry sentinel makes function-entry RSP == 8 (mod 16), so use
-  // the normal one-slot prologue before exercising production HLE stubs.
+
+
+
   out.Bytes({0x48, 0x83, 0xec, 0x08});
   out.StoreRsp(probe + offsetof(Probe, before_rsp));
   out.Bytes({0x48, 0xbf});
@@ -1247,7 +1247,7 @@ void TestFailClosedMemoryAndVariadicGates(const GuestImage& image) {
           LSX4_FEX_STATUS_INVALID_ARGUMENT);
 }
 
-} // namespace
+}
 
 int main(int argc, char** argv) {
   Require(argc == 2 || argc == 3, "usage-backend-path", argc, 2);

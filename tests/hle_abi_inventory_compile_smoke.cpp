@@ -123,7 +123,7 @@ static_assert(AvPlayerCallbackDescriptor.argument_count == 3);
 static_assert(IsIntegerArgument(AvPlayerCallbackDescriptor, 2));
 static_assert(!HasMemoryArgument(AvPlayerCallbackDescriptor));
 
-} // namespace
+}
 
 extern "C" int lsx4_hle_abi_inventory_compile_smoke_anchor() {
     return 0;

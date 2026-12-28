@@ -39,6 +39,7 @@ final class VulkanDriverManager {
     static final String LEGACY_PREF_TURNIP = "managed_turnip_vulkan_driver";
     static final String DRIVER_FILE_NAME = "libvulkan_lsx4_turnip.so";
     static final String SELECTION_SYSTEM = "system";
+    static final String SELECTION_AUTO = "auto";
     static final String SELECTION_BUNDLED = "bundled";
     static final String SELECTION_IMPORTED_PREFIX = "imported:";
     static final String BUNDLED_TURNIP_VERSION = "26.2.1";
@@ -52,6 +53,8 @@ final class VulkanDriverManager {
     private static final String PACKAGE_SCHEMA = "lsx4.turnip-driver-package.v1";
     private static final String VERIFIED_FILE = "verified.json";
     private static final String VERIFIED_SCHEMA = "lsx4.turnip-driver-verification.v1";
+    private static final String SYSTEM_HARDWARE_FILE = "system-hardware.json";
+    private static final String SYSTEM_HARDWARE_SCHEMA = "lsx4.system-vulkan-hardware.v1";
     private static final int PROBE_CONTRACT_VERSION = 3;
     private static final long QUALCOMM_VULKAN_VENDOR_ID = 0x5143L;
     private static final long ADRENO_750_VULKAN_DEVICE_ID = 0x43051401L;
@@ -68,7 +71,9 @@ final class VulkanDriverManager {
     private static final long MAX_EXPANDED_BYTES = 384L * 1024L * 1024L;
     private static final int MAX_ARCHIVE_ENTRIES = 256;
     private static final int MAX_METADATA_BYTES = 64 * 1024;
+    private static final int MAX_DRIVER_SUPPLEMENT_BYTES = 256 * 1024;
     private static final Object IMPORT_LOCK = new Object();
+    private static final Object ARCHIVE_IMPORT_LOCK = new Object();
     private static DriverPackage bundledCache;
     private static final Pattern DISPLAY_VERSION = Pattern.compile(
             "(?i)(?:mesa\\s*)?(\\d+\\.\\d+(?:\\.\\d+)?(?:[-_][a-z0-9.]+)?)");
@@ -219,6 +224,7 @@ final class VulkanDriverManager {
                 String rawSelection = (String) current;
                 String selectionId = sanitizeSelectionId(rawSelection);
                 boolean wellFormed = rawSelection.equals(SELECTION_SYSTEM)
+                        || rawSelection.equals(SELECTION_AUTO)
                         || rawSelection.equals(SELECTION_BUNDLED)
                         || rawSelection.matches(
                         SELECTION_IMPORTED_PREFIX + "[0-9a-fA-F]{64}");
@@ -233,6 +239,12 @@ final class VulkanDriverManager {
                 return SELECTION_SYSTEM;
             }
 
+            if (!values.containsKey(PREF_DRIVER_SELECTION)
+                    && !values.containsKey(LEGACY_PREF_TURNIP)
+                    && preferences.getBoolean(AutomaticGraphicsSettings.KEY, false)) {
+                persistSelection(preferences, SELECTION_AUTO);
+                return SELECTION_AUTO;
+            }
             int legacySelection = readSelection(preferences);
             String migrated = legacySelection == DRIVER_MESA_TURNIP
                     ? SELECTION_BUNDLED : SELECTION_SYSTEM;
@@ -256,8 +268,10 @@ final class VulkanDriverManager {
     static List<DriverEntry> listDrivers(Context context) {
         synchronized (IMPORT_LOCK) {
             List<DriverEntry> result = new ArrayList<>();
+            result.add(new DriverEntry(SELECTION_AUTO, null, ""));
             result.add(new DriverEntry(SELECTION_SYSTEM, null, ""));
-            if (currentHardwareIdentity(context) == null) {
+            if (Build.VERSION.SDK_INT < 28 || !isLoaderBundleAvailable(context)
+                    || currentHardwareIdentity(context) == null) {
                 return result;
             }
             DriverPackage bundled = bundledDriver(context);
@@ -289,6 +303,13 @@ final class VulkanDriverManager {
                             String.CASE_INSENSITIVE_ORDER)
                     .thenComparing(entry -> entry.driverPackage.sha256));
             result.addAll(imported);
+            for (BuiltInDriverCatalog.Entry entry : BuiltInDriverCatalog.available(context)) {
+                boolean installed = false;
+                for (DriverEntry existing : imported) {
+                    if (entry.payloadSha.equals(existing.driverPackage.sha256)) installed = true;
+                }
+                if (!installed) result.add(new DriverEntry(entry.id, null, entry.name));
+            }
             return result;
         }
     }
@@ -350,7 +371,7 @@ final class VulkanDriverManager {
     private static boolean persistSelection(SharedPreferences preferences,
                                             String selectionId) {
         String selected = sanitizeSelectionId(selectionId);
-        int legacy = SELECTION_SYSTEM.equals(selected)
+        int legacy = (SELECTION_SYSTEM.equals(selected) || SELECTION_AUTO.equals(selected))
                 ? DRIVER_QUALCOMM : DRIVER_MESA_TURNIP;
         return preferences.edit()
                 .putString(PREF_DRIVER_SELECTION_ID, selected)
@@ -360,7 +381,7 @@ final class VulkanDriverManager {
     }
 
     private static String sanitizeSelectionId(String selectionId) {
-        if (SELECTION_SYSTEM.equals(selectionId) || SELECTION_BUNDLED.equals(selectionId)) {
+        if (SELECTION_AUTO.equals(selectionId) || SELECTION_SYSTEM.equals(selectionId) || SELECTION_BUNDLED.equals(selectionId)) {
             return selectionId;
         }
         if (selectionId != null && selectionId.matches(
@@ -373,7 +394,7 @@ final class VulkanDriverManager {
     }
 
     private static boolean selectionIdExists(Context context, String selectionId) {
-        if (SELECTION_SYSTEM.equals(selectionId)) {
+        if (SELECTION_AUTO.equals(selectionId) || SELECTION_SYSTEM.equals(selectionId)) {
             return true;
         }
         if (SELECTION_BUNDLED.equals(selectionId)) {
@@ -407,9 +428,10 @@ final class VulkanDriverManager {
                                                                long deviceId) {
         long normalizedVendor = vendorId & 0xffffffffL;
         long normalizedDevice = deviceId & 0xffffffffL;
-        if (normalizedVendor != QUALCOMM_VULKAN_VENDOR_ID
-                || (normalizedDevice != ADRENO_750_VULKAN_DEVICE_ID
-                && normalizedDevice != ADRENO_840_VULKAN_DEVICE_ID)) {
+        if (!(VulkanDriverFamily.TURNIP.supportsVendor(normalizedVendor)
+                || VulkanDriverFamily.PANVK.supportsVendor(normalizedVendor)
+                || VulkanDriverFamily.RADV.supportsVendor(normalizedVendor))
+                || normalizedDevice == 0 || normalizedDevice == 0xffffffffL) {
             return null;
         }
         return new HardwareIdentity(normalizedVendor, normalizedDevice);
@@ -458,9 +480,11 @@ final class VulkanDriverManager {
     }
 
     private static HardwareIdentity currentHardwareIdentity(Context context) {
-        if (!isAdrenoPlatform()) {
-            return null;
+        HardwareIdentity probed = readSystemHardwareIdentity(context);
+        if (probed != null) {
+            return probed;
         }
+        if (!isAdrenoPlatform()) return null;
         try {
             if (KGSL_GPU_MODEL_FILE.isFile() && KGSL_GPU_MODEL_FILE.canRead()) {
                 HardwareIdentity identity = hardwareIdentityFromGpuSignal(
@@ -477,6 +501,79 @@ final class VulkanDriverManager {
         return null;
     }
 
+    private static boolean isAdrenoGpuName(String value) {
+        return normalizedGpuSignal(value).matches(
+                "(?:turnip)?adreno(?:tm)?[0-9]{3}(?:v[0-9]+)?");
+    }
+
+    static boolean hasProbedHardwareIdentity(Context context) {
+        return readSystemHardwareIdentity(context) != null;
+    }
+
+    static String systemGpuName(Context context) {
+
+        if (readSystemHardwareIdentity(context) == null) return "";
+        try {
+            JSONObject facts = new JSONObject(readFileTextLimited(
+                    new File(driverRoot(context), SYSTEM_HARDWARE_FILE), MAX_METADATA_BYTES));
+            return facts.optString("vk.device", "");
+        } catch (Exception unavailable) { return ""; }
+    }
+
+    static String effectiveSelection(Context context, SharedPreferences preferences) {
+        String requested = readSelectionId(context, preferences);
+
+
+        return SELECTION_AUTO.equals(requested) ? SELECTION_SYSTEM : requested;
+    }
+
+    private static HardwareIdentity readSystemHardwareIdentity(Context context) {
+        try {
+            File file = new File(driverRoot(context), SYSTEM_HARDWARE_FILE);
+            JSONObject status = new JSONObject(readFileTextLimited(file, MAX_METADATA_BYTES));
+            if (!SYSTEM_HARDWARE_SCHEMA.equals(status.optString("schema"))
+                    || !Build.FINGERPRINT.equals(status.optString("deviceFingerprint"))
+                    || !Build.MODEL.equals(status.optString("deviceModel"))
+                    || Build.VERSION.SDK_INT != status.optInt("sdk", -1)) {
+                return null;
+            }
+            HardwareIdentity identity = hardwareIdentityFromMetadata(status);
+            return identity != null && VulkanDriverFamily.knownHardware(
+                    identity.vendorId, status.optString("vk.device", "")) ? identity : null;
+        } catch (Exception unavailable) {
+            return null;
+        }
+    }
+
+    static JSONObject recordSystemHardwareIdentity(Context context, String[] facts)
+            throws Exception {
+        JSONObject status = new JSONObject();
+        if (facts != null) {
+            for (int i = 0; i + 1 < facts.length; i += 2) {
+                status.put(facts[i], facts[i + 1]);
+            }
+        }
+        Long vendor = readUnsignedId(status, "vk.vendorId");
+        Long device = readUnsignedId(status, "vk.deviceId");
+        HardwareIdentity identity = vendor == null || device == null ? null
+                : supportedHardwareIdentity(vendor, device);
+        if (identity == null || !VulkanDriverFamily.knownHardware(
+                identity.vendorId, status.optString("vk.device", ""))) {
+            throw new IOException("System Vulkan did not identify supported Adreno, Mali or Xclipse hardware");
+        }
+        status.put("schema", SYSTEM_HARDWARE_SCHEMA);
+        status.put("deviceFingerprint", Build.FINGERPRINT);
+        status.put("deviceModel", Build.MODEL);
+        status.put("sdk", Build.VERSION.SDK_INT);
+        putHardwareIdentity(status, identity);
+        synchronized (IMPORT_LOCK) {
+            File root = driverRoot(context);
+            ensureDirectory(root);
+            writeJsonAtomic(root, new File(root, SYSTEM_HARDWARE_FILE), status);
+        }
+        return status;
+    }
+
 
 
 
@@ -486,6 +583,8 @@ final class VulkanDriverManager {
     static String runtimeHardwareProfile(Context context, String driverStatus) {
         HardwareIdentity identity = currentHardwareIdentity(context);
         if (identity != null) {
+            if (VulkanDriverFamily.PANVK.supportsVendor(identity.vendorId)) return "mali";
+            if (VulkanDriverFamily.RADV.supportsVendor(identity.vendorId)) return "xclipse";
             if (identity.deviceId == ADRENO_750_VULKAN_DEVICE_ID) {
                 return "adreno-750";
             }
@@ -517,7 +616,9 @@ final class VulkanDriverManager {
             String identity = (status.optString("driverName", "") + " "
                     + status.optString("driverInfo", "") + " "
                     + status.optString("effective", "")).toLowerCase(Locale.ROOT);
-            if (identity.contains("turnip") || identity.contains("mesa")) {
+            if (identity.contains("panvk") || identity.contains("panfrost")) return "mesa-panvk";
+            if (identity.contains("radv")) return "mesa-radv";
+            if (identity.contains("turnip")) {
                 return "mesa-turnip";
             }
             if (identity.contains("qualcomm") || identity.contains("adreno")) {
@@ -565,7 +666,7 @@ final class VulkanDriverManager {
         HardwareIdentity identity = currentHardwareIdentity(context);
         if (identity == null) {
             throw new IOException(
-                    "Mesa Turnip is supported only on identified Adreno 750/840 hardware");
+                    "A custom Vulkan driver requires identified compatible GPU hardware");
         }
         return identity;
     }
@@ -610,7 +711,8 @@ final class VulkanDriverManager {
                     VULKAN_VENDOR_ID_FIELD, "vendorId", "vendorID");
             Long deviceId = readUnsignedId(status,
                     VULKAN_DEVICE_ID_FIELD, "deviceId", "deviceID");
-            return vendorId == null || deviceId == null ? null
+            return vendorId == null || deviceId == null
+                    || !VulkanDriverFamily.knownHardware(vendorId, status.optString("deviceName", "")) ? null
                     : supportedHardwareIdentity(vendorId, deviceId);
         }
 
@@ -672,6 +774,50 @@ final class VulkanDriverManager {
         return bundledDriver(context);
     }
 
+    private static File extractBundledAsset(Context context) throws Exception {
+        synchronized (IMPORT_LOCK) {
+            File root = context.getFilesDir().getCanonicalFile();
+            File directory = new File(root, "lsx4-bundled-vulkan-v1");
+            if ((!directory.isDirectory() && !directory.mkdirs()) ||
+                    !directory.getCanonicalFile().equals(directory.getAbsoluteFile())) {
+                throw new IOException("Invalid bundled driver directory");
+            }
+            File driver = new File(directory, DRIVER_FILE_NAME);
+            if (driver.isFile() && BUNDLED_TURNIP_SHA256.equals(sha256(driver))) {
+                return driver;
+            }
+            File staged = File.createTempFile("turnip-", ".tmp", directory);
+            try {
+                long bytes = 0;
+                try (InputStream input = context.getAssets().open("drivers/" + DRIVER_FILE_NAME);
+                     FileOutputStream output = new FileOutputStream(staged)) {
+                    byte[] buffer = new byte[65536];
+                    for (int count; (count = input.read(buffer)) >= 0;) {
+                        bytes += count;
+                        if (bytes > 14782312L) {
+                            throw new IOException("Invalid bundled driver size");
+                        }
+                        output.write(buffer, 0, count);
+                    }
+                    output.getFD().sync();
+                }
+                if (bytes != 14782312L || !BUNDLED_TURNIP_SHA256.equals(sha256(staged))) {
+                    throw new IOException("Invalid bundled driver hash");
+                }
+                if (!staged.setReadOnly()) {
+                    throw new IOException("Cannot protect bundled driver");
+                }
+                Files.move(staged.toPath(), driver.toPath(), StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE);
+                return driver;
+            } finally {
+                if (staged.exists()) {
+                    staged.delete();
+                }
+            }
+        }
+    }
+
     private static DriverPackage bundledDriver(Context context) {
         HardwareIdentity currentHardware = currentHardwareIdentity(context);
         if (currentHardware == null || !isBundledTurnipSupportedHardware(
@@ -685,7 +831,22 @@ final class VulkanDriverManager {
             return bundledCache;
         }
         File nativeDir = new File(context.getApplicationInfo().nativeLibraryDir);
+        try {
+            if (android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE) > 4096) {
+                return null;
+            }
+        } catch (Exception error) {
+            return null;
+        }
         File bundled = new File(nativeDir, DRIVER_FILE_NAME);
+        if (!bundled.isFile()) {
+            try {
+                bundled = extractBundledAsset(context);
+                nativeDir = bundled.getParentFile();
+            } catch (Exception error) {
+                return null;
+            }
+        }
         if (!bundled.isFile() || bundled.length() <= 0L) {
             return null;
         }
@@ -722,17 +883,28 @@ final class VulkanDriverManager {
 
     static ImportResult importZip(Context context, Uri source, String archiveName)
             throws Exception {
-        synchronized (IMPORT_LOCK) {
-            requireCurrentHardwareIdentity(context);
+        synchronized (ARCHIVE_IMPORT_LOCK) {
+            HardwareIdentity importHardware = requireCurrentHardwareIdentity(context);
             File root = driverRoot(context);
             File slots = new File(root, SLOTS_DIRECTORY);
             ensureDirectory(slots);
             File temporaryArchive = new File(context.getCacheDir(),
-                    "lsx4-turnip-import-" + UUID.randomUUID() + ".zip");
+                    "lsx4-turnip-import-" + UUID.randomUUID() + ".archive");
+            File normalizedArchive = new File(temporaryArchive.getPath() + ".normalized.zip");
             File staging = null;
             try {
                 copyUriLimited(context, source, temporaryArchive, MAX_ARCHIVE_BYTES);
-                try (ZipFile archive = new ZipFile(temporaryArchive)) {
+                File readableArchive = DriverArchive.normalize(temporaryArchive, normalizedArchive,
+                        MAX_EXPANDED_BYTES, MAX_ARCHIVE_ENTRIES, (input, directory, bytes, files, memory) -> {
+                            int result = RuntimeBridge.extractDriverRarArchive(input.getAbsolutePath(),
+                                    directory.getAbsolutePath(), bytes, files, memory);
+                            if (result != 0) throw new IOException("Cannot unpack RAR driver archive (" + result + ")");
+                        }, (input, directory, bytes, files, memory) -> {
+                            int result = RuntimeBridge.extractDriverSevenZipArchive(input.getAbsolutePath(),
+                                    directory.getAbsolutePath(), bytes, files, memory);
+                            if (result != 0) throw new IOException("Cannot unpack 7z driver archive (" + result + ")");
+                        });
+                try (ZipFile archive = new ZipFile(readableArchive)) {
                     ArchiveLibrary driver = null;
                     ZipEntry metadataEntry = null;
                     java.util.HashSet<String> entryNames = new java.util.HashSet<>();
@@ -767,8 +939,7 @@ final class VulkanDriverManager {
                             continue;
                         }
                         if (!lower.endsWith(".so")) {
-                            if (!lower.endsWith(".json")
-                                    || entry.getSize() > MAX_METADATA_BYTES) {
+                            if (!isAllowedDriverSupplement(lower, entry.getSize())) {
                                 throw new IOException("Unexpected file in driver archive");
                             }
                             continue;
@@ -783,13 +954,24 @@ final class VulkanDriverManager {
                             throw new IOException("Driver library is not an Android arm64 ELF");
                         }
                         if (driverPriority(lower) < 0) {
-                            throw new IOException("Archive library is not a recognized Turnip driver");
+                            throw new IOException("Archive library is not a recognized Android Vulkan driver");
+                        }
+                        VulkanDriverFamily family = VulkanDriverFamily.fromLibrary(lower);
+
+
+
+                        boolean ambiguousAlias = "libvulkan_freedreno.so".equals(lower);
+                        if (!ambiguousAlias && family != VulkanDriverFamily.UNKNOWN && !family.supportsVendor(
+                                requireCurrentHardwareIdentity(context).vendorId)) {
+                            throw new IOException("This Vulkan driver does not support this GPU family");
                         }
                         driver = new ArchiveLibrary(entry, baseName, driverPriority(lower));
                     }
-                    if (metadataEntry == null || driver == null) {
-                        throw new IOException(
-                                "Driver archive requires root meta.json and exactly one library");
+                    if (metadataEntry == null) {
+                        throw new IOException("Missing meta.json. Select an Android Vulkan driver package.");
+                    }
+                    if (driver == null) {
+                        throw new IOException("Missing driver .so file in archive.");
                     }
                     String metadata =
                             readZipTextLimited(archive, metadataEntry, MAX_METADATA_BYTES);
@@ -807,10 +989,9 @@ final class VulkanDriverManager {
                     stagedDriver.setReadable(true, true);
                     stagedDriver.setExecutable(true, true);
                     ElfVulkanDriverValidator.validate(stagedDriver);
-                    if (containsAnyAscii(stagedDriver, "libc.so.6", "libstdc++.so.6",
-                            "ld-linux-aarch64.so.1", "libX11.so", "libxcb.so")) {
-                        throw new IOException("Linux/glibc Vulkan drivers are not supported on Android");
-                    }
+
+
+
                     String driverSha = sha256(stagedDriver);
                     JSONObject packageMetadata = new JSONObject();
                     packageMetadata.put("schema", PACKAGE_SCHEMA);
@@ -825,18 +1006,18 @@ final class VulkanDriverManager {
 
                     File destination = new File(slots, driverSha);
                     boolean newSlot = false;
-                    if (destination.exists()) {
-                        DriverPackage existing = readSlot(destination, driverSha,
-                                identity[0], identity[1]);
-                        if (existing == null) {
-                            throw new IOException("Existing driver slot failed validation");
+
+
+
+                    synchronized (IMPORT_LOCK) {
+                        if (!importHardware.matches(requireCurrentHardwareIdentity(context))) {
+                            throw new IOException("GPU hardware changed during driver import");
                         }
-                        deleteTree(root, staging);
-                        staging = null;
-                    } else {
-                        atomicMove(staging, destination);
-                        staging = null;
-                        newSlot = true;
+                        if (!destination.exists()) {
+                            atomicMove(staging, destination);
+                            staging = null;
+                            newSlot = true;
+                        }
                     }
                     DriverPackage installed = readSlot(destination, driverSha,
                             identity[0], identity[1]);
@@ -851,6 +1032,9 @@ final class VulkanDriverManager {
                 }
                 if (temporaryArchive.exists()) {
                     temporaryArchive.delete();
+                }
+                if (normalizedArchive.exists()) {
+                    normalizedArchive.delete();
                 }
             }
         }
@@ -874,7 +1058,7 @@ final class VulkanDriverManager {
                         "Driver probe hardware does not match the current device");
             }
             String driverName = safeIdentity(status.optString("driverName"),
-                    "Mesa Turnip");
+                    "Mesa Vulkan");
             String driverInfo = safeIdentity(status.optString("driverInfo"), "");
             String driverVersion = safeIdentity(status.optString("driverVersion"), "");
             JSONObject verification = new JSONObject();
@@ -930,7 +1114,7 @@ final class VulkanDriverManager {
                 || !slots.equals(directory.getParentFile())) {
             throw new IOException("Probe target is outside the immutable driver store");
         }
-        DriverPackage candidate = readSlot(directory, sha, "Imported Mesa Turnip", "");
+        DriverPackage candidate = readSlot(directory, sha, "Imported Vulkan driver", "");
         if (candidate == null) {
             throw new IOException("Probe target failed its content-addressed slot check");
         }
@@ -998,7 +1182,7 @@ final class VulkanDriverManager {
                 failures++;
             }
             if (failures >= MAX_CONSECUTIVE_FAILURES) {
-                String message = "Mesa Turnip was disabled after " + failures
+                String message = "Imported Vulkan driver was disabled after " + failures
                         + " consecutive unconfirmed game launches";
                 rollbackAfterFailures(root, active, message);
                 return new LaunchDecision(null, true, message);
@@ -1144,6 +1328,20 @@ final class VulkanDriverManager {
         }
     }
 
+    static boolean hasVerifiedDriverIdentity(JSONObject status) {
+        Long driverId = readUnsignedId(status, "driverId");
+        Long vendorId = readUnsignedId(status, VULKAN_VENDOR_ID_FIELD, "vendorId", "vendorID");
+        if (driverId == null) return false;
+        VulkanDriverFamily family = VulkanDriverFamily.fromDriverId(driverId);
+        if (!family.effectiveName().equals(status.optString("effective"))) return false;
+        if (vendorId == null) {
+            HardwareIdentity legacy = hardwareIdentityFromGpuSignal(status.optString("deviceName", ""));
+            vendorId = legacy == null ? 0 : legacy.vendorId;
+        }
+        return family.supportsVendor(vendorId) && VulkanDriverFamily.knownHardware(
+                vendorId, status.optString("deviceName", ""));
+    }
+
     private static JSONObject validateProbeStatus(DriverPackage candidate, String rawStatus)
             throws Exception {
         if (rawStatus == null || rawStatus.isEmpty()
@@ -1161,10 +1359,8 @@ final class VulkanDriverManager {
                 .toLowerCase(Locale.ROOT);
         String effectiveSha = status.optString("sha256", "")
                 .toLowerCase(Locale.ROOT);
-        String identity = (status.optString("driverName", "") + " "
-                + status.optString("driverInfo", "")).toLowerCase(Locale.ROOT);
         boolean accepted = "turnip".equals(status.optString("requested"))
-                && "turnip".equals(status.optString("effective"))
+                && hasVerifiedDriverIdentity(status)
                 && "none".equals(status.optString("fallbackReason"))
                 && status.optBoolean("selectionLocked", false)
                 && status.optBoolean("mappingVerified", false)
@@ -1174,8 +1370,7 @@ final class VulkanDriverManager {
                 && expectedPath.equals(requestedPath)
                 && expectedPath.equals(effectivePath)
                 && expectedSha.equals(requestedSha)
-                && expectedSha.equals(effectiveSha)
-                && (identity.contains("mesa") || identity.contains("turnip"));
+                && expectedSha.equals(effectiveSha);
         if (!accepted) {
             String reason = safeIdentity(status.optString("fallbackReason"),
                     "probe-evidence-mismatch");
@@ -1187,7 +1382,7 @@ final class VulkanDriverManager {
         HardwareIdentity probedHardware = hardwareIdentityFromProbeStatus(status);
         if (probedHardware == null) {
             throw new IOException(
-                    "Driver live probe did not identify supported Adreno hardware");
+                    "Driver live probe did not identify supported GPU hardware");
         }
         if (candidate.hardwareIdentity != null
                 && !candidate.hardwareIdentity.matches(probedHardware)) {
@@ -1310,7 +1505,7 @@ final class VulkanDriverManager {
             return null;
         }
         DriverPackage candidate = new DriverPackage(directory, driver, sha,
-                safeIdentity(verification.optString("label"), "Mesa Turnip"),
+                safeIdentity(verification.optString("label"), "Mesa Vulkan"),
                 safeIdentity(verification.optString("version"), ""), true,
                 verifiedHardware);
         JSONObject status = verification.optJSONObject("probeStatus");
@@ -1323,10 +1518,8 @@ final class VulkanDriverManager {
                 .getCanonicalPath();
         String effectivePath = new File(status.optString("path", ""))
                 .getCanonicalPath();
-        String identity = (status.optString("driverName", "") + " "
-                + status.optString("driverInfo", "")).toLowerCase(Locale.ROOT);
         boolean recordedProbePassed = "turnip".equals(status.optString("requested"))
-                && "turnip".equals(status.optString("effective"))
+                && hasVerifiedDriverIdentity(status)
                 && "none".equals(status.optString("fallbackReason"))
                 && status.optBoolean("selectionLocked", false)
                 && status.optBoolean("mappingVerified", false)
@@ -1337,8 +1530,7 @@ final class VulkanDriverManager {
                 && expectedPath.equals(effectivePath)
                 && sha.equalsIgnoreCase(status.optString("requestedSha256", ""))
                 && sha.equalsIgnoreCase(status.optString("sha256", ""))
-                && verifiedHardware.matches(probedHardware)
-                && (identity.contains("mesa") || identity.contains("turnip"));
+                && verifiedHardware.matches(probedHardware);
         if (!recordedProbePassed) {
             return null;
         }
@@ -1478,6 +1670,7 @@ final class VulkanDriverManager {
     }
 
     private static int driverPriority(String name) {
+        if (VulkanDriverFamily.fromLibrary(name) != VulkanDriverFamily.UNKNOWN) return 0;
         if (DRIVER_FILE_NAME.equals(name)) {
             return 0;
         }
@@ -1537,30 +1730,12 @@ final class VulkanDriverManager {
         return true;
     }
 
-    private static boolean containsAnyAscii(File file, String... values) throws IOException {
-        byte[][] needles = new byte[values.length][];
-        for (int i = 0; i < values.length; ++i) {
-            needles[i] = values[i].getBytes(StandardCharsets.US_ASCII);
-        }
-        int[] matched = new int[needles.length];
-        byte[] buffer = new byte[128 * 1024];
-        try (InputStream input = new FileInputStream(file)) {
-            for (int count = input.read(buffer); count >= 0; count = input.read(buffer)) {
-                for (int i = 0; i < count; ++i) {
-                    byte value = buffer[i];
-                    for (int n = 0; n < needles.length; ++n) {
-                        if (value == needles[n][matched[n]]) {
-                            if (++matched[n] == needles[n].length) {
-                                return true;
-                            }
-                        } else {
-                            matched[n] = value == needles[n][0] ? 1 : 0;
-                        }
-                    }
-                }
-            }
-        }
-        return false;
+
+
+    static boolean isAllowedDriverSupplement(String lowerName, long bytes) {
+        return lowerName != null && !"meta.json".equals(lowerName)
+                && bytes >= 0 && bytes <= MAX_DRIVER_SUPPLEMENT_BYTES
+                && (lowerName.endsWith(".json") || lowerName.endsWith(".txt"));
     }
 
     private static void validatePackageMetadata(String metadata, String driverName)
@@ -1572,8 +1747,10 @@ final class VulkanDriverManager {
             JSONObject json = new JSONObject(metadata);
             String vendor = json.optString("vendor", "").toLowerCase(Locale.ROOT);
             if (!vendor.isEmpty() && !vendor.contains("mesa")
-                    && !vendor.contains("turnip") && !vendor.contains("freedreno")) {
-                throw new IOException("Driver archive metadata is not for Mesa Turnip");
+                    && !vendor.contains("turnip") && !vendor.contains("freedreno")
+                    && !vendor.contains("panvk") && !vendor.contains("panfrost")
+                    && !vendor.contains("radv")) {
+                throw new IOException("Driver archive metadata is not for a supported Mesa Vulkan driver");
             }
             String abi = firstValue(json, "abi", "driverAbi").toLowerCase(Locale.ROOT);
             if (abi.contains("glibc") || abi.contains("linux-")) {
@@ -1694,13 +1871,13 @@ final class VulkanDriverManager {
             }
         }
         if (name.isEmpty()) {
-            name = safeIdentity(archiveName, "Imported Mesa Turnip");
+            name = safeIdentity(archiveName, "Imported Vulkan driver");
             int dot = name.toLowerCase(Locale.ROOT).lastIndexOf(".zip");
             if (dot > 0) {
                 name = name.substring(0, dot);
             }
         }
-        return new String[]{safeIdentity(name, "Imported Mesa Turnip"),
+        return new String[]{safeIdentity(name, "Imported Vulkan driver"),
                 safeIdentity(version, "")};
     }
 
@@ -1769,7 +1946,7 @@ final class VulkanDriverManager {
     }
 
     private static void ensureDirectory(File directory) throws IOException {
-        if (!directory.isDirectory() && !directory.mkdirs()) {
+        if (!directory.isDirectory() && !directory.mkdirs() && !directory.isDirectory()) {
             throw new IOException("Could not create " + directory.getName());
         }
     }

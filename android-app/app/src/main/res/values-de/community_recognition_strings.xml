@@ -1,0 +1,15 @@
+<resources>
+    <string name="bloggers_title">Blogger und weitere Informationen</string>
+    <string name="bloggers_intro">Hier findest du weitere Erfahrungen mit dem Emulator, die dir beim Testen einiger Spiele Zeit sparen, sowie andere Emulations-Communities und thematisch passende Blogger. Erwähnungen im Internet werden automatisch erkannt. Jeder kann die Entfernung aus der Serverliste beantragen.</string>
+    <string name="bloggers_empty">Die Liste ist noch leer</string>
+    <string name="bloggers_ios_note">Diese Liste ist auch in der iOS-Version des Emulators enthalten.</string>
+    <string name="thanks_title">Danke</string>
+    <string name="thanks_intro">Unterstützer, Tester und Mitwirkende. ko-fi.com/lsx</string>
+    <string name="thanks_empty">Bisher niemand</string>
+    <string name="thanks_refresh_failed">Die Liste konnte nicht aktualisiert werden. Bitte erneut versuchen.</string>
+    <string name="thanks_retry">Erneut versuchen</string>
+    <string name="thanks_ios_note">Die Liste der Unterstützer ist auch in der iOS-Version des Emulators enthalten.</string>
+    <string name="thanks_crown_note">Als Unterstützer markierte Nutzer haben eine Krone im öffentlichen Profil und erscheinen zuerst in der Benutzerliste.</string>
+    <string name="recognition_refreshing">Liste wird aktualisiert</string>
+    <string name="game_launch_animation">Spiel wird gestartet</string>
+</resources>

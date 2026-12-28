@@ -66,6 +66,9 @@ bool AddOrSubtractSaturating(void* destination, const void* left,
                              const void* right, std::size_t element_width,
                              std::size_t total_width, bool subtract,
                              bool signed_elements) noexcept;
+bool AverageUnsignedRounded(void* destination, const void* left,
+                            const void* right, std::size_t element_width,
+                            std::size_t total_width) noexcept;
 bool ReplicateElement(void* destination, const void* element,
                       std::size_t element_width,
                       std::size_t total_width) noexcept;

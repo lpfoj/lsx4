@@ -64,9 +64,11 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
@@ -77,6 +79,9 @@ public final class LauncherUi {
     private static final String TAG = "LSX4.Library";
     public static final int REQUEST_IMPORT_EXTRACTED_GAME = 4101;
     public static final int REQUEST_IMPORT_PKG = 4102;
+    private static final int REQUEST_RETRO_PS1 = 4111, REQUEST_RETRO_PSP = 4112;
+    private static final int REQUEST_RETRO_PS1_TREE = 4113, REQUEST_RETRO_PSP_TREE = 4114;
+    private static final int REQUEST_RETRO_BIOS = 4115;
 
     private static final int MENU_IMPORT_DIRECTORY = 5101;
     private static final int MENU_IMPORT_PKG = 5102;
@@ -89,15 +94,14 @@ public final class LauncherUi {
     private static final int MENU_STYLE_VERTICAL = 5303;
     private static final int MENU_SOUND_EFFECTS = 5304;
     private static final int MENU_MUSIC = 5305;
-    private static final int MENU_THEME = 5306;
-    private static final int MENU_THEME_FIRST = 5310;
     private static final int MENU_STYLE_LIBRARY_HORIZONTAL = 5320;
     private static final int MENU_STYLE_LIBRARY_VERTICAL = 5321;
     private static final int MENU_STYLE_TILES_HORIZONTAL = 5322;
     private static final int MENU_STYLE_TILES_VERTICAL = 5323;
+    private static final int MENU_AUTO_ROTATE = 5324;
     private static final int MENU_GROUP_STYLE = 1;
-    private static final int MENU_GROUP_THEME = 2;
     private static final int STYLE_LIST = 0;
+    private static final String SUPPORT_URL = "https://ko-fi.com/lsx";
     private static final int STYLE_HORIZONTAL = 1;
     private static final int STYLE_VERTICAL = 2;
     private static final int STYLE_LIBRARY_HORIZONTAL = 3;
@@ -161,6 +165,8 @@ public final class LauncherUi {
     private View functionAnchor;
     private List<GameEntry> latestGames = Collections.emptyList();
     private View rootView;
+    private GoldPromotionDialog goldPromotion;
+    private View goldPromotionSpacer;
     private volatile boolean destroyed;
     private final Runnable applySearch = () -> {
         if (!destroyed) {
@@ -180,7 +186,7 @@ public final class LauncherUi {
         sortMode = GameLibraryView.validMode(libraryLayoutPreferences.getInt(
                 KEY_SORT_MODE, GameLibraryView.MANUAL));
         sortReversed = libraryLayoutPreferences.getBoolean(KEY_SORT_REVERSED, false);
-        homeStyle = validHomeStyle(libraryLayoutPreferences.getInt(KEY_HOME_STYLE, STYLE_LIST));
+        homeStyle = validHomeStyle(libraryLayoutPreferences.getInt(KEY_HOME_STYLE, STYLE_VERTICAL));
         homeTheme = validHomeTheme(libraryLayoutPreferences.getInt(KEY_HOME_THEME, 0));
         holdHandler = new Handler(Looper.getMainLooper());
         touchSlop = ViewConfiguration.get(activity).getScaledTouchSlop();
@@ -325,6 +331,13 @@ public final class LauncherUi {
             }
 
             @Override
+            public void onReport(PlayStationHomeView.Item item) {
+                if (item != null && item.tag instanceof GameEntry) {
+                    showPublicGameReport((GameEntry) item.tag);
+                }
+            }
+
+            @Override
             public void onFunction(int function, android.graphics.RectF bounds) {
                 runHomeFunction(function, bounds);
             }
@@ -339,6 +352,7 @@ public final class LauncherUi {
 
         rootView = root;
         screenView = screen;
+        screen.getViewTreeObserver().addOnGlobalLayoutListener(this::updateSearchViewport);
         applyHomeStyle(false);
         refresh();
         return screen;
@@ -351,8 +365,8 @@ public final class LauncherUi {
         }
         FrameLayout.LayoutParams anchorLp = new FrameLayout.LayoutParams(
                 Math.max(1, Math.round(bounds.width())), Math.max(1, Math.round(bounds.height())));
-        anchorLp.leftMargin = Math.round(bounds.left);
-        anchorLp.topMargin = Math.round(bounds.top);
+        anchorLp.leftMargin = Math.round(bounds.left) + homeView.getLeft();
+        anchorLp.topMargin = Math.round(bounds.top) + homeView.getTop();
         functionAnchor.setLayoutParams(anchorLp);
         functionAnchor.post(() -> {
             if (destroyed || functionAnchor == null) {
@@ -381,26 +395,38 @@ public final class LauncherUi {
     }
 
     private static int validHomeStyle(int style) {
-        return style >= STYLE_LIST && style <= STYLE_TILES_VERTICAL ? style : STYLE_LIST;
+        return style >= STYLE_LIST && style <= STYLE_TILES_VERTICAL ? style : STYLE_VERTICAL;
     }
 
     private static int validHomeTheme(int theme) {
-        return theme >= 0 && theme < PlayStationHomeView.THEMES.length ? theme : 0;
+        return SkinSpec.availableTheme(theme);
     }
 
-
     int requestedOrientation() {
-        return homeStyle == STYLE_HORIZONTAL || homeStyle == STYLE_LIBRARY_HORIZONTAL
-                || homeStyle == STYLE_TILES_HORIZONTAL
-                ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT;
+        return UiOrientation.requested(activity);
+    }
+
+    void onConfigurationChanged() {
+        if (goldPromotion != null) goldPromotion.resize();
+        if (homeView != null) {
+            android.content.res.Configuration config = activity.getResources().getConfiguration();
+            homeView.setLayoutMode(UiOrientationPolicy.layoutForBounds(homeStyle,
+                    config.screenWidthDp, config.screenHeightDp));
+        }
+        if (glassMenu != null) glassMenu.dismiss();
+        if (homeStyle == STYLE_LIST) renderVisibleGames();
     }
 
 
     void applyWindowMode() {
         homeTheme = validHomeTheme(libraryLayoutPreferences.getInt(KEY_HOME_THEME, 0));
+        if (menuSounds != null) menuSounds.setTheme(homeTheme);
         if (homeView != null) homeView.setTheme(homeTheme);
         boolean home = homeStyle != STYLE_LIST;
+        if (goldPromotionSpacer != null) {
+            goldPromotionSpacer.setVisibility(home ? View.VISIBLE : View.GONE);
+            homeView.setLibraryHeaderInset(dp(64));
+        }
         activity.setRequestedOrientation(requestedOrientation());
         android.view.Window window = activity.getWindow();
         window.setNavigationBarColor(home ? android.graphics.Color.TRANSPARENT : 0xff111417);
@@ -426,13 +452,22 @@ public final class LauncherUi {
         return menuSounds;
     }
 
+    private GlassMenu glassMenu;
+    private GameCacheBrowser cacheBrowser;
+
+    private GlassMenu glassMenu(View anchor, int title) {
+        if (glassMenu != null) glassMenu.dismiss();
+        glassMenu = new GlassMenu(activity, anchor, title);
+        return glassMenu;
+    }
+
     void setMenuActive(boolean active) {
         if (homeView != null) homeView.setMenuActive(active);
         if (!active && menuSounds != null) menuSounds.setAmbientActive(false);
     }
 
     private void showHomeStyleMenu(View anchor) {
-        PopupMenu popup = new PopupMenu(activity, anchor, Gravity.END);
+        GlassMenu popup = glassMenu(anchor, R.string.home_fn_view);
         Menu menu = popup.getMenu();
         menu.add(MENU_GROUP_STYLE, MENU_STYLE_LIST, 0, R.string.home_layout_list)
                 .setChecked(homeStyle == STYLE_LIST);
@@ -449,18 +484,19 @@ public final class LauncherUi {
         menu.add(MENU_GROUP_STYLE, MENU_STYLE_TILES_VERTICAL, 6, R.string.home_layout_tiles_vertical)
                 .setChecked(homeStyle == STYLE_TILES_VERTICAL);
         menu.setGroupCheckable(MENU_GROUP_STYLE, true, true);
+        menu.add(Menu.NONE, MENU_AUTO_ROTATE, 7, R.string.ui_auto_rotate)
+                .setCheckable(true).setChecked(UiOrientation.autoRotate(activity));
         MenuSoundEngine sounds = ensureMenuSounds();
-        menu.add(Menu.NONE, MENU_SOUND_EFFECTS, 7, R.string.home_sound_effects)
+        menu.add(Menu.NONE, MENU_SOUND_EFFECTS, 8, R.string.home_sound_effects)
                 .setCheckable(true).setChecked(sounds.effectsEnabled());
-        menu.add(Menu.NONE, MENU_MUSIC, 8, R.string.home_music)
+        menu.add(Menu.NONE, MENU_MUSIC, 9, R.string.home_music)
                 .setCheckable(true).setChecked(sounds.musicEnabled());
         popup.setOnMenuItemClickListener(item -> {
-            int themeIndex = item.getItemId() - MENU_THEME_FIRST;
-            if (themeIndex >= 0 && themeIndex < PlayStationHomeView.THEMES.length) {
-                setHomeTheme(themeIndex);
-                return true;
-            }
             switch (item.getItemId()) {
+            case MENU_AUTO_ROTATE:
+                UiOrientation.setAutoRotate(activity, !UiOrientation.autoRotate(activity));
+                applyWindowMode();
+                return true;
             case MENU_STYLE_LIST:
                 setHomeStyle(STYLE_LIST);
                 return true;
@@ -495,19 +531,12 @@ public final class LauncherUi {
         popup.show();
     }
 
-    private void setHomeTheme(int theme) {
-        homeTheme = validHomeTheme(theme);
-        libraryLayoutPreferences.edit().putInt(KEY_HOME_THEME, homeTheme).apply();
-        if (homeView != null) {
-            homeView.setTheme(homeTheme);
-        }
-    }
-
     private void setHomeStyle(int style) {
         int next = validHomeStyle(style);
-        if (next == homeStyle) {
+        if (next == homeStyle && !UiOrientation.autoRotate(activity)) {
             return;
         }
+        UiOrientation.setAutoRotate(activity, false);
         homeStyle = next;
         libraryLayoutPreferences.edit().putInt(KEY_HOME_STYLE, homeStyle).apply();
         applyHomeStyle(true);
@@ -527,15 +556,17 @@ public final class LauncherUi {
             appBarView.setVisibility(home ? View.GONE : View.VISIBLE);
         }
         if (rootView != null) {
-            rootView.setBackgroundColor(home ? android.graphics.Color.TRANSPARENT : 0xff111417);
+            rootView.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         }
 
         applyWindowMode();
         if (home) {
+            homeView.setBackgroundOnly(false);
             selectedGame = null;
             updateRemoveAction();
 
             homeView.setLayoutMode(homeStyle);
+            if (UiOrientation.autoRotate(activity)) onConfigurationChanged();
             homeView.setSounds(ensureMenuSounds());
             homeView.setVisibility(View.VISIBLE);
             if (animate) {
@@ -544,24 +575,39 @@ public final class LauncherUi {
             }
             homeView.requestFocus();
         } else {
-            homeView.setVisibility(View.GONE);
-            if (menuSounds != null) {
-                menuSounds.setAmbientActive(false);
-            }
+            homeView.setBackgroundOnly(true);
+            homeView.setVisibility(View.VISIBLE);
+            homeView.setSounds(ensureMenuSounds());
         }
         renderVisibleGames();
     }
 
     private List<PlayStationHomeView.Item> homeItems(List<GameEntry> games) {
-        List<PlayStationHomeView.Item> result = new ArrayList<>(games.size() + 1);
+        List<PlayStationHomeView.Item> result = new ArrayList<>(games.size() + 4);
+        if (searchQuery.trim().isEmpty()) {
+        if (!GoldFeatures.available()) {
+            result.add(new PlayStationHomeView.Item("menu:support",
+                    activity.getString(R.string.gold_promo_row), "", null, null, null,
+                    true, false, PlayStationHomeView.STATUS_UNCLASSIFIED, "support"));
+        }
         result.add(new PlayStationHomeView.Item("device",
                 activity.getString(R.string.home_device_title), "", null, null, null,
                 false, true, PlayStationHomeView.STATUS_UNCLASSIFIED, null));
         result.add(new PlayStationHomeView.Item("menu:compatibility",
                 activity.getString(R.string.menu_compatibility_card), "", null, null, null,
                 true, false, PlayStationHomeView.STATUS_UNCLASSIFIED, "compatibility"));
+        result.add(new PlayStationHomeView.Item("menu:themes",
+                activity.getString(R.string.menu_themes_card), "", null, null, null,
+                true, false, PlayStationHomeView.STATUS_UNCLASSIFIED, "themes"));
+        result.add(new PlayStationHomeView.Item("menu:cache",
+                activity.getString(R.string.menu_render_cache), "", null, null, null,
+                true, false, PlayStationHomeView.STATUS_UNCLASSIFIED, "cache"));
+        result.add(new PlayStationHomeView.Item("menu:users",
+                activity.getString(R.string.members_title), "", null, null, null,
+                true, false, PlayStationHomeView.STATUS_UNCLASSIFIED, "users"));
+        }
 
-        for (String platform : new String[]{PLATFORM_PS4, PLATFORM_PS5}) {
+        for (String platform : new String[]{PLATFORM_PS4, PLATFORM_PS5, "ps1", "psp"}) {
             for (GameEntry game : games) {
                 if (!platform.equals(game.platform)) {
                     continue;
@@ -573,8 +619,9 @@ public final class LauncherUi {
                         : compatibility == GameCompatibilityStatus.UNSUPPORTED
                         ? PlayStationHomeView.STATUS_UNSUPPORTED
                         : PlayStationHomeView.STATUS_UNCLASSIFIED;
-                result.add(new PlayStationHomeView.Item(game.titleId, game.title, game.titleId,
-                        PLATFORM_PS5.equals(game.platform) ? "PS5" : "PS4", game.icon,
+                result.add(new PlayStationHomeView.Item(game.titleId, game.title,
+                        RetroPlatform.supported(game.platform) ? "" : game.titleId,
+                        game.platform.toUpperCase(Locale.ROOT), game.icon,
                         homeArt(game), game.launchable, false, status, game));
             }
         }
@@ -594,13 +641,27 @@ public final class LauncherUi {
 
     private void openMenuSettings() {
         if (!destroyed) {
-            activity.startActivity(new Intent(activity, MenuSectionActivity.class)
-                    .putExtra(MenuSectionActivity.EXTRA_SECTION, "settings")
-                    .putExtra(MenuSectionActivity.EXTRA_STYLE, homeStyle));
+            activity.startActivity(new Intent(activity, SettingsActivity.class));
         }
     }
 
     private void launchFromHome(PlayStationHomeView.Item item) {
+        if (item != null && "menu:support".equals(item.key) && !destroyed) {
+            try {
+                activity.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(SUPPORT_URL)));
+            } catch (android.content.ActivityNotFoundException ignored) {
+                toast(SUPPORT_URL);
+            }
+            return;
+        }
+        if (item != null && "menu:users".equals(item.key) && !destroyed) {
+            activity.startActivity(new Intent(activity, CommunityMembersActivity.class));
+            return;
+        }
+        if (item != null && "menu:cache".equals(item.key) && !destroyed) {
+            openCacheBrowser();
+            return;
+        }
         if (item != null && item.utility && !item.device && !destroyed) {
             activity.startActivity(new Intent(activity, MenuSectionActivity.class)
                     .putExtra(MenuSectionActivity.EXTRA_SECTION, (String) item.tag)
@@ -609,7 +670,8 @@ public final class LauncherUi {
         }
         if (item != null && item.device && !destroyed) {
             activity.startActivity(new Intent(activity, DeviceInfoActivity.class)
-                    .putExtra(DeviceInfoActivity.EXTRA_THEME, homeTheme));
+                    .putExtra(DeviceInfoActivity.EXTRA_THEME, homeTheme)
+                    .putExtra(DeviceInfoActivity.EXTRA_STYLE, homeStyle));
             return;
         }
         if (item == null || !(item.tag instanceof GameEntry) || homeLaunchPending) {
@@ -636,6 +698,27 @@ public final class LauncherUi {
         }, HOME_LAUNCH_DELAY_MS);
     }
 
+    private void openCacheBrowser() {
+        if (cacheBrowser != null && cacheBrowser.isShowing()) return;
+        hideSearchKeyboard();
+        cacheBrowser = new GameCacheBrowser(activity, menuSounds, homeView);
+        if (homeView != null) homeView.setBackgroundOnly(true);
+        if (rootView != null) rootView.setVisibility(View.INVISIBLE);
+        if (overlayListener != null) overlayListener.accept(true);
+        updateSearchViewport();
+        cacheBrowser.setOnDismissListener(dialog -> {
+            ((GameCacheBrowser) dialog).release();
+            cacheBrowser = null;
+            if (overlayListener != null) overlayListener.accept(false);
+            if (!destroyed) {
+                if (rootView != null) rootView.setVisibility(View.VISIBLE);
+                if (homeView != null) homeView.setBackgroundOnly(false);
+                updateSearchViewport();
+            }
+        });
+        cacheBrowser.show();
+    }
+
     private TextView toolbarAction(String glyph, String description) {
         TextView action = label(glyph, 30, 0xffeef2f6);
         action.setGravity(Gravity.CENTER);
@@ -652,8 +735,16 @@ public final class LauncherUi {
                 activity.getString(R.string.menu_import_directory));
         menu.add(Menu.NONE, MENU_IMPORT_PKG, 1,
                 activity.getString(R.string.menu_import_pkg));
+        if (GoldFeatures.available()) {
+            menu.add(Menu.NONE, 5111, 2, R.string.retro_import_ps1);
+            menu.add(Menu.NONE, 5112, 3, R.string.retro_import_psp);
+            menu.add(Menu.NONE, 5113, 4, R.string.retro_import_bios);
+        }
         popup.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
+            case 5111: chooseRetroImport("ps1"); return true;
+            case 5112: chooseRetroImport("psp"); return true;
+            case 5113: pickRetroDocument(REQUEST_RETRO_BIOS, false); return true;
             case MENU_IMPORT_DIRECTORY:
                 pickExtractedGameTree();
                 return true;
@@ -668,7 +759,7 @@ public final class LauncherUi {
     }
 
     private void showSortMenu(View anchor) {
-        PopupMenu popup = new PopupMenu(activity, anchor, Gravity.END);
+        GlassMenu popup = glassMenu(anchor, R.string.home_fn_sort);
         Menu menu = popup.getMenu();
         menu.add(Menu.NONE, MENU_SORT_MANUAL, 0, R.string.library_sort_manual)
                 .setCheckable(true).setChecked(sortMode == GameLibraryView.MANUAL && !sortReversed);
@@ -758,6 +849,18 @@ public final class LauncherUi {
         root.addView(searchRow, searchLp);
     }
 
+
+    private void updateSearchViewport() {
+        if (destroyed || homeView == null || searchRow == null || rootView == null) return;
+        int top = cacheBrowser == null && homeStyle != STYLE_LIST && searchRow.getVisibility() == View.VISIBLE
+                ? rootView.getTop() + searchRow.getBottom() + dp(8) : 0;
+        FrameLayout.LayoutParams layout = (FrameLayout.LayoutParams) homeView.getLayoutParams();
+        if (layout.topMargin != top) {
+            layout.topMargin = top;
+            homeView.setLayoutParams(layout);
+        }
+    }
+
     private void toggleSearch() {
         if (searchRow == null) {
             return;
@@ -817,6 +920,9 @@ public final class LauncherUi {
 
     public void destroy() {
         destroyed = true;
+        if (goldPromotion != null) goldPromotion.dispose();
+        if (glassMenu != null) glassMenu.dismiss();
+        if (cacheBrowser != null) cacheBrowser.dismiss();
         holdHandler.removeCallbacksAndMessages(null);
         if (homeView != null) {
             homeView.release();
@@ -840,7 +946,37 @@ public final class LauncherUi {
         removeAction = null;
     }
 
+    private void openGoldPromotion() {
+        if (destroyed || !GoldOffer.visible(BuildConfig.APPLICATION_ID)) return;
+        if (goldPromotion != null) goldPromotion.dispose();
+        goldPromotion = GoldPromotionDialog.open(activity);
+    }
+
     public boolean handleActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode >= REQUEST_RETRO_PS1 && requestCode <= REQUEST_RETRO_BIOS) {
+            if (!GoldFeatures.available() || resultCode != Activity.RESULT_OK || data == null) return true;
+            List<Uri> documents = new ArrayList<>();
+            if (data.getClipData() != null) for (int i = 0; i < data.getClipData().getItemCount(); i++)
+                documents.add(data.getClipData().getItemAt(i).getUri());
+            else if (data.getData() != null) documents.add(data.getData());
+            if (documents.isEmpty()) return true;
+            runJob(activity.getString(R.string.retro_importing), () -> {
+                try {
+                    if (requestCode == REQUEST_RETRO_BIOS) RetroLibrary.importBios(activity, documents.get(0));
+                    else {
+                        String platform = requestCode == REQUEST_RETRO_PS1 || requestCode == REQUEST_RETRO_PS1_TREE ? "ps1" : "psp";
+                        if (requestCode == REQUEST_RETRO_PS1_TREE || requestCode == REQUEST_RETRO_PSP_TREE)
+                            RetroLibrary.importTree(activity, platform, documents.get(0));
+                        else RetroLibrary.importDocuments(activity, platform, documents);
+                    }
+                    return activity.getString(R.string.retro_imported);
+                } catch (Exception error) {
+                    Log.w(TAG, "Retro import failed", error);
+                    return activity.getString(R.string.retro_import_failed);
+                }
+            });
+            return true;
+        }
         if (requestCode != REQUEST_IMPORT_EXTRACTED_GAME && requestCode != REQUEST_IMPORT_PKG) {
             return false;
         }
@@ -876,6 +1012,7 @@ public final class LauncherUi {
             setStatus(activity.getString(R.string.operation_wait));
             return;
         }
+        workKind = "scan";
         setBusy(true, activity.getString(R.string.library_scanning));
         Thread worker = new Thread(() -> {
             List<GameEntry> games;
@@ -910,6 +1047,29 @@ public final class LauncherUi {
         } catch (ActivityNotFoundException e) {
             toast(activity.getString(R.string.folder_picker_unavailable));
         }
+    }
+
+    private void chooseRetroImport(String platform) {
+        if (!GoldFeatures.available()) return;
+        new AlertDialog.Builder(activity).setTitle("PS1".equalsIgnoreCase(platform) ? R.string.retro_import_ps1 : R.string.retro_import_psp)
+                .setMessage(R.string.retro_import_hint)
+                .setPositiveButton(R.string.retro_select_files, (d, w) -> pickRetroDocument(
+                        "ps1".equals(platform) ? REQUEST_RETRO_PS1 : REQUEST_RETRO_PSP, true))
+                .setNeutralButton(R.string.retro_select_folder, (d, w) -> {
+                    Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+                    try { activity.startActivityForResult(intent, "ps1".equals(platform) ? REQUEST_RETRO_PS1_TREE : REQUEST_RETRO_PSP_TREE); }
+                    catch (ActivityNotFoundException error) { toast(activity.getString(R.string.folder_picker_unavailable)); }
+                }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void pickRetroDocument(int request, boolean multiple) {
+        if (!GoldFeatures.available()) return;
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);
+        try { activity.startActivityForResult(intent, request); }
+        catch (ActivityNotFoundException error) { toast(activity.getString(R.string.file_picker_unavailable)); }
     }
 
     private void pickPkg() {
@@ -956,6 +1116,7 @@ public final class LauncherUi {
             setStatus(activity.getString(R.string.import_already_running));
             return;
         }
+        workKind = "import";
         setBusy(true, initialStatus);
         Thread worker = new Thread(() -> {
             String message;
@@ -1118,7 +1279,7 @@ public final class LauncherUi {
                         + formatBytes(declaredSize) + ")");
             }
             copied = copyUriToFile(uri, archiveFile, copyBudget);
-            postStatus("Распаковка " + safeName + "…");
+            postStatus(activity.getString(R.string.import_archive_extracting, safeName));
 
             CopyProgress extracted = new CopyProgress(availableImportBudget(stagingRoot));
             if (lowerName.endsWith(".rar")) {
@@ -1172,9 +1333,9 @@ public final class LauncherUi {
             installStagingTree(gameRoot, destination, stagingRoot);
             installed = true;
 
-            return "Импортирована " + displayTitle(title, titleId) + " (" + titleId + "), "
-                    + extracted.files + " файлов, " + formatBytes(extracted.bytes)
-                    + " распаковано из " + formatBytes(copied);
+            return activity.getString(R.string.import_archive_success,
+                    displayTitle(title, titleId), titleId, extracted.files,
+                    formatBytes(extracted.bytes), formatBytes(copied));
         } finally {
             if (archiveFile.exists() && !archiveFile.delete()) {
                 Log.w(TAG, "Не удалось удалить временный архив " + archiveFile.getName());
@@ -1237,7 +1398,7 @@ public final class LauncherUi {
 
     private void extractSevenZip(File archiveFile, File destination, CopyProgress progress)
             throws Exception {
-        try (SevenZFile archive = new SevenZFile(archiveFile)) {
+        try (SevenZFile archive = ArchiveDecoder.openSevenZip(archiveFile)) {
             SevenZArchiveEntry entry;
             byte[] buffer = new byte[COPY_BUFFER_BYTES];
             while ((entry = archive.getNextEntry()) != null) {
@@ -1386,8 +1547,8 @@ public final class LauncherUi {
             try {
                 long declaredSize = querySize(uri);
                 postStatus(declaredSize > 0
-                        ? "Распаковка PKG/PFS " + formatBytes(declaredSize) + "…"
-                        : "Распаковка PKG/PFS…");
+                        ? activity.getString(R.string.import_pkg_extracting_size, formatBytes(declaredSize))
+                        : activity.getString(R.string.import_pkg_extracting));
                 try (ParcelFileDescriptor descriptor = activity.getContentResolver()
                         .openFileDescriptor(uri, "r")) {
                     if (descriptor == null) {
@@ -1485,6 +1646,10 @@ public final class LauncherUi {
             }
         }
 
+        for (RetroLibrary.Entry retro : RetroLibrary.entries(activity)) {
+            merged.add(new GameEntry(retro.directory, retro.game, null, retro.id, retro.title,
+                    retro.platform, true, -1, retro.directory.lastModified()));
+        }
 
 
 
@@ -1584,7 +1749,7 @@ public final class LauncherUi {
             int count = Math.min(array.length(), 10_000);
             for (int index = 0; index < count; ++index) {
                 String titleId = array.optString(index, "");
-                if (isValidTitleId(titleId) && seen.add(titleId)) {
+                if (isValidLibraryId(titleId) && seen.add(titleId)) {
                     order.add(titleId);
                 }
             }
@@ -1618,7 +1783,7 @@ public final class LauncherUi {
     private void persistGameOrder(List<GameEntry> games) {
         JSONArray array = new JSONArray();
         for (GameEntry game : games) {
-            if (game != null && isValidTitleId(game.titleId)) {
+            if (game != null && isValidLibraryId(game.titleId)) {
                 array.put(game.titleId);
             }
         }
@@ -1674,6 +1839,8 @@ public final class LauncherUi {
                 game -> compatibilityRepository.statusOf(game.titleId));
         if (homeView != null) {
             homeView.setItems(homeItems(visibleGames));
+            homeView.setEmptyMessage(searchQuery.trim().isEmpty() ? null
+                    : activity.getString(R.string.library_search_empty));
             if (homeStyle != STYLE_LIST) {
                 return;
             }
@@ -1698,20 +1865,36 @@ public final class LauncherUi {
         }
     }
 
+    private boolean compactListRows() {
+        android.content.res.Configuration config = activity.getResources().getConfiguration();
+        return UiListDensity.compact(config.screenWidthDp, config.screenHeightDp);
+    }
+
     private View utilityRow(PlayStationHomeView.Item item) {
+        boolean compact = compactListRows();
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(12), dp(10), dp(12), dp(10));
-        row.setMinimumHeight(dp(64));
-        row.setBackground(roundedBackground(0xff1b2026, 0xff2a313a, 18));
+        row.setPadding(dp(12), dp(compact ? 4 : 10), dp(12), dp(compact ? 4 : 10));
+        row.setMinimumHeight(dp(compact ? 48 : 64));
+        row.setBackground(homeView.glass(row, 18, false));
         ImageView icon = new ImageView(activity);
-        icon.setImageResource(item.device ? R.drawable.ic_device : R.drawable.ic_compatibility);
+        icon.setImageResource(item.device ? R.drawable.ic_device
+                : "menu:support".equals(item.key) ? R.drawable.ic_thanks
+                : "menu:themes".equals(item.key) ? R.drawable.ic_theme
+                : "menu:users".equals(item.key) ? R.drawable.ic_members
+                : "menu:cache".equals(item.key) ? R.drawable.ic_render_cache : R.drawable.ic_compatibility);
         icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
         icon.setPadding(dp(8), dp(8), dp(8), dp(8));
-        icon.setBackground(roundedBackground(0xff263543, 0xff45627a, 12));
+        icon.setBackground("menu:themes".equals(item.key)
+                ? new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                        new int[]{0xffec407a, 0xffc2185b})
+                : roundedBackground(0xff263543, 0xff45627a, 12));
+        if (icon.getBackground() instanceof GradientDrawable) {
+            ((GradientDrawable) icon.getBackground()).setCornerRadius(dp(12));
+        }
         icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(44), dp(44));
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(compact ? 32 : 44), dp(compact ? 32 : 44));
         iconLp.setMargins(0, 0, dp(14), 0);
         row.addView(icon, iconLp);
         TextView title = label(item.title, 14, 0xffeef2f6);
@@ -1726,10 +1909,11 @@ public final class LauncherUi {
     }
 
     private View gameRow(GameEntry game) {
+        boolean compact = compactListRows();
         AccessibleGameRow row = new AccessibleGameRow(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(12), dp(12), dp(12), dp(12));
+        row.setPadding(dp(12), dp(compact ? 6 : 12), dp(12), dp(compact ? 6 : 12));
         boolean selected = sameGame(selectedGame, game);
         GameCompatibilityStatus compatibility = compatibilityRepository.statusOf(game.titleId);
         int fill = game.launchable ? 0xff1b2026 : 0xff171b20;
@@ -1741,21 +1925,23 @@ public final class LauncherUi {
             fill = 0xff2b201d;
             stroke = 0xff8c4f43;
         }
-        row.setBackground(roundedBackground(
-                selected ? 0xff352844 : fill,
-                selected ? 0xffc18cff : stroke, 18));
+        row.setBackground(new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
+                homeView.glass(row, 18, selected), roundedBackground(
+                    ((selected ? 0xff352844 : fill) & 0x00ffffff) | 0x20000000,
+                    selected ? 0xffc18cff : stroke, 18)}));
         row.setElevation(dp(2));
 
         FrameLayout iconHost = new FrameLayout(activity);
         ImageView icon = new ImageView(activity);
         icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(82), dp(82));
+        int coverSize = UiListDensity.classicCover(compact);
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(coverSize), dp(coverSize));
         iconLp.setMargins(0, 0, dp(16), 0);
         iconHost.addView(icon, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
-        if (PLATFORM_PS5.equals(game.platform)) {
-            TextView badge = label("PS5", 10, 0xffffffff);
+        if (PLATFORM_PS5.equals(game.platform) || RetroPlatform.supported(game.platform)) {
+            TextView badge = label(game.platform.toUpperCase(Locale.ROOT), 10, 0xffffffff);
             badge.setTypeface(android.graphics.Typeface.DEFAULT,
                     android.graphics.Typeface.BOLD);
             badge.setGravity(Gravity.CENTER);
@@ -1778,12 +1964,14 @@ public final class LauncherUi {
 
         LinearLayout textColumn = new LinearLayout(activity);
         textColumn.setOrientation(LinearLayout.VERTICAL);
-        TextView title = label(game.title, 16,
+        TextView title = label(game.title, compact ? 14 : 16,
                 game.launchable ? 0xfff2f5f8 : 0xff9aa6b2);
+        if (compact) { title.setMaxLines(1); title.setEllipsize(android.text.TextUtils.TruncateAt.END); }
         title.setTypeface(android.graphics.Typeface.DEFAULT,
                 android.graphics.Typeface.BOLD);
         textColumn.addView(title);
-        textColumn.addView(label(game.titleId, 12, 0xff7f8a97));
+        if (!RetroPlatform.supported(game.platform))
+            textColumn.addView(label(game.titleId, compact ? 10 : 12, 0xff7f8a97));
         ProgressBar holdProgress = new ProgressBar(
                 activity, null, android.R.attr.progressBarStyleHorizontal);
         holdProgress.setMax((int) GameHoldAction.MARK_SUPPORTED_MS);
@@ -1844,6 +2032,7 @@ public final class LauncherUi {
         gameSettings.setContentDescription(activity.getString(
                 R.string.game_individual_settings_open, game.title));
         gameSettings.setOnClickListener(view -> openGameSettings(game));
+        if (RetroPlatform.supported(game.platform)) gameSettings.setVisibility(View.GONE);
         row.addView(gameSettings, new LinearLayout.LayoutParams(dp(48), dp(48)));
 
         row.setClickable(true);
@@ -1865,6 +2054,12 @@ public final class LauncherUi {
 
     private AlertDialog openGameSettings(GameEntry game) {
         if (game == null) return null;
+        if (RetroPlatform.supported(game.platform)) {
+            return new AlertDialog.Builder(activity).setTitle(game.title)
+                    .setItems(new String[]{activity.getString(R.string.controls_customize_overlay)},
+                            (dialog, which) -> activity.startActivity(new Intent(activity, RetroOverlayEditorActivity.class)))
+                    .show();
+        }
         boolean classified = compatibilityRepository.statusOf(game.titleId)
                 != GameCompatibilityStatus.UNCLASSIFIED;
         String[] actions = classified
@@ -1876,9 +2071,7 @@ public final class LauncherUi {
                     if (which == 0) openIndividualGameSettings(game);
                     else if (compatibilityRepository.statusOf(game.titleId)
                             != GameCompatibilityStatus.UNCLASSIFIED) {
-                        activity.startActivity(new Intent(activity, CompatibilityReportActivity.class)
-                                .putExtra("title", game.title).putExtra("title_id", game.titleId)
-                                .putExtra("platform", PLATFORM_PS5.equals(game.platform) ? "PS5" : "PS4"));
+                        showPublicGameReport(game);
                     }
                 }).show();
     }
@@ -1972,7 +2165,21 @@ public final class LauncherUi {
         }
     }
 
+    private void showPublicGameReport(GameEntry game) {
+        if (RetroPlatform.supported(game.platform)) return;
+        PublicGameReport.show(activity, game.title, game.titleId, game.platform,
+                compatibilityRepository.statusOf(game.titleId), result -> {
+                    if ("playable".equals(result)) compatibilityRepository.setStatus(game.titleId, GameCompatibilityStatus.SUPPORTED);
+                    else if ("not-playable".equals(result)) compatibilityRepository.setStatus(game.titleId, GameCompatibilityStatus.UNSUPPORTED);
+                    renderVisibleGames();
+                });
+    }
+
     private void handleGameHoldAction(GameEntry game, GameHoldAction action) {
+        handleGameHoldAction(game, action, true);
+    }
+
+    private void handleGameHoldAction(GameEntry game, GameHoldAction action, boolean reportDialog) {
         GameCompatibilityStatus status;
         switch (action) {
         case TAP:
@@ -2006,6 +2213,7 @@ public final class LauncherUi {
                 ? R.string.game_marked_supported
                 : R.string.game_marked_unsupported, game.title));
         renderGameList(latestGames);
+        if (reportDialog) showPublicGameReport(game);
     }
 
     private final class GameHoldTouchListener implements View.OnTouchListener {
@@ -2256,6 +2464,7 @@ public final class LauncherUi {
             setStatus(activity.getString(R.string.operation_wait));
             return;
         }
+        workKind = "task";
         setBusy(true, activity.getString(R.string.game_removing, game.title));
         Thread worker = new Thread(() -> {
             String message;
@@ -2263,7 +2472,7 @@ public final class LauncherUi {
             try {
                 synchronized (IMPORT_LOCK) {
                     try {
-                        File boundary = game.rootPriority == 0
+                        File boundary = RetroPlatform.supported(game.platform) ? RetroLibrary.root(activity) : game.rootPriority == 0
                                 ? appInstallRoot() : checkedChild(homeDir(), "games");
                         ensureWithin(game.directory, boundary);
                         deleteTreeWithin(game.directory, boundary);
@@ -2292,6 +2501,12 @@ public final class LauncherUi {
     private void launch(GameEntry game) {
         if (workRunning.get() || IMPORT_ACTIVE.get()) {
             toast(activity.getString(R.string.import_wait_before_launch));
+            return;
+        }
+        if (RetroPlatform.supported(game.platform)) {
+            if (!RetroPlatform.allowed(activity.getPackageName(), game.platform)) return;
+            activity.startActivity(new Intent(activity, RetroGameActivity.class)
+                    .putExtra("retro_platform", game.platform).putExtra("retro_id", game.titleId));
             return;
         }
         Intent intent = new Intent(activity, GameActivity.class);
@@ -2945,6 +3160,10 @@ public final class LauncherUi {
         return titleId != null && TITLE_ID.matcher(titleId).matches();
     }
 
+    private static boolean isValidLibraryId(String titleId) {
+        return isValidTitleId(titleId) || titleId != null && titleId.matches("R(PS1|PSP)-[a-f0-9]{32}");
+    }
+
     private static String normalizeTitleId(String value) {
         String clean = cleanSfoString(value);
         return clean == null ? null : clean.toUpperCase(Locale.ROOT);
@@ -3007,10 +3226,12 @@ public final class LauncherUi {
         postUi(() -> {
             renderGameList(games);
             setBusy(false, message);
+            if (libraryListener != null) libraryListener.libraryChanged();
         });
     }
 
     private void setBusy(boolean busy, String message) {
+        workBusy = busy;
         if (progress != null) {
             progress.setVisibility(busy ? View.VISIBLE : View.GONE);
         }
@@ -3020,6 +3241,7 @@ public final class LauncherUi {
         if (homeView != null) {
             homeView.setStatus(message, busy);
         }
+        notifyStatus(message);
     }
 
     private void setStatus(String message) {
@@ -3031,6 +3253,7 @@ public final class LauncherUi {
                 homeView.setStatus(message, progress != null
                         && progress.getVisibility() == View.VISIBLE);
             }
+            notifyStatus(message);
         });
     }
 
@@ -3090,6 +3313,164 @@ public final class LauncherUi {
 
     private interface ImportJob {
         String run() throws Exception;
+    }
+
+
+
+    interface LibraryListener {
+        void libraryChanged();
+    }
+
+    private LibraryListener libraryListener;
+
+
+
+
+
+    interface StatusListener {
+        void status(String kind, String message, boolean busy);
+    }
+
+    private StatusListener statusListener;
+    private String workKind = "task";
+    private boolean workBusy;
+
+    void setStatusListener(StatusListener listener) {
+        statusListener = listener;
+    }
+
+    private void notifyStatus(String message) {
+        if (statusListener != null) statusListener.status(workKind, message == null ? "" : message, workBusy);
+    }
+
+    void setLibraryListener(LibraryListener listener) {
+        libraryListener = listener;
+    }
+
+
+    private java.util.function.Consumer<Boolean> overlayListener;
+
+    void setOverlayListener(java.util.function.Consumer<Boolean> listener) {
+        overlayListener = listener;
+    }
+
+
+    void flutterMark(String titleId, boolean supported) {
+        GameEntry game = latestGame(titleId);
+        if (destroyed || game == null) return;
+        handleGameHoldAction(game, supported ? GameHoldAction.MARK_SUPPORTED : GameHoldAction.MARK_UNSUPPORTED, false);
+        if (libraryListener != null) libraryListener.libraryChanged();
+    }
+
+
+    void flutterSetStatus(String titleId, String status) {
+        compatibilityRepository.setStatus(titleId, "playable".equals(status) ? GameCompatibilityStatus.SUPPORTED
+                : "unplayable".equals(status) ? GameCompatibilityStatus.UNSUPPORTED : GameCompatibilityStatus.UNCLASSIFIED);
+        if (libraryListener != null) libraryListener.libraryChanged();
+    }
+
+
+    void flutterThemeChanged() {
+        homeTheme = validHomeTheme(libraryLayoutPreferences.getInt(KEY_HOME_THEME, 0));
+        if (menuSounds != null) menuSounds.setTheme(homeTheme);
+        if (homeView != null) homeView.setTheme(homeTheme);
+    }
+
+    void flutterMenuAudio(Boolean effects, Boolean music) {
+        MenuSoundEngine sounds = ensureMenuSounds();
+        if (effects != null) sounds.setEffectsEnabled(effects);
+        if (music != null) sounds.setMusicEnabled(music);
+    }
+
+    List<Map<String, Object>> flutterGames() {
+        List<Map<String, Object>> result = new ArrayList<>(latestGames.size());
+        for (GameEntry game : latestGames) {
+            GameCompatibilityStatus compatibility = compatibilityRepository.statusOf(game.titleId);
+            Map<String, Object> entry = new HashMap<>();
+            entry.put("id", game.titleId);
+            entry.put("title", game.title);
+            entry.put("installed", game.launchable);
+            entry.put("platform", game.platform);
+            entry.put("status", compatibility == GameCompatibilityStatus.SUPPORTED ? "playable"
+                    : compatibility == GameCompatibilityStatus.UNSUPPORTED ? "unplayable" : "unknown");
+            result.add(entry);
+        }
+        return result;
+    }
+
+    File flutterArtwork(String titleId, boolean hero) {
+        GameEntry game = latestGame(titleId);
+        if (game == null) return null;
+        File art = hero ? homeArt(game) : null;
+        return art != null ? art : game.icon;
+    }
+
+    void launchTitle(String titleId) {
+        GameEntry game = latestGame(titleId);
+        if (game == null || destroyed) return;
+        if (!game.launchable) {
+            toast(activity.getString(R.string.metadata_only));
+            return;
+        }
+        launch(game);
+    }
+
+
+    boolean openRoute(String route) {
+        if (destroyed || route == null) return false;
+        if (route.startsWith("game:") || route.startsWith("gameSettings:")) {
+            openIndividualGameSettings(latestGame(route.substring(route.indexOf(':') + 1)));
+            return true;
+        }
+        if (route.startsWith("report:")) {
+            GameEntry game = latestGame(route.substring(7));
+            if (game == null) return false;
+            showPublicGameReport(game);
+            return true;
+        }
+        if (route.startsWith("remove:")) {
+            GameEntry game = latestGame(route.substring(7));
+            if (game == null) return false;
+            selectedGame = game;
+            confirmRemoveSelectedGame();
+            return true;
+        }
+        if (route.startsWith("settings:")) {
+            Intent settings = SettingsActivity.screenIntent(activity, route.substring(9));
+            if (settings == null) return false;
+            activity.startActivity(settings);
+            return true;
+        }
+        switch (route) {
+            case "settings": openMenuSettings(); return true;
+            case "users": activity.startActivity(new Intent(activity, CommunityMembersActivity.class)); return true;
+            case "cache": openCacheBrowser(); return true;
+            case "compatibility":
+            case "themes":
+                activity.startActivity(new Intent(activity, MenuSectionActivity.class)
+                        .putExtra(MenuSectionActivity.EXTRA_SECTION, route)
+                        .putExtra(MenuSectionActivity.EXTRA_STYLE, homeStyle));
+                return true;
+            case "device":
+                activity.startActivity(new Intent(activity, DeviceInfoActivity.class)
+                        .putExtra(DeviceInfoActivity.EXTRA_THEME, homeTheme)
+                        .putExtra(DeviceInfoActivity.EXTRA_STYLE, homeStyle));
+                return true;
+            case "import:folder": pickExtractedGameTree(); return true;
+            case "import:pkg": pickPkg(); return true;
+            case "import:ps1": chooseRetroImport("ps1"); return true;
+            case "import:psp": chooseRetroImport("psp"); return true;
+            case "import:bios": pickRetroDocument(REQUEST_RETRO_BIOS, false); return true;
+            case "goldOffer": openGoldPromotion(); return true;
+            default: return false;
+        }
+    }
+
+    private GameEntry latestGame(String titleId) {
+        for (GameEntry game : latestGames) {
+            if (game.titleId.equals(titleId)) return game;
+        }
+        return null;
     }
 
     private static final class GameEntry {

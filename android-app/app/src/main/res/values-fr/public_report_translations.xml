@@ -1,0 +1,16 @@
+<resources>
+    <string name="public_report_title">Signaler le résultat d’un jeu</string>
+    <string name="public_report_platform_note">Les rapports publics prennent actuellement en charge PS4 et PS5.</string>
+    <string name="public_report_notes">Décrivez brièvement le gameplay, les performances ou le problème (10 à 1200 caractères).</string>
+    <string name="public_report_consent">Publier le jeu, le modèle de l’appareil, la version de l’application, le résultat et le commentaire sur lsx45.app. Aucun journal, sauvegarde ou identifiant unique de l’appareil n’est envoyé.</string>
+    <string name="public_report_privacy">Lire la politique de confidentialité</string>
+    <string name="public_report_send">Envoyer le rapport public</string>
+    <string name="public_report_sending">Envoi…</string>
+    <string name="public_report_required">Choisissez un résultat, écrivez au moins 10 caractères et acceptez la publication publique.</string>
+    <string name="public_report_failed">Le rapport n’a pas pu être confirmé. Consultez les rapports de la communauté avant de réessayer; la connexion peut avoir été interrompue après l’enregistrement.</string>
+    <string name="public_report_sent">Rapport publié</string>
+    <string name="public_report_sent_note">Votre rapport apparaît dans Community reports, séparément de la liste vérifiée. La clé privée de suppression est enregistrée sur ce téléphone. Gardez-en une copie pour supprimer le rapport depuis un autre navigateur.</string>
+    <string name="public_report_view">Voir sur le site</string>
+    <string name="public_report_copy_key">Copier la clé de suppression</string>
+    <string-array name="public_report_results"><item>Choisissez le résultat observé</item><item>Jouable</item><item>Faible FPS</item><item>Non jouable</item><item>En jeu, jouabilité non confirmée</item></string-array>
+</resources>

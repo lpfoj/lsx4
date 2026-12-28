@@ -18,9 +18,9 @@ class EffectiveImageSampleBackingContract(unittest.TestCase):
             "LiverpoolToVK::NumSamples(num_samples, supported_samples)", body
         )
         self.assertIn("backing->num_samples == host_num_samples", body)
-        self.assertIn(
-            "std::ranges::find(backing_images, host_num_samples", body
-        )
+        self.assertIn("std::ranges::find_if(backing_images", body)
+        self.assertIn("candidate.num_samples == host_num_samples", body)
+        self.assertIn("candidate.image.image_ci.usage == usage_flags", body)
         self.assertIn("new_backing->num_samples = host_num_samples", body)
 
     def test_copy_pipeline_uses_the_effective_sample_count(self):

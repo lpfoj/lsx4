@@ -42,13 +42,22 @@ class ShaderPermutationInfoOwnershipContractTest(unittest.TestCase):
 
         self.assertIn("CompileModule(*new_info", get_program)
         self.assertIn("RegisterShaderMeta(selected_info", get_program)
-        self.assertLess(
-            get_program.rindex("ActivatePermut(perm_idx, params)"),
-            get_program.rindex("RegisterShaderMeta(selected_info"),
+        activation = re.search(
+            r"auto& selected_info = program->ActivatePermut\(\s*"
+            r"perm_idx, params(?:,\s*program_flattened_scratch_recycle_enabled"
+            r"(?:,\s*clean_recycled_scratch)?)?\)",
+            get_program,
         )
-        self.assertIn("std::make_tuple(&selected_info", get_program)
+        self.assertIsNotNone(activation)
+        self.assertLess(
+            activation.start(), get_program.rindex("RegisterShaderMeta(selected_info")
+        )
+        self.assertIn("make_result(&selected_info, module, *program, perm_idx, perm_hash)", get_program)
+        result_builder = cpp_function(get_program, "const auto make_result =")
+        self.assertIn("result.info = selected_info;", result_builder)
         self.assertNotIn("RegisterShaderMeta(info,", get_program)
         self.assertNotIn("std::make_tuple(&program->info", get_program)
+        self.assertNotIn("make_result(&program->info", get_program)
 
     def test_cache_hits_reuse_selected_info_vector_capacity(self):
         program = CACHE_H[CACHE_H.index("struct Program") : CACHE_H.index("class PipelineCache")]

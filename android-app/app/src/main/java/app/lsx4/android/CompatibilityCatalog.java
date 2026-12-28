@@ -35,6 +35,7 @@ final class CompatibilityCatalog {
         final boolean smallIndie, aaa;
         Performance(JSONArray json, boolean smallIndie, boolean aaa) throws Exception {
             List<Sample> parsed = new ArrayList<>();
+            if (json != null && json.length() > 32) throw new IllegalArgumentException("Too many FPS samples");
             if (json != null) for (int i = 0; i < json.length(); i++) parsed.add(new Sample(json.getJSONObject(i)));
             samples = Collections.unmodifiableList(parsed); this.smallIndie = smallIndie; this.aaa = aaa;
         }
@@ -47,37 +48,83 @@ final class CompatibilityCatalog {
         }
     }
     static final class Entry {
-        final String title, image, platform, notes;
+        final String title, image, platform, notes, imageUrl;
         final Performance performance;
         Entry(JSONObject json, JSONObject samples, Set<String> indie, Set<String> aaa) throws Exception {
             title = json.getString("title"); image = json.getString("image");
             platform = json.getString("platform"); notes = json.optString("notes");
+            if (title.trim().isEmpty() || title.length() > 256 || notes.length() > 2048
+                    || !(platform.equals("PS1") || platform.equals("PS4") || platform.equals("PS5")))
+                throw new IllegalArgumentException("Invalid catalogue entry");
             if (!image.matches("assets/screenshots/[a-z0-9-]+\\.(png|jpg)"))
                 throw new IllegalArgumentException("Invalid screenshot path");
+            imageUrl = json.optString("image_url");
+            if (!imageUrl.isEmpty() && !imageUrl.matches("https://lsx45\\.app/compatibility/images/[a-f0-9]{64}\\.(png|jpg)"))
+                throw new IllegalArgumentException("Invalid public screenshot URL");
             String file = image.substring(image.lastIndexOf('/') + 1);
             performance = new Performance(samples.optJSONArray(file), indie.contains(file), aaa.contains(file));
         }
     }
     final String revision, captured;
+    String videoUrl = "", measuredDevice = "Snapdragon 8 Gen 5 · Adreno 840";
+    String estimatedDevice = "Snapdragon 8 Gen 3 · Adreno 750", indieRange = "50–60";
+    int aaaDelta = -10;
     final List<Entry> entries;
     CompatibilityCatalog(Context context) throws Exception {
-        JSONObject snapshot;
-        try (InputStream input = context.getResources().openRawResource(R.raw.compatibility_catalog)) {
-            snapshot = new JSONObject(new String(readBounded(input, 256 * 1024), StandardCharsets.UTF_8));
+        this(localJson(context, R.raw.compatibility_catalog),
+                localJson(context, R.raw.compatibility_performance));
+    }
+    private static JSONObject localJson(Context context, int resource) throws Exception {
+        try (InputStream input = context.getResources().openRawResource(resource)) {
+            return new JSONObject(new String(readBounded(input, 256 * 1024), StandardCharsets.UTF_8));
         }
+    }
+    static CompatibilityCatalog fromServer(byte[] bytes) throws Exception {
+        JSONObject document = new JSONObject(new String(bytes, StandardCharsets.UTF_8));
+        if (document.getInt("schema_version") != 1) throw new IllegalArgumentException("Unknown catalogue schema");
+        CompatibilityCatalog parsed = new CompatibilityCatalog(document.getJSONObject("catalog"), document.getJSONObject("performance"));
+        JSONObject display = document.optJSONObject("display");
+        if (display != null) {
+            parsed.videoUrl = display.optString("video_url");
+            if (!parsed.videoUrl.isEmpty() && !parsed.videoUrl.matches("https://www\\.youtube\\.com/watch\\?v=[A-Za-z0-9_-]{11}"))
+                throw new IllegalArgumentException("Invalid catalogue video");
+            parsed.measuredDevice = display.optString("measured_device", parsed.measuredDevice);
+            parsed.estimatedDevice = display.optString("estimated_device", parsed.estimatedDevice);
+            if (parsed.measuredDevice.length() > 256 || parsed.estimatedDevice.length() > 256)
+                throw new IllegalArgumentException("Invalid device label");
+        }
+        JSONObject estimate = document.getJSONObject("performance").getJSONObject("gen3_user_estimate");
+        JSONArray range = estimate.optJSONArray("small_indie_fps");
+        if (range != null) {
+            int low = range.getInt(0), high = range.getInt(1);
+            if (range.length() != 2 || low < 0 || high < low || high > 240) throw new IllegalArgumentException("Invalid estimate");
+            parsed.indieRange = low == high ? Integer.toString(low) : low + "–" + high;
+        }
+        parsed.aaaDelta = estimate.optInt("aaa_delta_fps", -10);
+        if (parsed.aaaDelta < -240 || parsed.aaaDelta > 240) throw new IllegalArgumentException("Invalid estimate delta");
+        return parsed;
+    }
+    static CompatibilityCatalog refresh(CompatibilityCatalog packaged) throws Exception {
+        return CompatibilityCatalogClient.load(new URL(CompatibilityCatalogClient.URL_TEXT),
+                packaged, CompatibilityCatalog::fromServer);
+    }
+    CompatibilityCatalog(JSONObject snapshot, JSONObject performance) throws Exception {
         revision = snapshot.getString("revision"); captured = snapshot.getString("captured");
-        if (!revision.matches("[a-f0-9]{40}")) throw new IllegalArgumentException("Invalid revision");
+        if (!revision.matches("[a-f0-9]{40}") || !captured.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))
+            throw new IllegalArgumentException("Invalid catalogue provenance");
         JSONArray games = snapshot.getJSONArray("games");
-        JSONObject performance;
-        try (InputStream input = context.getResources().openRawResource(R.raw.compatibility_performance)) {
-            performance = new JSONObject(new String(readBounded(input, 256 * 1024), StandardCharsets.UTF_8));
-        }
+        if (games.length() == 0 || games.length() > 2000)
+            throw new IllegalArgumentException("Invalid catalogue size");
         JSONObject estimates = performance.getJSONObject("gen3_user_estimate");
         Set<String> indie = stringSet(estimates.getJSONArray("small_indie"));
         Set<String> aaa = stringSet(estimates.getJSONArray("aaa"));
         List<Entry> parsed = new ArrayList<>();
-        for (int i = 0; i < games.length(); i++) parsed.add(new Entry(games.getJSONObject(i),
-                performance.getJSONObject("samples"), indie, aaa));
+        Set<String> images = new HashSet<>();
+        for (int i = 0; i < games.length(); i++) {
+            Entry entry = new Entry(games.getJSONObject(i), performance.getJSONObject("samples"), indie, aaa);
+            if (!images.add(entry.image)) throw new IllegalArgumentException("Duplicate catalogue image");
+            parsed.add(entry);
+        }
         entries = Collections.unmodifiableList(parsed);
     }
     private static Set<String> stringSet(JSONArray array) throws Exception {
@@ -87,7 +134,8 @@ final class CompatibilityCatalog {
     }
     File imageFile(Context context, Entry entry) {
         return new File(new File(context.getCacheDir(), "compatibility-menu/" + revision),
-                entry.image.substring(entry.image.lastIndexOf('/') + 1));
+                entry.imageUrl.isEmpty() ? entry.image.substring(entry.image.lastIndexOf('/') + 1)
+                        : entry.imageUrl.substring(entry.imageUrl.lastIndexOf('/') + 1));
     }
 
     Bitmap screenshot(Context context, Entry entry) throws Exception {
@@ -96,7 +144,7 @@ final class CompatibilityCatalog {
             if (!destination.getParentFile().isDirectory() && !destination.getParentFile().mkdirs())
                 throw new IllegalStateException("Screenshot cache unavailable");
             HttpURLConnection connection = (HttpURLConnection) new URL(
-                    "https://raw.githubusercontent.com/llayerlinux/lsx4/" + revision + "/" + entry.image)
+                    entry.imageUrl.isEmpty() ? "https://raw.githubusercontent.com/llayerlinux/lsx4/" + revision + "/" + entry.image : entry.imageUrl)
                     .openConnection();
             connection.setConnectTimeout(6000); connection.setReadTimeout(8000);
             connection.setInstanceFollowRedirects(false);

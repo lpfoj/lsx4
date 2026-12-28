@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<map>
+    <boolean name="cpu.all_games.enabled" value="true" />
+    <set name="cpu.all_games.exceptions">
+        <string>CUSA00556</string>
+        <string>CUSA02897</string>
+    </set>
+    <int name="cpu.all_games.block_linking" value="0" />
+    <int name="cpu.all_games.hle_mode" value="0" />
+    <int name="cpu.all_games.icache_accuracy" value="0" />
+    <int name="cpu.all_games.jit_block_size" value="2" />
+    <int name="cpu.all_games.persistent_cache" value="0" />
+    <int name="cpu.game.CUSA00556.jit_disable_mask" value="56" />
+    <int name="cpu.game.CUSA00556.jit_feature_mask" value="2" />
+    <int name="cpu.game.CUSA02897.preset" value="4" />
+    <int name="cpu.game.CUSA02897.max_guest_workers" value="32" />
+</map>

@@ -1,0 +1,15 @@
+<resources>
+    <string name="bloggers_title">Blogers&amp;Additional Information</string>
+    <string name="bloggers_intro">Here you can find additional hands-on experience with the emulator to save time testing some games, and discover other emulation communities and related creators. Online mentions are detected automatically. Anyone can request removal from the server list.</string>
+    <string name="bloggers_empty">The list is empty for now</string>
+    <string name="bloggers_ios_note">This list is also included in the iOS version of the emulator.</string>
+    <string name="thanks_title">Thanks</string>
+    <string name="thanks_intro">Supporters, testers and contributors. ko-fi.com/lsx</string>
+    <string name="thanks_empty">Nobody yet</string>
+    <string name="thanks_refresh_failed">Could not update the list. Please try again.</string>
+    <string name="thanks_retry">Try again</string>
+    <string name="thanks_ios_note">The list of supporters is also included in the iOS version of the emulator.</string>
+    <string name="thanks_crown_note">Users marked as supporters have a crown on their public profile and appear first in the user list.</string>
+    <string name="recognition_refreshing">Updating the list</string>
+    <string name="game_launch_animation">Launching game</string>
+</resources>

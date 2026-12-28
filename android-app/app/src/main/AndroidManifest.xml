@@ -1,34 +1,58 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
 
     <application
         android:name="app.lsx4.android.Lsx4Application"
         android:allowBackup="false"
-        android:allowAudioPlaybackCapture="true"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:theme="@style/AppTheme"
-        android:label="@string/app_name"
-        android:icon="@drawable/lsx4_launcher_icon"
-        android:roundIcon="@drawable/lsx4_launcher_icon"
+        android:label="${lsx4ApplicationLabel}"
+        android:icon="${lsx4LauncherIcon}"
+        android:roundIcon="${lsx4LauncherIcon}"
         android:localeConfig="@xml/locales_config"
         android:appCategory="game"
         android:isGame="true"
         android:hardwareAccelerated="true"
         android:largeHeap="true"
         android:gwpAsanMode="never"
+        android:enableOnBackInvokedCallback="false"
         android:resizeableActivity="false">
-        <!-- Native allocation churn is invisible from inside the process: the
-             totals say how much is held, never who keeps taking and returning
-             it. heapprofd answers that with call stacks per size class, but it
-             only attaches to a profileable process, and a release build is not
-             one by default. -->
+                                                                              
+                                                                              
+                                                                               
+                                                                               
+                                
         <profileable android:shell="true" />
+                                                                                    
+        <provider android:name="com.google.firebase.provider.FirebaseInitProvider"
+            android:authorities="${applicationId}.firebaseinitprovider" tools:node="remove" />
+        <meta-data android:name="firebase_crashlytics_collection_enabled" android:value="false" />
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
+        <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false" />
+        <meta-data android:name="google_analytics_ssaid_collection_enabled" android:value="false" />
+        <meta-data android:name="google_analytics_automatic_screen_reporting_enabled" android:value="false" />
+        <meta-data android:name="google_analytics_default_allow_ad_personalization_signals" android:value="false" />
+        <meta-data android:name="google_analytics_default_allow_ad_storage" android:value="false" />
+        <meta-data android:name="google_analytics_default_allow_ad_user_data" android:value="false" />
+        <meta-data android:name="google_analytics_default_allow_ad_personalization" android:value="false" />
+        <service android:name="app.lsx4.android.TelemetryService" android:exported="false" />
+        <activity android:name="app.lsx4.android.RetroGameActivity"
+            android:exported="false" android:process=":retro"
+            android:configChanges="keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:screenOrientation="sensorLandscape" />
+        <activity android:name="app.lsx4.android.RetroOverlayEditorActivity"
+            android:exported="false" android:process=":retro"
+            android:configChanges="keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode" />
+        <receiver android:name="app.lsx4.android.TelemetryProbeReceiver"
+            android:permission="android.permission.DUMP" android:exported="true">
+            <intent-filter><action android:name="app.lsx4.android.FIREBASE_ACCEPTANCE_PROBE" /></intent-filter>
+        </receiver>
+        <activity android:name="app.lsx4.android.TelemetryCrashProbeActivity"
+            android:exported="false" android:excludeFromRecents="true" android:process=":diagnosticprobe" />
         <meta-data
             android:name="android.game_mode_config"
             android:resource="@xml/game_mode_config" />
@@ -36,8 +60,7 @@
             android:name="app.lsx4.android.MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
-            android:configChanges="keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
-            android:screenOrientation="portrait">
+            android:configChanges="keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -50,23 +73,35 @@
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
             android:process=":game"
-            android:taskAffinity="app.lsx4.android.game"
+            android:taskAffinity="${applicationId}.game"
             android:configChanges="keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:showWhenLocked="true"
-            android:screenOrientation="landscape"
+            android:screenOrientation="sensorLandscape"
             android:windowSoftInputMode="stateAlwaysHidden|adjustNothing"
             android:turnScreenOn="true" />
         <activity
             android:name="app.lsx4.android.SettingsActivity"
             android:exported="false"
-            android:configChanges="keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
-            android:screenOrientation="portrait" />
+            android:configChanges="keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode" />
+        <activity
+            android:name="app.lsx4.android.MenuSectionActivity"
+            android:exported="false" />
+        <activity
+            android:name="app.lsx4.android.CommunityRecognitionActivity"
+            android:exported="false" />
+        <activity
+            android:name="app.lsx4.android.CommunityMembersActivity"
+            android:exported="false" />
+        <activity
+            android:name="app.lsx4.android.DeviceInfoActivity"
+            android:process=":deviceinfo"
+            android:exported="false" />
         <activity
             android:name="app.lsx4.android.OverlayEditorActivity"
             android:exported="false"
             android:process=":game"
             android:configChanges="keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
-            android:screenOrientation="landscape" />
+            android:screenOrientation="sensorLandscape" />
         <activity
             android:name="app.lsx4.android.VulkanDriverProbeActivity"
             android:exported="false"
@@ -74,28 +109,13 @@
             android:hardwareAccelerated="false"
             android:process=":driverprobe"
             android:theme="@style/DriverProbeTheme" />
-        <provider
-            android:name="app.lsx4.android.CaptureFileProvider"
-            android:authorities="${applicationId}.captures"
+        <activity
+            android:name="app.lsx4.android.VulkanHardwareProbeActivity"
             android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/capture_file_paths" />
-        </provider>
-        <provider
-            android:name="app.lsx4.android.SettingsProvider"
-            android:authorities="${applicationId}.settings"
-            android:exported="false" />
-        <provider
-            android:name="app.lsx4.android.GameSessionProvider"
-            android:authorities="${applicationId}.game-session"
-            android:exported="false" />
-        <service
-            android:name="app.lsx4.android.GameCaptureService"
-            android:exported="false"
-            android:process=":game"
-            android:foregroundServiceType="mediaProjection" />
+            android:excludeFromRecents="true"
+            android:hardwareAccelerated="false"
+            android:process=":hardwareprobe"
+            android:theme="@style/DriverProbeTheme" />
         <receiver
             android:name="app.lsx4.android.ProofMetricsReceiver"
             android:exported="true"
@@ -113,17 +133,5 @@
                 <action android:name="app.lsx4.android.SELECT_IMPORTED_VULKAN_DRIVER" />
             </intent-filter>
         </receiver>
-        <activity
-            android:name="app.lsx4.android.MenuSectionActivity"
-            android:exported="false" />
-        <activity
-            android:name="app.lsx4.android.DeviceInfoActivity"
-            android:process=":deviceinfo"
-            android:exported="false" />
-        <activity
-            android:name="app.lsx4.android.CompatibilityReportActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:configChanges="orientation|screenSize|keyboardHidden" />
     </application>
 </manifest>

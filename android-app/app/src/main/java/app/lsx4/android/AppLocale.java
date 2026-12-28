@@ -9,12 +9,14 @@ import android.os.LocaleList;
 import java.util.Locale;
 
 final class AppLocale {
-    static final String[] TAGS = {"en", "es", "fr", "de", "ru", "zh-CN"};
+
+    static final String[] TAGS = {"en", "es", "fr", "de", "pt-BR", "ru", "zh-CN"};
     static final String[] NATIVE_LABELS = {
             "🇬🇧 English",
             "🇪🇸 Español",
             "🇫🇷 Français",
             "🇩🇪 Deutsch",
+            "🇧🇷 Português (Brasil)",
             "🇷🇺 Русский",
             "🇨🇳 中文"
     };
@@ -25,7 +27,7 @@ final class AppLocale {
     }
 
     static Context wrap(Context base) {
-        String tag = ProcessSafePreferences.get(base)
+        String tag = base.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getString(KEY, "en");
         Locale locale = Locale.forLanguageTag(tag);
         Locale.setDefault(locale);
@@ -36,7 +38,7 @@ final class AppLocale {
     }
 
     static String selectedTag(Context context) {
-        return ProcessSafePreferences.get(context)
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getString(KEY, "en");
     }
 
@@ -55,7 +57,7 @@ final class AppLocale {
             position = 0;
         }
         String tag = TAGS[position];
-        ProcessSafePreferences.get(context).edit()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putString(KEY, tag)
                 .commit();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

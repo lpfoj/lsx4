@@ -10,7 +10,6 @@
 #include <dlfcn.h>
 
 #include <algorithm>
-#include <array>
 #include <atomic>
 #include <cerrno>
 #include <cstring>
@@ -43,7 +42,8 @@ constexpr std::uint32_t kKnownConfigureFlags =
     LSX4_FEX_CONFIG_PERSISTENT_RIP_SEED_AB |
     LSX4_FEX_CONFIG_PRESERVE_TERMINAL_THUNK_DYNAMIC_REGS_AB |
     LSX4_FEX_CONFIG_PRESERVE_TYPED_TIME_COMMON_FRAME_AB |
-    LSX4_FEX_CONFIG_PRESERVE_ZERO_DEFERRED_PROMOTION_RMW_AB;
+    LSX4_FEX_CONFIG_PRESERVE_ZERO_DEFERRED_PROMOTION_RMW_AB |
+    LSX4_FEX_CONFIG_JIT_DIRTY_PAGES_AB;
 
 constexpr std::uint32_t kRequiredLifetimeFlags =
     LSX4_FEX_LIFETIME_PROCESS_RESIDENT | LSX4_FEX_LIFETIME_ACTIVATE_ONCE |
@@ -136,12 +136,19 @@ using DeferredWriteEpochConfigureFn = std::int32_t (*)(const DeferredWriteEpochC
 using DeferredWriteEpochArmCurrentFn = std::int32_t (*)(std::uint64_t) noexcept;
 using DeferredWriteEpochKickOwnerFn = std::int32_t (*)(std::int64_t) noexcept;
 std::atomic<ExactStoreWatchConfigureFn> g_exact_store_watch_configure{};
+using DirtyPagesConfigureFn = std::int32_t (*)(std::uint8_t*, std::uint32_t) noexcept;
+std::atomic<DirtyPagesConfigureFn> g_dirty_pages_configure{};
+using DirtyPagesConfigureV2Fn = std::int32_t (*)(std::uint8_t*, std::uint32_t, std::uint32_t) noexcept;
+std::atomic<DirtyPagesConfigureV2Fn> g_dirty_pages_configure_v2{};
+std::atomic<DirtyPagesConfigureV2Fn> g_dirty_pages_configure_v3{};
 std::atomic<ExactStoreWatchTakeFn> g_exact_store_watch_take{};
 std::atomic<GuestStoreTraceTakeFn> g_guest_store_trace_take{};
 std::atomic<ProofMetricsQueryFn> g_proof_metrics_query{};
 std::atomic<DeferredWriteEpochConfigureFn> g_deferred_write_epoch_configure{};
 std::atomic<DeferredWriteEpochArmCurrentFn> g_deferred_write_epoch_arm_current{};
 std::atomic<DeferredWriteEpochKickOwnerFn> g_deferred_write_epoch_kick_owner{};
+using ReadCallbackScratchFn = std::int32_t (*)(std::uint64_t, void*, std::uint64_t) noexcept;
+std::atomic<ReadCallbackScratchFn> g_read_callback_scratch{};
 
 std::string CopyString(const char* value) {
     return value != nullptr ? value : "";
@@ -460,6 +467,18 @@ bool Preflight(const PreflightRequest& request) noexcept {
     g_exact_store_watch_take.store(reinterpret_cast<ExactStoreWatchTakeFn>(dlsym(
                                        state.handle, "lsx4_fex_backend_exact_store_watch_take_v1")),
                                    std::memory_order_release);
+    g_dirty_pages_configure.store(
+        reinterpret_cast<DirtyPagesConfigureFn>(
+            dlsym(state.handle, "lsx4_fex_backend_dirty_pages_configure_v1")),
+        std::memory_order_release);
+    g_dirty_pages_configure_v2.store(
+        reinterpret_cast<DirtyPagesConfigureV2Fn>(
+            dlsym(state.handle, "lsx4_fex_backend_dirty_pages_configure_v2")),
+        std::memory_order_release);
+    g_dirty_pages_configure_v3.store(
+        reinterpret_cast<DirtyPagesConfigureV2Fn>(
+            dlsym(state.handle, "lsx4_fex_backend_dirty_pages_configure_v3")),
+        std::memory_order_release);
     g_guest_store_trace_take.store(reinterpret_cast<GuestStoreTraceTakeFn>(dlsym(
                                        state.handle, "lsx4_fex_backend_guest_store_trace_take_v1")),
                                    std::memory_order_release);
@@ -478,6 +497,10 @@ bool Preflight(const PreflightRequest& request) noexcept {
     g_deferred_write_epoch_kick_owner.store(
         reinterpret_cast<DeferredWriteEpochKickOwnerFn>(
             dlsym(state.handle, "lsx4_fex_backend_deferred_write_epoch_kick_owner_v1")),
+        std::memory_order_release);
+    g_read_callback_scratch.store(
+        reinterpret_cast<ReadCallbackScratchFn>(
+            dlsym(state.handle, "lsx4_fex_backend_read_callback_scratch_v1")),
         std::memory_order_release);
     const auto get_api = reinterpret_cast<Lsx4FexGetBackendApiV3Fn>(
         dlsym(state.handle, LSX4_FEX_BACKEND_GET_API_V3_SYMBOL));
@@ -527,10 +550,10 @@ bool Preflight(const PreflightRequest& request) noexcept {
         Fail(state, LSX4_FEX_STATUS_INVALID_ARGUMENT, "relaxed-memory-ab-requires-software-tso");
         return false;
     }
-    static constexpr std::array memory_model_suffixes{
-        "", "-ab-mtso0", "-ab-vtso0", "-ab-vm-tso0"};
-    const auto memory_model_index = (unsigned(relax_vector) << 1u) | unsigned(relax_memcpy);
-    const char* const memory_model_suffix = memory_model_suffixes[memory_model_index];
+    const char* const memory_model_suffix =
+        relax_vector && relax_memcpy
+            ? "-ab-vm-tso0"
+            : (relax_vector ? "-ab-vtso0" : (relax_memcpy ? "-ab-mtso0" : ""));
     const char* const multiblock_suffix =
         (request.configure_flags & LSX4_FEX_CONFIG_EXACT_MULTIBLOCK_AB) != 0
             ? "-ab-mb1"
@@ -544,9 +567,11 @@ bool Preflight(const PreflightRequest& request) noexcept {
     std::ostringstream cpu_policy_suffix;
     cpu_policy_suffix << "-cpu-" << std::hex << std::setw(16)
                       << std::setfill('0') << request.cpu_tuning.identity;
+    const char* const dirty_pages_suffix =
+        (request.configure_flags & LSX4_FEX_CONFIG_JIT_DIRTY_PAGES_AB) != 0 ? "-ab-dirty1" : "";
     const std::string effective_cache_namespace =
         request.cache_namespace + memory_model_suffix + multiblock_suffix + maxinst_suffix +
-        persistent_rip_seed_suffix + cpu_policy_suffix.str() +
+        persistent_rip_seed_suffix + dirty_pages_suffix + cpu_policy_suffix.str() +
         (hardware_tso ? "-sm-hwtso" : "-sm-swtso");
     Lsx4FexConfigureRequestV3 configure{};
     configure.struct_size = sizeof(configure);
@@ -761,6 +786,31 @@ bool ConfigureExactStoreWatch(const std::uint64_t begin, const std::uint64_t end
     return configure != nullptr && configure(begin, end, flags) == 0;
 }
 
+bool ConfigureDirtyPages(std::uint8_t* const table, const std::uint32_t flags) noexcept {
+    if (g_signal_safe_active_api.load(std::memory_order_acquire) == nullptr) {
+        return false;
+    }
+    const auto configure = g_dirty_pages_configure.load(std::memory_order_acquire);
+    return configure != nullptr && configure(table, flags) == 0;
+}
+bool ConfigureDirtyPagesV2(std::uint8_t* const table, const std::uint32_t flags,
+                           const std::uint32_t stride_shift) noexcept {
+    if (g_signal_safe_active_api.load(std::memory_order_acquire) == nullptr) {
+        return false;
+    }
+    const auto configure = g_dirty_pages_configure_v2.load(std::memory_order_acquire);
+    return configure != nullptr && configure(table, flags, stride_shift) == 0;
+}
+
+bool ConfigureDirtyPagesV3(std::uint8_t* const table, const std::uint32_t flags,
+                           const std::uint32_t table_count) noexcept {
+    if (g_signal_safe_active_api.load(std::memory_order_acquire) == nullptr) {
+        return false;
+    }
+    const auto configure = g_dirty_pages_configure_v3.load(std::memory_order_acquire);
+    return configure != nullptr && configure(table, flags, table_count) == 0;
+}
+
 int TakeExactStoreWatchHit(ExactStoreWatchHit& hit) noexcept {
     if (g_signal_safe_active_api.load(std::memory_order_acquire) == nullptr) {
         return -1;
@@ -825,6 +875,16 @@ int KickDeferredWriteEpochOwner(const std::int64_t host_tid) noexcept {
     }
     const auto kick = g_deferred_write_epoch_kick_owner.load(std::memory_order_acquire);
     return kick != nullptr ? kick(host_tid) : LSX4_FEX_STATUS_NOT_FOUND;
+}
+
+bool ReadCurrentCallbackScratch(const std::uint64_t address, void* const destination,
+                                   const std::uint64_t size) noexcept {
+    if (address == 0 || destination == nullptr || size == 0 ||
+        g_signal_safe_active_api.load(std::memory_order_acquire) == nullptr) {
+        return false;
+    }
+    const auto read = g_read_callback_scratch.load(std::memory_order_acquire);
+    return read != nullptr && read(address, destination, size) == LSX4_FEX_STATUS_OK;
 }
 
 }

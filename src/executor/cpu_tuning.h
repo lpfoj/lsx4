@@ -374,12 +374,6 @@ inline bool ParseUnsigned(const std::string_view text, std::uint32_t& value) {
     return true;
 }
 
-template <auto Member>
-inline void AssignProfileEnum(ProfileV1& profile, const std::uint32_t value) noexcept {
-    using Value = std::remove_reference_t<decltype(profile.*Member)>;
-    profile.*Member = static_cast<Value>(value);
-}
-
 inline bool LoadFromFile(const std::filesystem::path& path, ProfileV1& output,
                          std::string* error = nullptr) {
     std::ifstream input(path);
@@ -411,41 +405,32 @@ inline bool LoadFromFile(const std::filesystem::path& path, ProfileV1& output,
         {"per_game_profile", &output.per_game_profile},
         {"auto_game_db", &output.auto_game_db},
     };
-    struct EnumField {
-        std::string_view name;
-        void (*assign)(ProfileV1&, std::uint32_t) noexcept;
-    };
-    static constexpr std::array enum_fields{
-        EnumField{"preset", AssignProfileEnum<&ProfileV1::preset>},
-        EnumField{"execution_mode", AssignProfileEnum<&ProfileV1::execution_mode>},
-        EnumField{"fast_memory", AssignProfileEnum<&ProfileV1::fast_memory>},
-        EnumField{"memory_manager", AssignProfileEnum<&ProfileV1::memory_manager>},
-        EnumField{"persistent_cache", AssignProfileEnum<&ProfileV1::persistent_cache>},
-        EnumField{"function_replacements", AssignProfileEnum<&ProfileV1::function_replacements>},
-        EnumField{"cycle_skip", AssignProfileEnum<&ProfileV1::cycle_skip>},
-        EnumField{"idle_loop_skip", AssignProfileEnum<&ProfileV1::idle_loop_skip>},
-        EnumField{"wait_loop_detection", AssignProfileEnum<&ProfileV1::wait_loop_detection>},
-        EnumField{"spin_loop_detection", AssignProfileEnum<&ProfileV1::spin_loop_detection>},
-        EnumField{"jit_block_size", AssignProfileEnum<&ProfileV1::jit_block_size>},
-        EnumField{"fp_accuracy", AssignProfileEnum<&ProfileV1::fp_accuracy>},
-        EnumField{"atomics", AssignProfileEnum<&ProfileV1::atomics>},
-        EnumField{"jit_feature_mask", AssignProfileEnum<&ProfileV1::jit_feature_mask>},
-        EnumField{"scheduler", AssignProfileEnum<&ProfileV1::scheduler>},
-        EnumField{"cpu_gpu_sync", AssignProfileEnum<&ProfileV1::cpu_gpu_sync>},
-        EnumField{"hle_mode", AssignProfileEnum<&ProfileV1::hle_mode>},
-    };
-    auto assign_enum = [&](const std::string_view key, const std::uint32_t value) {
-        const auto field = std::find_if(enum_fields.begin(), enum_fields.end(),
-            [&](const EnumField& candidate) { return candidate.name == key; });
-        if (field == enum_fields.end()) return false;
-        field->assign(output, value);
+    auto assign_enum = [&](const std::string& key, const std::uint32_t value) {
+        if (key == "preset") output.preset = static_cast<Preset>(value);
+        else if (key == "execution_mode") output.execution_mode = static_cast<ExecutionMode>(value);
+        else if (key == "fast_memory") output.fast_memory = static_cast<FastMemoryMode>(value);
+        else if (key == "memory_manager") output.memory_manager = static_cast<MemoryManagerMode>(value);
+        else if (key == "persistent_cache") output.persistent_cache = static_cast<PersistentCacheMode>(value);
+        else if (key == "function_replacements") output.function_replacements = static_cast<Aggressiveness>(value);
+        else if (key == "cycle_skip") output.cycle_skip = static_cast<CycleSkipMode>(value);
+        else if (key == "idle_loop_skip") output.idle_loop_skip = static_cast<Aggressiveness>(value);
+        else if (key == "wait_loop_detection") output.wait_loop_detection = static_cast<Aggressiveness>(value);
+        else if (key == "spin_loop_detection") output.spin_loop_detection = static_cast<Aggressiveness>(value);
+        else if (key == "jit_block_size") output.jit_block_size = static_cast<BlockSizeMode>(value);
+        else if (key == "fp_accuracy") output.fp_accuracy = static_cast<FpAccuracyMode>(value);
+        else if (key == "atomics") output.atomics = static_cast<AtomicMode>(value);
+        else if (key == "jit_feature_mask") output.jit_feature_mask = static_cast<FeatureMaskMode>(value);
+        else if (key == "scheduler") output.scheduler = static_cast<SchedulerMode>(value);
+        else if (key == "cpu_gpu_sync") output.cpu_gpu_sync = static_cast<CpuGpuSyncMode>(value);
+        else if (key == "hle_mode") output.hle_mode = static_cast<HleMode>(value);
+        else return false;
         return true;
     };
     std::string line;
     std::uint32_t line_number{};
     while (std::getline(input, line)) {
         ++line_number;
-        if (line.empty() || std::string_view{"#;["}.find(line.front()) != std::string_view::npos) continue;
+        if (line.empty() || line[0] == '#' || line[0] == ';' || line[0] == '[') continue;
         const auto separator = line.find('=');
         if (separator == std::string::npos) continue;
         const std::string key = line.substr(0, separator);
@@ -482,6 +467,17 @@ inline bool ConfigureFromRuntimeRoot(const std::filesystem::path& root,
 inline ProfileV1 Get() noexcept {
     std::lock_guard lock(ProfileMutex());
     return MutableProfile();
+}
+
+
+
+inline bool TryGet(ProfileV1& output) noexcept {
+    const std::unique_lock lock(ProfileMutex(), std::try_to_lock);
+    if (!lock.owns_lock()) {
+        return false;
+    }
+    output = MutableProfile();
+    return true;
 }
 
 

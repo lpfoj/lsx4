@@ -1,0 +1,15 @@
+<resources>
+    <string name="graphics_auto_profile">自动图形配置</string>
+    <string name="graphics_auto_summary">Auto：%1$s。保留手动设置和各游戏配置。</string>
+    <string name="graphics_auto_low">低，544p 渲染 / 720p 输出</string>
+    <string name="graphics_auto_medium">中，544p 渲染 / 720p 输出</string>
+    <string name="graphics_auto_unchanged">默认，544p 渲染 / 720p 输出</string>
+    <string name="graphics_auto_manual_driver">已选择手动驱动，保留已保存的画质</string>
+    <string name="graphics_auto_probe_unavailable">无法识别设备，将使用现有设置。</string>
+    <string name="driver_auto_system">Auto（系统，尚无经验证更快的替代驱动）</string>
+    <string name="driver_builtin_experimental">%1$s（内置，实验性）</string>
+    <string name="driver_licenses">驱动许可证</string>
+    <string name="driver_license_next">下一页</string>
+    <string name="driver_license_previous">上一页</string>
+    <string name="driver_licenses_unavailable">此版本中没有可用的许可证文本。</string>
+</resources>

@@ -31,7 +31,8 @@ class ProgramHotCallScopeTlsHoistContractTests(unittest.TestCase):
         self.assertRegex(
             refresh,
             re.compile(
-                r"refresh_runtime_info,\s+call_scope_program_hot_state"
+                r"refresh_runtime_info\s*&&\s*!prebuilt_runtime_info,\s+"
+                r"call_scope_program_hot_state"
             ),
         )
 

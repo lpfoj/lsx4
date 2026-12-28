@@ -18,8 +18,12 @@ compile_commands.json
 *.profraw
 *.tmp
 *.bak
+*.rejected-*
+/ampr-input.bin
 out/
 .cache/
+__pycache__/
+*.py[cod]
 .codex-tmp/
 
 target/
@@ -32,3 +36,14 @@ target/
 .DS_Store
 
 src/common/scm_rev.cpp
+
+**/.dart_tool/
+**/.android/
+**/.ios/
+**/.flutter-plugins-dependencies
+**/google-services.json
+**/GoogleService-Info.plist
+*.jks
+*.keystore
+*.p12
+*.mobileprovision

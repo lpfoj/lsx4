@@ -1,0 +1,14 @@
+<resources>
+    <string name="retro_import_ps1">导入 PS1 游戏</string>
+    <string name="retro_import_psp">导入 PSP 游戏</string>
+    <string name="retro_import_bios">导入 PS1 BIOS</string>
+    <string name="retro_import_hint">请选择一个游戏。对于 CUE/BIN，请同时选择 CUE 和所有轨道文件，或选择它们所在的文件夹。文件将复制到 Gold。请使用您自己合法获取的文件。</string>
+    <string name="retro_select_files">选择文件</string>
+    <string name="retro_select_folder">选择文件夹</string>
+    <string name="retro_importing">正在导入文件…</string>
+    <string name="retro_imported">导入完成</string>
+    <string name="retro_import_failed">导入失败。请检查格式、可用空间以及是否选择了所有光盘轨道。</string>
+    <string name="retro_loading">正在加载游戏…</string>
+    <string name="retro_launch_failed">无法启动游戏。请检查镜像和轨道。部分 PS1 游戏需要您自己的 PS1 BIOS，可从游戏库菜单导入。</string>
+    <string name="retro_analog">左模拟摇杆</string>
+</resources>

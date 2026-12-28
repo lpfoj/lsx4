@@ -1,0 +1,16 @@
+<resources>
+    <string name="public_report_title">Spielergebnis melden</string>
+    <string name="public_report_platform_note">Öffentliche Spielberichte unterstützen derzeit PS4 und PS5.</string>
+    <string name="public_report_notes">Beschreibe Gameplay, Leistung oder das Problem kurz (10 bis 1200 Zeichen).</string>
+    <string name="public_report_consent">Spiel, Gerätemodell, App-Version, Ergebnis und Kommentar auf lsx45.app veröffentlichen. Keine Protokolle, Spielstände oder eindeutigen Gerätekennungen werden gesendet.</string>
+    <string name="public_report_privacy">Datenschutzerklärung lesen</string>
+    <string name="public_report_send">Öffentlichen Bericht senden</string>
+    <string name="public_report_sending">Wird gesendet…</string>
+    <string name="public_report_required">Wähle ein Ergebnis, schreibe mindestens 10 Zeichen und stimme der Veröffentlichung zu.</string>
+    <string name="public_report_failed">Der Bericht konnte nicht bestätigt werden. Prüfe vor einem erneuten Versuch die Community-Berichte; die Verbindung kann nach dem Speichern unterbrochen worden sein.</string>
+    <string name="public_report_sent">Bericht veröffentlicht</string>
+    <string name="public_report_sent_note">Dein Bericht erscheint unter Community reports, getrennt von der geprüften Liste. Der private Löschschlüssel wird auf diesem Telefon gespeichert. Bewahre eine Kopie auf, um den Bericht über einen anderen Browser zu löschen.</string>
+    <string name="public_report_view">Auf der Website ansehen</string>
+    <string name="public_report_copy_key">Löschschlüssel kopieren</string>
+    <string-array name="public_report_results"><item>Beobachtetes Ergebnis wählen</item><item>Spielbar</item><item>Niedrige FPS</item><item>Nicht spielbar</item><item>Im Spiel, Spielbarkeit noch nicht bestätigt</item></string-array>
+</resources>

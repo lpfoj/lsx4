@@ -1,0 +1,12 @@
+[
+  {
+    "path": "src/deferred_signal_protocol.h",
+    "before": "0a77b684eb66595eb4c3d58f9f08222b2ac8726b10d3fdb8aa76fc6452b4b025",
+    "after": "491da70c1f82d9106f7a648985a3ffcc460593bccc7bb6d49e50fa60d82bd1c8"
+  },
+  {
+    "path": "src/fex_context_bridge.cpp",
+    "before": "f52c3aa5b359eaef3dbfe14ac46df47549bc7cb110aedfdfed6386a7efd8cf84",
+    "after": "4cdfe32fbaa0072b406b795f5a96ad28a27e9eea78ac2124b481d3ad656e7df1"
+  }
+]

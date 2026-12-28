@@ -1,0 +1,567 @@
+{
+  "reference": "AMD Mesa AddrLib CI, exact local source identities recorded in oracle/source-hashes.json; FNV1a over little-endian uint64 byte offsets.",
+  "fixtures": [
+    {
+      "tile": 14,
+      "bpp": 8,
+      "pow2": 1,
+      "size": [
+        256,
+        128,
+        9
+      ],
+      "pitch": 256,
+      "levels": [
+        {
+          "extent": [
+            256,
+            128,
+            16
+          ],
+          "size": 524288,
+          "micro": false,
+          "checked": 4096,
+          "hash": "18312142087452878156"
+        },
+        {
+          "extent": [
+            128,
+            64,
+            4
+          ],
+          "size": 32768,
+          "micro": true,
+          "checked": 32768,
+          "hash": "11785021301917924133"
+        },
+        {
+          "extent": [
+            64,
+            32,
+            2
+          ],
+          "size": 4096,
+          "micro": true,
+          "checked": 4096,
+          "hash": "600018193149555749"
+        },
+        {
+          "extent": [
+            32,
+            16,
+            1
+          ],
+          "size": 512,
+          "micro": true,
+          "checked": 512,
+          "hash": "8004211142865431333"
+        },
+        {
+          "extent": [
+            32,
+            8,
+            1
+          ],
+          "size": 256,
+          "micro": true,
+          "checked": 256,
+          "hash": "12204375073217930021"
+        },
+        {
+          "extent": [
+            32,
+            8,
+            1
+          ],
+          "size": 256,
+          "micro": true,
+          "checked": 256,
+          "hash": "12204375073217930021"
+        },
+        {
+          "extent": [
+            32,
+            8,
+            1
+          ],
+          "size": 256,
+          "micro": true,
+          "checked": 256,
+          "hash": "12204375073217930021"
+        }
+      ]
+    },
+    {
+      "tile": 14,
+      "bpp": 32,
+      "pow2": 0,
+      "size": [
+        193,
+        67,
+        7
+      ],
+      "pitch": 256,
+      "levels": [
+        {
+          "extent": [
+            256,
+            128,
+            7
+          ],
+          "size": 917504,
+          "micro": false,
+          "checked": 4096,
+          "hash": "3025670624964172581"
+        },
+        {
+          "extent": [
+            128,
+            64,
+            4
+          ],
+          "size": 131072,
+          "micro": false,
+          "checked": 32768,
+          "hash": "9720049846372158245"
+        },
+        {
+          "extent": [
+            64,
+            16,
+            1
+          ],
+          "size": 4096,
+          "micro": true,
+          "checked": 1024,
+          "hash": "6436271271728640805"
+        },
+        {
+          "extent": [
+            32,
+            8,
+            1
+          ],
+          "size": 1024,
+          "micro": true,
+          "checked": 256,
+          "hash": "8296301358571338021"
+        },
+        {
+          "extent": [
+            16,
+            8,
+            1
+          ],
+          "size": 512,
+          "micro": true,
+          "checked": 128,
+          "hash": "9975180444168803621"
+        },
+        {
+          "extent": [
+            8,
+            8,
+            1
+          ],
+          "size": 256,
+          "micro": true,
+          "checked": 64,
+          "hash": "10655503871289961253"
+        },
+        {
+          "extent": [
+            8,
+            8,
+            1
+          ],
+          "size": 256,
+          "micro": true,
+          "checked": 64,
+          "hash": "10655503871289961253"
+        }
+      ]
+    },
+    {
+      "tile": 20,
+      "bpp": 16,
+      "pow2": 1,
+      "size": [
+        256,
+        128,
+        9
+      ],
+      "pitch": 256,
+      "levels": [
+        {
+          "extent": [
+            256,
+            128,
+            16
+          ],
+          "size": 1048576,
+          "micro": false,
+          "checked": 4096,
+          "hash": "5260438220407496887"
+        },
+        {
+          "extent": [
+            128,
+            64,
+            4
+          ],
+          "size": 65536,
+          "micro": false,
+          "checked": 32768,
+          "hash": "14205209902211803429"
+        },
+        {
+          "extent": [
+            64,
+            32,
+            4
+          ],
+          "size": 16384,
+          "micro": true,
+          "checked": 8192,
+          "hash": "2858196268393813029"
+        },
+        {
+          "extent": [
+            32,
+            16,
+            4
+          ],
+          "size": 4096,
+          "micro": true,
+          "checked": 2048,
+          "hash": "15658103520463411493"
+        },
+        {
+          "extent": [
+            16,
+            8,
+            4
+          ],
+          "size": 1024,
+          "micro": true,
+          "checked": 512,
+          "hash": "180642708871658277"
+        },
+        {
+          "extent": [
+            8,
+            8,
+            4
+          ],
+          "size": 512,
+          "micro": true,
+          "checked": 256,
+          "hash": "11091637693035889701"
+        },
+        {
+          "extent": [
+            8,
+            8,
+            4
+          ],
+          "size": 512,
+          "micro": true,
+          "checked": 256,
+          "hash": "11091637693035889701"
+        }
+      ]
+    },
+    {
+      "tile": 20,
+      "bpp": 32,
+      "pow2": 0,
+      "size": [
+        193,
+        67,
+        7
+      ],
+      "pitch": 256,
+      "levels": [
+        {
+          "extent": [
+            256,
+            128,
+            8
+          ],
+          "size": 1048576,
+          "micro": false,
+          "checked": 4096,
+          "hash": "5729562661209460149"
+        },
+        {
+          "extent": [
+            128,
+            64,
+            4
+          ],
+          "size": 131072,
+          "micro": false,
+          "checked": 32768,
+          "hash": "12931168566626712357"
+        },
+        {
+          "extent": [
+            64,
+            16,
+            4
+          ],
+          "size": 16384,
+          "micro": true,
+          "checked": 4096,
+          "hash": "8740972743282755877"
+        },
+        {
+          "extent": [
+            32,
+            8,
+            4
+          ],
+          "size": 4096,
+          "micro": true,
+          "checked": 1024,
+          "hash": "12726484860891263525"
+        },
+        {
+          "extent": [
+            16,
+            8,
+            4
+          ],
+          "size": 2048,
+          "micro": true,
+          "checked": 512,
+          "hash": "15110957440577009189"
+        },
+        {
+          "extent": [
+            8,
+            8,
+            4
+          ],
+          "size": 1024,
+          "micro": true,
+          "checked": 256,
+          "hash": "5614602426368525093"
+        },
+        {
+          "extent": [
+            8,
+            8,
+            4
+          ],
+          "size": 1024,
+          "micro": true,
+          "checked": 256,
+          "hash": "5614602426368525093"
+        }
+      ]
+    },
+    {
+      "tile": 15,
+      "bpp": 32,
+      "pow2": 0,
+      "size": [
+        193,
+        67,
+        7
+      ],
+      "pitch": 256,
+      "levels": [
+        {
+          "extent": [
+            256,
+            128,
+            7
+          ],
+          "size": 917504,
+          "micro": false,
+          "checked": 4096,
+          "hash": "11921806380730324930"
+        },
+        {
+          "extent": [
+            128,
+            64,
+            4
+          ],
+          "size": 131072,
+          "micro": false,
+          "checked": 32768,
+          "hash": "14090906350295769893"
+        },
+        {
+          "extent": [
+            64,
+            16,
+            1
+          ],
+          "size": 4096,
+          "micro": true,
+          "checked": 1024,
+          "hash": "6436271271728640805"
+        },
+        {
+          "extent": [
+            32,
+            8,
+            1
+          ],
+          "size": 1024,
+          "micro": true,
+          "checked": 256,
+          "hash": "8296301358571338021"
+        },
+        {
+          "extent": [
+            16,
+            8,
+            1
+          ],
+          "size": 512,
+          "micro": true,
+          "checked": 128,
+          "hash": "9975180444168803621"
+        },
+        {
+          "extent": [
+            8,
+            8,
+            1
+          ],
+          "size": 256,
+          "micro": true,
+          "checked": 64,
+          "hash": "10655503871289961253"
+        },
+        {
+          "extent": [
+            8,
+            8,
+            1
+          ],
+          "size": 256,
+          "micro": true,
+          "checked": 64,
+          "hash": "10655503871289961253"
+        }
+      ]
+    },
+    {
+      "tile": 15,
+      "bpp": 32,
+      "pow2": 0,
+      "size": [
+        32,
+        32,
+        32
+      ],
+      "pitch": 128,
+      "levels": [
+        {
+          "extent": [
+            128,
+            64,
+            32
+          ],
+          "size": 1048576,
+          "micro": false,
+          "checked": 262144,
+          "hash": "14024711281619653925"
+        }
+      ]
+    }
+  ],
+  "configs": [
+    {
+      "tile": 14,
+      "BITS_PER_PIXEL": 8,
+      "NUM_SAMPLES": 1,
+      "ARRAY_MODE": 4,
+      "MICRO_TILE_MODE": 1,
+      "MICRO_TILE_THICKNESS": 1,
+      "PIPE_CONFIG": 12,
+      "BANK_WIDTH": 1,
+      "BANK_HEIGHT": 4,
+      "NUM_BANKS": 16,
+      "NUM_BANK_BITS": 4,
+      "TILE_SPLIT_BYTES": 256,
+      "MACRO_TILE_ASPECT": 4
+    },
+    {
+      "tile": 14,
+      "BITS_PER_PIXEL": 32,
+      "NUM_SAMPLES": 1,
+      "ARRAY_MODE": 4,
+      "MICRO_TILE_MODE": 1,
+      "MICRO_TILE_THICKNESS": 1,
+      "PIPE_CONFIG": 12,
+      "BANK_WIDTH": 1,
+      "BANK_HEIGHT": 1,
+      "NUM_BANKS": 16,
+      "NUM_BANK_BITS": 4,
+      "TILE_SPLIT_BYTES": 512,
+      "MACRO_TILE_ASPECT": 2
+    },
+    {
+      "tile": 15,
+      "BITS_PER_PIXEL": 32,
+      "NUM_SAMPLES": 1,
+      "ARRAY_MODE": 12,
+      "MICRO_TILE_MODE": 1,
+      "MICRO_TILE_THICKNESS": 1,
+      "PIPE_CONFIG": 10,
+      "BANK_WIDTH": 1,
+      "BANK_HEIGHT": 1,
+      "NUM_BANKS": 16,
+      "NUM_BANK_BITS": 4,
+      "TILE_SPLIT_BYTES": 512,
+      "MACRO_TILE_ASPECT": 2
+    },
+    {
+      "tile": 20,
+      "BITS_PER_PIXEL": 16,
+      "NUM_SAMPLES": 1,
+      "ARRAY_MODE": 7,
+      "MICRO_TILE_MODE": 4,
+      "MICRO_TILE_THICKNESS": 4,
+      "PIPE_CONFIG": 12,
+      "BANK_WIDTH": 1,
+      "BANK_HEIGHT": 1,
+      "NUM_BANKS": 16,
+      "NUM_BANK_BITS": 4,
+      "TILE_SPLIT_BYTES": 512,
+      "MACRO_TILE_ASPECT": 2
+    },
+    {
+      "tile": 20,
+      "BITS_PER_PIXEL": 32,
+      "NUM_SAMPLES": 1,
+      "ARRAY_MODE": 7,
+      "MICRO_TILE_MODE": 4,
+      "MICRO_TILE_THICKNESS": 4,
+      "PIPE_CONFIG": 12,
+      "BANK_WIDTH": 1,
+      "BANK_HEIGHT": 1,
+      "NUM_BANKS": 8,
+      "NUM_BANK_BITS": 3,
+      "TILE_SPLIT_BYTES": 1024,
+      "MACRO_TILE_ASPECT": 1
+    }
+  ],
+  "referenceProfile": {
+    "implementation": "Unmodified AMD Mesa AddrLib CI (CiLib)",
+    "chipFamily": "FAMILY_KV (0x7d)",
+    "chipRevision": 1,
+    "gbAddrConfig": 3,
+    "banks": 16,
+    "ranks": 1,
+    "configuration": "Gold AmdGpu tile/macro registers; ordinary 8-pipe profile, no alternate tiling",
+    "referenceSourceDigest": "3a51c1c1d5bcb0b1506e909387b9e73af2b775c2f03df923f567442ea1c0afdc",
+    "provenance": "work/frontier-sweep/megaton-image-layout/{make_permanent_fixtures.py,oracle/source-hashes.json,mip-contract/tests/addr_fixture.log}"
+  }
+}

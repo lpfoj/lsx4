@@ -1,0 +1,32 @@
+{
+  "titles": [
+    {
+      "id": "CUSA00556",
+      "name": "The Last of Us Remastered",
+      "settings": {
+        "android": {
+          "managed_arm_gpu_fast_path": false,
+          "managed_disable_vk_robustness": false,
+          "persistent_jit_cache": true,
+          "managed_vulkan_driver_selection_v2": "system",
+          "managed_vulkan_driver": 0
+        },
+        "ios": {
+          "managed_arm_gpu_fast_path": false
+        }
+      },
+      "note": "Android loses ~85% FPS with the flat shader-memory fast path; the bundled Mesa driver measured 17.7-18.4 FPS against 28-33 on the system driver."
+    },
+    {
+      "id": "CUSA01715",
+      "name": "God of War III Remastered",
+      "settings": {
+        "ios": {
+          "managed_arm_gpu_fast_path": false,
+          "managed_readback_batching": false
+        }
+      },
+      "note": "iOS gowFast profile (128.9914): the ARM GPU fast path crashes AGX; readback batching off."
+    }
+  ]
+}

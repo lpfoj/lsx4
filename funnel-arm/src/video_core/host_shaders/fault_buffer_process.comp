@@ -1,0 +1,48 @@
+// SPDX-FileCopyrightText: Copyright 2024 shadPS4 Emulator Project
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#version 450
+
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+layout(std430, binding = 0) buffer input_buf {
+    uint fault_buffer[];
+};
+
+layout(std430, binding = 1) buffer output_buf {
+    uvec2 download_buffer[];
+};
+layout(std430, binding = 1) buffer output_buf32 {
+    uint download_buffer32[];
+};
+
+void main() {
+    const uint id = gl_GlobalInvocationID.x;
+    if (id >= FAULT_WORDS) {
+        return;
+    }
+
+    uint word = atomicExchange(fault_buffer[id], 0u);
+    const uint base_bit = id * 32u;
+    while (word != 0u) {
+        const uint store_index = atomicAdd(download_buffer32[0], 1u) + 1u;
+        if (store_index >= MAX_PAGE_FAULTS) {
+            return;
+        }
+        const uint bit = findLSB(word);
+        word &= word - 1u;
+        const uint page = base_bit + bit;
+        // Keep the existing little-endian 64-bit address ABI without requiring
+        // shaderInt64 on a GPU whose ordinary guest shaders need only 32 bits.
+#if CACHING_PAGEBITS == 0
+        download_buffer[store_index] = uvec2(page, 0u);
+#elif CACHING_PAGEBITS < 32
+        download_buffer[store_index] =
+            uvec2(page << CACHING_PAGEBITS, page >> (32u - CACHING_PAGEBITS));
+#elif CACHING_PAGEBITS < 64
+        download_buffer[store_index] = uvec2(0u, page << (CACHING_PAGEBITS - 32u));
+#else
+#error CACHING_PAGEBITS must be less than 64
+#endif
+    }
+}

@@ -1,11 +1,7 @@
 package app.lsx4.android;
 
-import android.content.Context;
-import android.content.Intent;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
-import android.provider.Settings;
 
 import java.io.File;
 import java.io.IOException;
@@ -18,23 +14,24 @@ final class SharedGameStorage {
     }
 
     static File gamesDirectory() throws IOException {
+        if (storeDistribution()) {
+            throw new IOException("Shared discovery is unavailable in this distribution");
+        }
         File base = new File(Environment.getExternalStorageDirectory(), COMMON_DIRECTORY)
                 .getCanonicalFile();
         return new File(base, "games").getCanonicalFile();
     }
 
     static boolean hasAccess() {
+        if (storeDistribution()) {
+            return false;
+        }
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.R
                 || Environment.isExternalStorageManager();
     }
 
-    static void requestAccessIfNeeded(Context context) {
-        if (hasAccess()) {
-            return;
-        }
-        Intent intent = new Intent(
-                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                Uri.parse("package:" + context.getPackageName()));
-        context.startActivity(intent);
+    private static boolean storeDistribution() {
+        return "com.jetcalls.lsx4".equals(BuildConfig.APPLICATION_ID)
+                || "com.jetcalls.lsx4.gold".equals(BuildConfig.APPLICATION_ID);
     }
 }

@@ -1,0 +1,8 @@
+Mako==1.4.1
+MarkupSafe==3.0.3
+meson==1.11.1
+ninja==1.13.2
+packaging==26.3
+ply==3.11
+PyYAML==6.0.3
+setuptools==84.0.0

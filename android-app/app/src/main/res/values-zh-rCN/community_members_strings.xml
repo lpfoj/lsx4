@@ -1,0 +1,14 @@
+<resources>
+    <string name="members_title">所有用户</string>
+    <string name="members_intro">已注册的 LSX4 用户。此列表与 iOS 应用共享。</string>
+    <string name="members_empty">暂无注册用户。</string>
+    <string name="members_search">搜索用户</string>
+    <string name="members_no_matches">已加载的用户中没有匹配项。</string>
+    <string name="members_loaded_note">搜索仅包含已加载的用户。加载更多以查看下一页。</string>
+    <string name="members_more">加载更多用户</string>
+    <string name="members_reports">报告数：%1$d</string>
+    <string name="members_unknown">未记录注册所用应用</string>
+    <string name="members_android">Android</string>
+    <string name="members_ios">iOS</string>
+    <string name="members_macos">macOS</string>
+</resources>

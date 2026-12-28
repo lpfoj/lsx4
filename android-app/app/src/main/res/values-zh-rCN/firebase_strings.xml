@@ -1,0 +1,10 @@
+<resources>
+    <string name="firebase_title">错误报告</string>
+    <string name="server_data_title">数据发送</string>
+    <string name="firebase_diagnostics">向 Firebase Crashlytics 发送错误报告</string>
+    <string name="firebase_diagnostics_hint">用于排查启动和图形错误。</string>
+    <string name="firebase_consent">Firebase Crashlytics 错误报告默认开启，之前已关闭的选择会保留。报告包括游戏 ID、启动阶段、设备、GPU、驱动、内存、清理后的错误堆栈及 Firebase 安装/会话标识符。不会发送游戏文件、截图、文件路径或账号资料。可在此处或“设置 > 数据发送”中关闭。Google Firebase 的数据处理详见隐私政策。</string>
+    <string name="firebase_save">继续</string>
+    <string name="firebase_not_now">关闭</string>
+    <string name="firebase_privacy">隐私政策</string>
+</resources>

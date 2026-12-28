@@ -1,0 +1,1379 @@
+diff --git a/src/freedreno/vulkan/tu_cs.cc b/src/freedreno/vulkan/tu_cs.cc
+--- a/src/freedreno/vulkan/tu_cs.cc
++++ b/src/freedreno/vulkan/tu_cs.cc
+@@ -174,7 +174,8 @@
+       tu_bo_init_new(cs->device, NULL, &new_bo, size * sizeof(uint32_t),
+                      (enum tu_bo_alloc_flags)(COND(!cs->writeable,
+                                                    TU_BO_ALLOC_GPU_READ_ONLY) |
+-                                              TU_BO_ALLOC_ALLOW_DUMP),
++                                              TU_BO_ALLOC_ALLOW_DUMP |
++                                              tu_bo_ib_flags(cs->device)),
+                      cs->name);
+    if (result != VK_SUCCESS) {
+       return result;
+diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.cc
+--- a/src/freedreno/vulkan/tu_device.cc
++++ b/src/freedreno/vulkan/tu_device.cc
+@@ -2908,8 +2908,8 @@
+                          ROUND_DOWN_TO(physical_device->va_size, os_page_size));
+    }
+ 
+-   if (TU_DEBUG(BOS))
+-      device->bo_sizes = _mesa_hash_table_create(NULL, _mesa_hash_string, _mesa_key_string_equal);
++   device->bo_sizes =
++      _mesa_hash_table_create(NULL, _mesa_hash_string, _mesa_key_string_equal);
+ 
+    if (physical_device->instance->vk.trace_mode & VK_TRACE_MODE_RMV)
+       tu_memory_trace_init(device);
+@@ -3019,7 +3019,8 @@
+       &device->pipeline_suballoc, device, 128 * 1024,
+       (enum tu_bo_alloc_flags) (TU_BO_ALLOC_GPU_READ_ONLY |
+                                 TU_BO_ALLOC_ALLOW_DUMP |
+-                                TU_BO_ALLOC_INTERNAL_RESOURCE),
++                                TU_BO_ALLOC_INTERNAL_RESOURCE |
++                                tu_bo_ib_flags(device)),
+       "pipeline_suballoc");
+    if (is_kgsl(physical_device->instance)) {
+       tu_bo_suballocator_init(&device->kgsl_profiling_suballoc, device,
+@@ -4551,7 +4552,7 @@
+ 
+    qsort(dyn.data,
+          util_dynarray_num_elements(&dyn, struct tu_debug_bos_entry *),
+-         sizeof(struct tu_debug_bos_entryos_entry *), debug_bos_count_compare);
++         sizeof(struct tu_debug_bos_entry *), debug_bos_count_compare);
+ 
+    util_dynarray_foreach(&dyn, struct tu_debug_bos_entry *, entryp)
+    {
+diff --git a/src/freedreno/vulkan/tu_device.h b/src/freedreno/vulkan/tu_device.h
+--- a/src/freedreno/vulkan/tu_device.h
++++ b/src/freedreno/vulkan/tu_device.h
+@@ -721,4 +721,16 @@
+       flags, NULL, name);
+ }
+ 
++/* Return BO flags necessary for IBs. */
++static inline enum tu_bo_alloc_flags
++tu_bo_ib_flags(struct tu_device *dev)
++{
++   (void)dev; /* TODO don't do this workaround when newer FW comes out */
++   /* All known firmwares have a bug where preemption can cause the wrong IB
++    * contents to be fetched if there is 32B rollover (i.e. the IB crosses a
++    * 4GB boundary). Avoid rollover here to workaround it.
++    */
++   return TU_BO_ALLOC_NO_32B_ROLLOVER;
++}
++
+ #endif /* TU_DEVICE_H */
+diff --git a/src/freedreno/vulkan/tu_image.cc b/src/freedreno/vulkan/tu_image.cc
+--- a/src/freedreno/vulkan/tu_image.cc
++++ b/src/freedreno/vulkan/tu_image.cc
+@@ -12,6 +12,7 @@
+ #include "drm-uapi/drm_fourcc.h"
+ 
+ #include "util/format/u_format.h"
++#include "util/log.h"
+ #include "util/u_debug.h"
+ #include "vk_android.h"
+ #include "vk_debug_utils.h"
+@@ -671,6 +672,18 @@
+       ubwc_enabled = false;
+    }
+ 
++   /* Android's app-private loader may only expose the fallback gralloc API.
++    * In that case the imported native buffer has an explicit pitch but no
++    * reliable DRM modifier.  An explicit row pitch without layout metadata
++    * must be treated as linear: disabling UBWC alone still leaves TILE6_3
++    * selected and produces a visible 16-row tile period.  Keep the normal
++    * layout for driver-owned images and for imports with a known modifier.
++    */
++   if (plane_layouts && modifier == DRM_FORMAT_MOD_INVALID) {
++      ubwc_enabled = false;
++      force_linear_tile = true;
++   }
++
+    /* Layout computation begins here */
+    enum a6xx_tile_mode tile_mode = TILE6_3;
+ #if DETECT_OS_LINUX || DETECT_OS_BSD
+@@ -774,6 +787,38 @@
+          assert(plane_layouts); /* can only fail with explicit layout */
+          return vk_error(device, VK_ERROR_INVALID_DRM_FORMAT_MODIFIER_PLANE_LAYOUT_EXT);
+       }
++
++#if defined(LSX4_DIAGNOSTIC_FORCE_QTI_UBWC_SWAPCHAIN)
++      /* D5 imports one exact, independently measured 960x544 SnapAlloc UBWC
++       * layout.  Validate FDL's derived metadata/data placement before the
++       * dma-buf is ever bound so a future layout change fails closed instead
++       * of displaying a subtly shifted compressed image.
++       */
++      if (i == 0 && modifier == DRM_FORMAT_MOD_QCOM_COMPRESSED &&
++          plane_layouts && tu6_plane_count(image->vk.format) == 1 &&
++          plane_layout.offset == 0 && plane_layout.pitch == 3840) {
++         const bool d5_layout_valid =
++            image->vk.extent.width == 960 &&
++            image->vk.extent.height == 544 &&
++            layout->ubwc && layout->tile_mode == TILE6_3 &&
++            layout->ubwc_slices[0].offset == 0 &&
++            layout->ubwc_slices[0].size0 == 12288 &&
++            layout->slices[0].offset == 12288 &&
++            layout->pitch0 == 3840 && layout->size == 2101248;
++         mesa_logi_once("[LSX4_QTI_UBWC_D5_FDL] valid=%d ubwc=%d tile=%u "
++                        "metaOffset=%u metaSize=%u dataOffset=%u pitch=%u "
++                        "size=%llu",
++                        d5_layout_valid, layout->ubwc, layout->tile_mode,
++                        layout->ubwc_slices[0].offset,
++                        layout->ubwc_slices[0].size0,
++                        layout->slices[0].offset, layout->pitch0,
++                        (unsigned long long)layout->size);
++         if (!d5_layout_valid)
++            return vk_error(
++               device,
++               VK_ERROR_INVALID_DRM_FORMAT_MODIFIER_PLANE_LAYOUT_EXT);
++      }
++#endif
+ 
+       if (TU_DEBUG(LAYOUT))
+          fdl_dump_layout(layout);
+diff --git a/src/freedreno/vulkan/tu_knl.h b/src/freedreno/vulkan/tu_knl.h
+--- a/src/freedreno/vulkan/tu_knl.h
++++ b/src/freedreno/vulkan/tu_knl.h
+@@ -29,6 +29,7 @@
+    TU_BO_ALLOC_DMABUF = 1 << 4,
+    TU_BO_ALLOC_SHAREABLE = 1 << 5,
+    TU_BO_ALLOC_IMPLICIT_SYNC = 1 << 6,
++   TU_BO_ALLOC_NO_32B_ROLLOVER = 1 << 7,
+ };
+ 
+ enum tu_mem_sync_op {
+diff --git a/src/freedreno/vulkan/tu_knl_drm.cc b/src/freedreno/vulkan/tu_knl_drm.cc
+--- a/src/freedreno/vulkan/tu_knl_drm.cc
++++ b/src/freedreno/vulkan/tu_knl_drm.cc
+@@ -22,6 +22,11 @@
+                            uint64_t *iova)
+ {
+    *iova = 0;
++
++   if (flags & TU_BO_ALLOC_NO_32B_ROLLOVER)
++      dev->vma.nospan_shift = 32;
++   else
++      dev->vma.nospan_shift = 0;
+ 
+    if (flags & TU_BO_ALLOC_REPLAYABLE) {
+       if (client_iova) {
+diff --git a/src/freedreno/vulkan/tu_knl_kgsl.cc b/src/freedreno/vulkan/tu_knl_kgsl.cc
+--- a/src/freedreno/vulkan/tu_knl_kgsl.cc
++++ b/src/freedreno/vulkan/tu_knl_kgsl.cc
+@@ -295,6 +295,12 @@
+ 
+    if (flags & TU_BO_ALLOC_REPLAYABLE)
+       req.flags |= KGSL_MEMFLAGS_USE_CPU_MAP;
++
++   /* Forcing everything in the first 4GB is overkill, but KGSL cannot place
++    * the IOVA so the IB is otherwise able to straddle the rollover boundary.
++    */
++   if (flags & TU_BO_ALLOC_NO_32B_ROLLOVER)
++      req.flags |= KGSL_MEMFLAGS_FORCE_32BIT;
+ 
+    int ret;
+ 
+@@ -746,6 +752,25 @@
+ timestamp_cmp(uint32_t a, uint32_t b)
+ {
+    return (int32_t) (a - b) >= 0;
++}
++
++static VkResult
++poll_timestamp_safe(struct tu_queue *queue,
++                    uint32_t timestamp)
++{
++   struct kgsl_cmdstream_readtimestamp_ctxtid read = {
++      .context_id = queue->msm_queue_id,
++      .type = KGSL_TIMESTAMP_RETIRED,
++   };
++   const int ret = safe_ioctl(queue->device->fd,
++                              IOCTL_KGSL_CMDSTREAM_READTIMESTAMP_CTXTID,
++                              &read);
++   if (ret) {
++      mesa_loge("TU_KGSL_POLL_TIMESTAMP_ERROR: ctx=%u target=%u errno=%d (%s)",
++                queue->msm_queue_id, timestamp, errno, strerror(errno));
++      return VK_ERROR_UNKNOWN;
++   }
++   return timestamp_cmp(read.timestamp, timestamp) ? VK_SUCCESS : VK_TIMEOUT;
+ }
+ 
+ static uint32_t
+@@ -868,6 +893,15 @@
+       return VK_TIMEOUT;
+ 
+    case KGSL_SYNCOBJ_STATE_TS: {
++      /* KGSL defines a zero WAITTIMESTAMP timeout as an infinite wait, while
++       * Vulkan uses an absolute timeout of zero for a non-blocking poll. In
++       * particular, vkGetSemaphoreCounterValue reaches this path while
++       * garbage-collecting emulated timeline points. Never turn that query
++       * into a GPU completion wait.
++       */
++      if (abs_timeout_ns == 0)
++         return poll_timestamp_safe(s->queue, s->timestamp);
++
+       return wait_timestamp_safe(device->fd, s->queue->msm_queue_id,
+                                  s->timestamp, abs_timeout_ns);
+    }
+@@ -1732,7 +1766,8 @@
+          * KGSL_CTX_STAT_* for the worst reset that happened since the last time it
+          * was queried on that queue.
+          */
+-         uint32_t value = device->queues[i][q].msm_queue_id;
++         const uint32_t context_id = device->queues[i][q].msm_queue_id;
++         uint32_t value = context_id;
+          VkResult status = get_kgsl_prop(device->fd, KGSL_PROP_GPU_RESET_STAT,
+                                        &value, sizeof(value));
+          if (status != VK_SUCCESS)
+@@ -1740,6 +1775,8 @@
+ 
+          if (value != KGSL_CTX_STAT_NO_ERROR &&
+             value != KGSL_CTX_STAT_INNOCENT_CONTEXT_RESET_EXT) {
++            mesa_loge("TU_KGSL_CONTEXT_RESET: family=%u queue=%u ctx=%u status=%u",
++                      i, q, context_id, value);
+             return vk_device_set_lost(&device->vk, "GPU faulted or hung");
+          }
+       }
+diff --git a/src/util/u_gralloc/meson.build b/src/util/u_gralloc/meson.build
+--- a/src/util/u_gralloc/meson.build
++++ b/src/util/u_gralloc/meson.build
+@@ -12,10 +12,16 @@
+   'u_gralloc.c',
+   'u_gralloc_internal.c',
+   'u_gralloc_fallback.c',
++  'u_gralloc_imapper5_stablec.c',
+   'u_gralloc_cros_api.c',
+   'u_gralloc_libdrm.c',
+   'u_gralloc_qcom.c',
+ )
++
++# LSX4 diagnostic D: query the device's mapper v5 stable-C provider through
++# libadrenotools' SPHAL namespace bridge.  This is independent of the platform
++# SDK used by the app-private Mesa build.
++c_args_for_u_gralloc += '-DLSX4_USE_IMAPPER5_STABLEC'
+ 
+ if dep_android_ui.found()
+   files_u_gralloc += files('u_gralloc_imapper5_api.cpp')
+diff --git a/src/util/u_gralloc/u_gralloc.c b/src/util/u_gralloc/u_gralloc.c
+--- a/src/util/u_gralloc/u_gralloc.c
++++ b/src/util/u_gralloc/u_gralloc.c
+@@ -25,6 +25,10 @@
+ } u_grallocs[] = {
+    /* Prefer the CrOS API as it is significantly faster than IMapper4 */
+    {.type = U_GRALLOC_TYPE_CROS, .create = u_gralloc_cros_api_create},
++#ifdef LSX4_USE_IMAPPER5_STABLEC
++   {.type = U_GRALLOC_TYPE_GRALLOC4,
++    .create = u_gralloc_imapper5_stablec_create},
++#endif
+ #ifdef USE_IMAPPER4_METADATA_API
+    {.type = U_GRALLOC_TYPE_GRALLOC4, .create = u_gralloc_imapper_api_create},
+ #endif /* USE_IMAPPER4_METADATA_API */
+diff --git a/src/util/u_gralloc/u_gralloc_imapper5_stablec.c b/src/util/u_gralloc/u_gralloc_imapper5_stablec.c
+new file mode 100644
+--- /dev/null
++++ b/src/util/u_gralloc/u_gralloc_imapper5_stablec.c
+@@ -0,0 +1,994 @@
++/*
++ * Mesa 3-D graphics library
++ *
++ * SPDX-License-Identifier: MIT
++ *
++ * Minimal Android IMapper 5 stable-C client for app-private Vulkan drivers.
++ */
++
++#include "u_gralloc_internal.h"
++
++#include <dlfcn.h>
++#include <errno.h>
++#include <hardware/gralloc.h>
++#include <inttypes.h>
++#include <limits.h>
++#include <stddef.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#include "drm-uapi/drm_fourcc.h"
++#include "util/log.h"
++#include "util/macros.h"
++#include "util/u_atomic.h"
++#include "util/u_memory.h"
++
++enum lsx4_aimapper_error {
++   LSX4_AIMAPPER_ERROR_NONE = 0,
++};
++
++struct lsx4_aimapper_metadata_type {
++   const char *name;
++   int64_t value;
++};
++
++/*
++ * ABI prefix of Android's stable-C AIMapperV5.  Unused function pointers
++ * still occupy their exact slots; the provider-owned structure may be larger.
++ */
++struct lsx4_aimapper_v5_prefix {
++   enum lsx4_aimapper_error (*import_buffer)(
++      const native_handle_t *handle, buffer_handle_t *out_buffer);
++   enum lsx4_aimapper_error (*free_buffer)(buffer_handle_t buffer);
++   void (*get_transport_size)(void);
++   void (*lock)(void);
++   void (*unlock)(void);
++   void (*flush_locked_buffer)(void);
++   void (*reread_locked_buffer)(void);
++   int32_t (*get_metadata)(
++      buffer_handle_t buffer,
++      struct lsx4_aimapper_metadata_type metadata_type,
++      void *dest_buffer, size_t dest_buffer_size);
++   int32_t (*get_standard_metadata)(
++      buffer_handle_t buffer, int64_t standard_metadata_type,
++      void *dest_buffer, size_t dest_buffer_size);
++};
++
++struct lsx4_aimapper_prefix {
++   _Alignas(max_align_t) uint32_t version;
++   struct lsx4_aimapper_v5_prefix v5;
++};
++
++typedef enum lsx4_aimapper_error (*lsx4_load_imapper_fn)(
++   struct lsx4_aimapper_prefix **out_implementation);
++typedef void *(*lsx4_load_sphal_fn)(const char *filename, int flags);
++
++enum {
++   LSX4_AIMAPPER_VERSION_5 = 5,
++   LSX4_METADATA_PIXEL_FORMAT_FOURCC = 7,
++   LSX4_METADATA_PIXEL_FORMAT_MODIFIER = 8,
++   LSX4_METADATA_USAGE = 9,
++   LSX4_METADATA_ALLOCATION_SIZE = 10,
++   LSX4_METADATA_COMPRESSION = 12,
++   LSX4_METADATA_PLANE_LAYOUTS = 15,
++   LSX4_METADATA_MAX_BYTES = 1024 * 1024,
++   LSX4_METADATA_MAX_PLANES = 4,
++   LSX4_METADATA_MAX_LOG_COMPONENTS = 8,
++   LSX4_METADATA_COMPONENT_NAME_BYTES = 96,
++};
++
++#if defined(LSX4_DIAGNOSTIC_FORCE_QTI_UBWC_SWAPCHAIN)
++#define LSX4_QTI_GRALLOC_USAGE_PRIVATE_ALLOC_UBWC (1ULL << 28)
++#define LSX4_QTI_METADATA_NAME "QTI"
++#define LSX4_QTI_METADATA_UBWC 10040
++#define LSX4_QTI_UBWC_PLANE_COMPONENT (-INT64_C(2147483647) - 1)
++#define LSX4_QTI_UBWC_D5_USAGE UINT64_C(0x10000b00)
++#define LSX4_QTI_UBWC_D5_COMPRESSION INT64_C(10)
++#define LSX4_QTI_UBWC_D5_WIDTH 960
++#define LSX4_QTI_UBWC_D5_HEIGHT 544
++#define LSX4_QTI_UBWC_D5_METADATA_SIZE 12288
++#define LSX4_QTI_UBWC_D5_DATA_SIZE 2088960
++#define LSX4_QTI_UBWC_D5_ALLOCATION_SIZE 2101248
++#endif
++
++static const char lsx4_standard_metadata_name[] =
++   "android.hardware.graphics.common.StandardMetadataType";
++
++static const char lsx4_standard_plane_component_name[] =
++   "android.hardware.graphics.common.PlaneLayoutComponentType";
++
++struct lsx4_plane_component_summary {
++   char name[LSX4_METADATA_COMPONENT_NAME_BYTES];
++   int64_t value;
++   int64_t offset_in_bits;
++   int64_t size_in_bits;
++   bool name_truncated;
++};
++
++struct lsx4_plane_layout_summary {
++   int64_t component_count;
++   int64_t values[8];
++   uint64_t standard_component_mask;
++   unsigned vendor_component_count;
++   unsigned captured_component_count;
++   struct lsx4_plane_component_summary
++      components[LSX4_METADATA_MAX_LOG_COMPONENTS];
++};
++
++struct lsx4_plane_layouts_summary {
++   int plane_count;
++   struct lsx4_plane_layout_summary planes[LSX4_METADATA_MAX_PLANES];
++};
++
++struct lsx4_extendable_type_summary {
++   char name[LSX4_METADATA_COMPONENT_NAME_BYTES];
++   int64_t value;
++   bool name_truncated;
++};
++
++struct lsx4_stablec_gralloc {
++   struct u_gralloc base;
++   struct u_gralloc *fallback;
++   void *mapper_library;
++   struct lsx4_aimapper_prefix *mapper;
++   char mapper_name[64];
++};
++
++struct lsx4_metadata_reader {
++   const uint8_t *cursor;
++   size_t remaining;
++   bool valid;
++};
++
++static bool
++lsx4_read_bytes(struct lsx4_metadata_reader *reader, void *out, size_t size)
++{
++   if (!reader->valid || size > reader->remaining) {
++      reader->valid = false;
++      return false;
++   }
++
++   if (out)
++      memcpy(out, reader->cursor, size);
++   reader->cursor += size;
++   reader->remaining -= size;
++   return true;
++}
++
++static bool
++lsx4_read_i64(struct lsx4_metadata_reader *reader, int64_t *out)
++{
++   return lsx4_read_bytes(reader, out, sizeof(*out));
++}
++
++static bool
++lsx4_read_string(struct lsx4_metadata_reader *reader,
++                 char *out, size_t out_size, bool *out_truncated)
++{
++   int64_t encoded_size = 0;
++   if (!lsx4_read_i64(reader, &encoded_size) || encoded_size < 0 ||
++       (uint64_t)encoded_size > reader->remaining) {
++      reader->valid = false;
++      return false;
++   }
++
++   const size_t size = (size_t)encoded_size;
++   if (out_truncated)
++      *out_truncated = out_size == 0 || size >= out_size;
++
++   if (out && out_size > 0) {
++      const size_t copy_size = MIN2(size, out_size - 1);
++      memcpy(out, reader->cursor, copy_size);
++      out[copy_size] = '\0';
++   }
++
++   return lsx4_read_bytes(reader, NULL, size);
++}
++
++static bool
++lsx4_read_metadata_header(struct lsx4_metadata_reader *reader,
++                          int64_t expected_type)
++{
++   int64_t name_size = 0;
++   int64_t actual_type = 0;
++
++   if (!lsx4_read_i64(reader, &name_size) || name_size < 0 ||
++       (uint64_t)name_size != sizeof(lsx4_standard_metadata_name) - 1 ||
++       (uint64_t)name_size > reader->remaining) {
++      reader->valid = false;
++      return false;
++   }
++
++   if (memcmp(reader->cursor, lsx4_standard_metadata_name,
++              sizeof(lsx4_standard_metadata_name) - 1) != 0) {
++      reader->valid = false;
++      return false;
++   }
++
++   if (!lsx4_read_bytes(reader, NULL, (size_t)name_size) ||
++       !lsx4_read_i64(reader, &actual_type) ||
++       actual_type != expected_type) {
++      reader->valid = false;
++      return false;
++   }
++
++   return true;
++}
++
++static int
++lsx4_query_metadata(struct lsx4_stablec_gralloc *gr,
++                    buffer_handle_t buffer, int64_t type,
++                    uint8_t **out_bytes, size_t *out_size)
++{
++   int32_t required =
++      gr->mapper->v5.get_standard_metadata(buffer, type, NULL, 0);
++   if (required <= 0 || required > LSX4_METADATA_MAX_BYTES)
++      return -EINVAL;
++
++   uint8_t *bytes = malloc((size_t)required);
++   if (!bytes)
++      return -ENOMEM;
++
++   int32_t written = gr->mapper->v5.get_standard_metadata(
++      buffer, type, bytes, (size_t)required);
++   if (written <= 0 || written > required) {
++      free(bytes);
++      return -EINVAL;
++   }
++
++   *out_bytes = bytes;
++   *out_size = (size_t)written;
++   return 0;
++}
++
++static int
++lsx4_query_scalar(struct lsx4_stablec_gralloc *gr,
++                  buffer_handle_t buffer, int64_t type,
++                  void *out, size_t scalar_size)
++{
++   uint8_t *bytes = NULL;
++   size_t size = 0;
++   int ret = lsx4_query_metadata(gr, buffer, type, &bytes, &size);
++   if (ret)
++      return ret;
++
++   struct lsx4_metadata_reader reader = {
++      .cursor = bytes,
++      .remaining = size,
++      .valid = true,
++   };
++   if (!lsx4_read_metadata_header(&reader, type) ||
++       !lsx4_read_bytes(&reader, out, scalar_size) ||
++       !reader.valid || reader.remaining != 0)
++      ret = -EINVAL;
++
++   free(bytes);
++   return ret;
++}
++
++#if defined(LSX4_DIAGNOSTIC_FORCE_QTI_UBWC_SWAPCHAIN)
++static int
++lsx4_query_extendable_type(struct lsx4_stablec_gralloc *gr,
++                           buffer_handle_t buffer, int64_t type,
++                           struct lsx4_extendable_type_summary *out)
++{
++   uint8_t *bytes = NULL;
++   size_t size = 0;
++   int ret = lsx4_query_metadata(gr, buffer, type, &bytes, &size);
++   if (ret)
++      return ret;
++
++   memset(out, 0, sizeof(*out));
++   struct lsx4_metadata_reader reader = {
++      .cursor = bytes,
++      .remaining = size,
++      .valid = true,
++   };
++   if (!lsx4_read_metadata_header(&reader, type) ||
++       !lsx4_read_string(&reader, out->name, sizeof(out->name),
++                         &out->name_truncated) ||
++       !lsx4_read_i64(&reader, &out->value) ||
++       !reader.valid || reader.remaining != 0)
++      ret = -EINVAL;
++
++   free(bytes);
++   return ret;
++}
++
++static int
++lsx4_query_vendor_u64(struct lsx4_stablec_gralloc *gr,
++                      buffer_handle_t buffer, const char *name,
++                      int64_t type, uint64_t *out)
++{
++   if (!gr->mapper->v5.get_metadata)
++      return -ENOSYS;
++
++   const struct lsx4_aimapper_metadata_type metadata_type = {
++      .name = name,
++      .value = type,
++   };
++   int32_t required =
++      gr->mapper->v5.get_metadata(buffer, metadata_type, NULL, 0);
++   if (required != (int32_t)sizeof(*out))
++      return -EINVAL;
++
++   uint64_t value = 0;
++   int32_t written = gr->mapper->v5.get_metadata(
++      buffer, metadata_type, &value, sizeof(value));
++   if (written != (int32_t)sizeof(value))
++      return -EINVAL;
++   if (value > 1)
++      return -EINVAL;
++
++   *out = value;
++   return 0;
++}
++
++static bool
++lsx4_component_matches(const struct lsx4_plane_component_summary *component,
++                       const char *name, int64_t value,
++                       int64_t offset_in_bits, int64_t size_in_bits)
++{
++   return !component->name_truncated &&
++          strcmp(component->name, name) == 0 &&
++          component->value == value &&
++          component->offset_in_bits == offset_in_bits &&
++          component->size_in_bits == size_in_bits;
++}
++
++static bool
++lsx4_rgba_components_match(const struct lsx4_plane_layout_summary *plane,
++                           bool metadata_plane)
++{
++   static const int64_t values[] = { 1024, 2048, 4096, 1073741824 };
++
++   const unsigned expected_count = metadata_plane ? 5 : 4;
++   if (plane->component_count != expected_count ||
++       plane->captured_component_count != expected_count ||
++       plane->standard_component_mask != UINT64_C(0x40001c00) ||
++       plane->vendor_component_count != (metadata_plane ? 1 : 0))
++      return false;
++
++   for (unsigned i = 0; i < ARRAY_SIZE(values); i++) {
++      const int64_t offset = metadata_plane ? 0 : (int64_t)i * 8;
++      const int64_t size = metadata_plane ? 0 : 8;
++      if (!lsx4_component_matches(&plane->components[i],
++                                  lsx4_standard_plane_component_name,
++                                  values[i], offset, size))
++         return false;
++   }
++
++   return !metadata_plane ||
++          lsx4_component_matches(&plane->components[4],
++                                 LSX4_QTI_METADATA_NAME,
++                                 LSX4_QTI_UBWC_PLANE_COMPONENT, 0, 0);
++}
++
++static bool
++lsx4_normalize_qti_ubwc_d5(
++   const struct u_gralloc_buffer_handle *hnd,
++   const struct u_gralloc_buffer_basic_info *fallback,
++   uint32_t fourcc, int fourcc_ret,
++   uint64_t modifier, int modifier_ret,
++   uint64_t usage, int usage_ret,
++   uint64_t allocation_size, int allocation_size_ret,
++   const struct lsx4_extendable_type_summary *compression,
++   int compression_ret, uint64_t qti_ubwc, int qti_ubwc_ret,
++   const struct lsx4_plane_layouts_summary *layouts, int layouts_ret,
++   struct u_gralloc_buffer_basic_info *normalized,
++   const char **rejection_reason)
++{
++   *rejection_reason = "metadata-query";
++   if (fourcc_ret || modifier_ret || usage_ret || allocation_size_ret ||
++       compression_ret || qti_ubwc_ret || layouts_ret)
++      return false;
++
++   *rejection_reason = "fallback-layout";
++   if (!hnd || !hnd->handle ||
++       hnd->hal_format != HAL_PIXEL_FORMAT_RGBA_8888 ||
++       hnd->handle->numFds != 2 ||
++       hnd->handle->numInts != 34 ||
++       hnd->handle->data[0] < 0 ||
++       fallback->drm_fourcc != DRM_FORMAT_ABGR8888 ||
++       fallback->num_planes != 1 || fallback->fds[0] != hnd->handle->data[0] ||
++       fallback->offsets[0] != 0 || fallback->strides[0] <= 0)
++      return false;
++
++   *rejection_reason = "zero-drm-description";
++   if (fourcc != 0 || modifier != DRM_FORMAT_MOD_LINEAR)
++      return false;
++
++   *rejection_reason = "usage";
++   if (usage != LSX4_QTI_UBWC_D5_USAGE)
++      return false;
++
++   *rejection_reason = "compression";
++   if (compression->name_truncated ||
++       strcmp(compression->name, LSX4_QTI_METADATA_NAME) != 0 ||
++       compression->value != LSX4_QTI_UBWC_D5_COMPRESSION)
++      return false;
++
++   *rejection_reason = "vendor-ubwc";
++   if (qti_ubwc != 1)
++      return false;
++
++   *rejection_reason = "plane-count";
++   if (layouts->plane_count != 2)
++      return false;
++
++   const struct lsx4_plane_layout_summary *data = &layouts->planes[0];
++   const struct lsx4_plane_layout_summary *metadata = &layouts->planes[1];
++
++   *rejection_reason = "components";
++   if (!lsx4_rgba_components_match(data, false) ||
++       !lsx4_rgba_components_match(metadata, true))
++      return false;
++
++   *rejection_reason = "data-layout";
++   if (data->values[0] != LSX4_QTI_UBWC_D5_METADATA_SIZE ||
++       data->values[1] != 32 ||
++       data->values[2] != fallback->strides[0] ||
++       data->values[3] != LSX4_QTI_UBWC_D5_WIDTH ||
++       data->values[4] != LSX4_QTI_UBWC_D5_HEIGHT ||
++       data->values[5] != LSX4_QTI_UBWC_D5_DATA_SIZE ||
++       data->values[6] != 1 || data->values[7] != 1 ||
++       hnd->pixel_stride != LSX4_QTI_UBWC_D5_WIDTH ||
++       fallback->strides[0] != LSX4_QTI_UBWC_D5_WIDTH * 4)
++      return false;
++
++   *rejection_reason = "metadata-layout";
++   if (metadata->values[0] != 0 || metadata->values[1] != 0 ||
++       metadata->values[2] != 64 ||
++       metadata->values[3] != LSX4_QTI_UBWC_D5_WIDTH ||
++       metadata->values[4] != LSX4_QTI_UBWC_D5_HEIGHT ||
++       metadata->values[5] != LSX4_QTI_UBWC_D5_METADATA_SIZE ||
++       metadata->values[6] != 0 || metadata->values[7] != 0)
++      return false;
++
++   *rejection_reason = "allocation-accounting";
++   if (allocation_size != LSX4_QTI_UBWC_D5_ALLOCATION_SIZE ||
++       (uint64_t)data->values[0] != (uint64_t)metadata->values[5] ||
++       (uint64_t)data->values[5] + (uint64_t)metadata->values[5] !=
++          allocation_size ||
++       (uint64_t)data->values[2] * (uint64_t)data->values[4] !=
++          (uint64_t)data->values[5])
++      return false;
++
++   memset(normalized, 0, sizeof(*normalized));
++   normalized->drm_fourcc = fallback->drm_fourcc;
++   normalized->modifier = DRM_FORMAT_MOD_QCOM_COMPRESSED;
++   normalized->num_planes = 1;
++   normalized->fds[0] = hnd->handle->data[0];
++   normalized->offsets[0] = 0;
++   normalized->strides[0] = (int)data->values[2];
++   *rejection_reason = NULL;
++   return true;
++}
++
++static void
++lsx4_log_qti_ubwc_d5(bool accepted, const char *rejection_reason,
++                      const struct u_gralloc_buffer_basic_info *normalized)
++{
++   static int accepted_count;
++   static int rejected_logged;
++
++   if (accepted) {
++      const int sample = p_atomic_inc_return(&accepted_count);
++      if (sample > 8)
++         return;
++      mesa_logi("[LSX4_QTI_UBWC_D5] accepted sample=%d fourcc=0x%x "
++                "modifier=0x%" PRIx64 " planes=%d fd0=%d offset0=%d "
++                "stride0=%d",
++                sample, normalized->drm_fourcc, normalized->modifier,
++                normalized->num_planes, normalized->fds[0],
++                normalized->offsets[0], normalized->strides[0]);
++   } else {
++      if (p_atomic_cmpxchg(&rejected_logged, 0, 1) != 0)
++         return;
++      mesa_logw("[LSX4_QTI_UBWC_D5] rejected reason=%s; "
++                "refusing ambiguous compressed buffer",
++                rejection_reason ? rejection_reason : "unknown");
++   }
++}
++#endif
++
++static int
++lsx4_query_plane_layouts(struct lsx4_stablec_gralloc *gr,
++                         buffer_handle_t buffer,
++                         const native_handle_t *handle,
++                         struct u_gralloc_buffer_basic_info *out,
++                         struct lsx4_plane_layouts_summary *summary)
++{
++   uint8_t *bytes = NULL;
++   size_t size = 0;
++   int ret = lsx4_query_metadata(
++      gr, buffer, LSX4_METADATA_PLANE_LAYOUTS, &bytes, &size);
++   if (ret)
++      return ret;
++
++   struct lsx4_metadata_reader reader = {
++      .cursor = bytes,
++      .remaining = size,
++      .valid = true,
++   };
++   int64_t plane_count = 0;
++   memset(summary, 0, sizeof(*summary));
++   if (!lsx4_read_metadata_header(&reader, LSX4_METADATA_PLANE_LAYOUTS) ||
++       !lsx4_read_i64(&reader, &plane_count) ||
++       plane_count <= 0 || plane_count > LSX4_METADATA_MAX_PLANES ||
++       handle->numFds <= 0) {
++      ret = -EINVAL;
++      goto finish;
++   }
++
++   summary->plane_count = (int)plane_count;
++   int fd_index = 0;
++   out->num_planes = (int)plane_count;
++   for (int i = 0; i < out->num_planes; i++) {
++      struct lsx4_plane_layout_summary *plane = &summary->planes[i];
++      int64_t component_count = 0;
++      if (!lsx4_read_i64(&reader, &component_count) ||
++          component_count < 0 || component_count > 64) {
++         ret = -EINVAL;
++         goto finish;
++      }
++      plane->component_count = component_count;
++
++      for (int64_t component = 0; component < component_count; component++) {
++         struct lsx4_plane_component_summary scratch = {0};
++         struct lsx4_plane_component_summary *component_summary = &scratch;
++         if (plane->captured_component_count <
++             LSX4_METADATA_MAX_LOG_COMPONENTS) {
++            component_summary =
++               &plane->components[plane->captured_component_count++];
++         }
++
++         if (!lsx4_read_string(&reader, component_summary->name,
++                               sizeof(component_summary->name),
++                               &component_summary->name_truncated) ||
++             !lsx4_read_i64(&reader, &component_summary->value) ||
++             !lsx4_read_i64(&reader,
++                            &component_summary->offset_in_bits) ||
++             !lsx4_read_i64(&reader,
++                            &component_summary->size_in_bits)) {
++            ret = -EINVAL;
++            goto finish;
++         }
++
++         if (!component_summary->name_truncated &&
++             strcmp(component_summary->name,
++                    lsx4_standard_plane_component_name) == 0 &&
++             component_summary->value >= 0) {
++            plane->standard_component_mask |=
++               (uint64_t)component_summary->value;
++         } else {
++            plane->vendor_component_count++;
++         }
++      }
++
++      for (unsigned value = 0; value < ARRAY_SIZE(plane->values); value++) {
++         if (!lsx4_read_i64(&reader, &plane->values[value])) {
++            ret = -EINVAL;
++            goto finish;
++         }
++      }
++
++      const int64_t offset = plane->values[0];
++      const int64_t stride = plane->values[2];
++      if (offset < 0 || offset > INT_MAX ||
++          stride <= 0 || stride > INT_MAX) {
++         ret = -EINVAL;
++         goto finish;
++      }
++
++      out->offsets[i] = (int)offset;
++      out->strides[i] = (int)stride;
++
++      /* offset == 0 on a later plane means a distinct dma-buf. */
++      if (i > 0 && out->offsets[i] == 0)
++         fd_index++;
++      if (fd_index >= handle->numFds) {
++         ret = -EINVAL;
++         goto finish;
++      }
++      out->fds[i] = handle->data[fd_index];
++   }
++
++   if (!reader.valid || reader.remaining != 0)
++      ret = -EINVAL;
++
++finish:
++   free(bytes);
++   return ret;
++}
++
++#if defined(LSX4_DIAGNOSTIC_FORCE_QTI_UBWC_SWAPCHAIN)
++static void
++lsx4_log_qti_ubwc_d4(
++   struct lsx4_stablec_gralloc *gr,
++   const struct u_gralloc_buffer_handle *hnd,
++   const struct u_gralloc_buffer_basic_info *fallback,
++   const struct u_gralloc_buffer_basic_info *mapper_info,
++   uint32_t fourcc, int fourcc_ret,
++   uint64_t modifier, int modifier_ret,
++   uint64_t usage, int usage_ret,
++   uint64_t allocation_size, int allocation_size_ret,
++   const struct lsx4_extendable_type_summary *compression,
++   int compression_ret, uint64_t qti_ubwc, int qti_ubwc_ret,
++   const struct lsx4_plane_layouts_summary *layouts, int layouts_ret)
++{
++   const bool usage_requests_ubwc =
++      usage_ret == 0 &&
++      (usage & LSX4_QTI_GRALLOC_USAGE_PRIVATE_ALLOC_UBWC) != 0;
++   const bool compression_is_qti_ubwc =
++      compression_ret == 0 && !compression->name_truncated &&
++      strcmp(compression->name, LSX4_QTI_METADATA_NAME) == 0 &&
++      compression->value != 0;
++   const bool vendor_confirms_ubwc =
++      qti_ubwc_ret == 0 && qti_ubwc == 1;
++   const bool zero_drm_description =
++      fourcc_ret == 0 && modifier_ret == 0 &&
++      fourcc == 0 && modifier == DRM_FORMAT_MOD_LINEAR;
++
++   /* Do not consume the one-shot on unrelated linear SurfaceView buffers. */
++   if (!usage_requests_ubwc && !compression_is_qti_ubwc &&
++       !vendor_confirms_ubwc)
++      return;
++
++   static int logged;
++   if (p_atomic_cmpxchg(&logged, 0, 1) != 0)
++      return;
++
++   mesa_logi("[LSX4_QTI_UBWC_D4] mapper=%s rawFds=%d rawInts=%d "
++             "halFormat=%d pixelStride=%d "
++             "fallback={fourcc=0x%x modifier=0x%" PRIx64
++             " planes=%d offset0=%d stride0=%d}",
++             gr->mapper_name, hnd->handle->numFds, hnd->handle->numInts,
++             hnd->hal_format, hnd->pixel_stride, fallback->drm_fourcc,
++             fallback->modifier, fallback->num_planes, fallback->offsets[0],
++             fallback->strides[0]);
++   mesa_logi("[LSX4_QTI_UBWC_D4] std={fourcc=0x%x ret=%d "
++             "modifier=0x%" PRIx64 " ret=%d usage=0x%" PRIx64
++             " ret=%d allocation=%" PRIu64 " ret=%d compression={name=%s%s "
++             "value=%" PRId64 " ret=%d}} vendor={QTI:10040=%" PRIu64
++             " ret=%d} evidence={usage=%d compression=%d vendor=%d zeroDrm=%d}",
++             fourcc, fourcc_ret, modifier, modifier_ret, usage, usage_ret,
++             allocation_size, allocation_size_ret,
++             compression_ret == 0 ? compression->name : "<unavailable>",
++             compression_ret == 0 && compression->name_truncated ? "..." : "",
++             compression->value, compression_ret, qti_ubwc, qti_ubwc_ret,
++             usage_requests_ubwc, compression_is_qti_ubwc,
++             vendor_confirms_ubwc, zero_drm_description);
++   mesa_logi("[LSX4_QTI_UBWC_D4] planeLayouts={ret=%d count=%d} "
++             "mapperInfo={planes=%d fourcc=0x%x modifier=0x%" PRIx64 "}",
++             layouts_ret, layouts->plane_count, mapper_info->num_planes,
++             fourcc, modifier);
++
++   for (int plane_index = 0; plane_index < layouts->plane_count;
++        plane_index++) {
++      const struct lsx4_plane_layout_summary *plane =
++         &layouts->planes[plane_index];
++      mesa_logi("[LSX4_QTI_UBWC_D4] plane[%d]={components=%" PRId64
++                " captured=%u stdMask=0x%" PRIx64 " vendorComponents=%u "
++                "offsetBytes=%" PRId64 " sampleIncrementBits=%" PRId64
++                " strideBytes=%" PRId64 " widthSamples=%" PRId64
++                " heightSamples=%" PRId64 " totalSizeBytes=%" PRId64
++                " hSub=%" PRId64 " vSub=%" PRId64 "}",
++                plane_index, plane->component_count,
++                plane->captured_component_count,
++                plane->standard_component_mask,
++                plane->vendor_component_count, plane->values[0],
++                plane->values[1], plane->values[2], plane->values[3],
++                plane->values[4], plane->values[5], plane->values[6],
++                plane->values[7]);
++      for (unsigned component_index = 0;
++           component_index < plane->captured_component_count;
++           component_index++) {
++         const struct lsx4_plane_component_summary *component =
++            &plane->components[component_index];
++         mesa_logi("[LSX4_QTI_UBWC_D4] plane[%d].component[%u]={name=%s%s "
++                   "value=%" PRId64 " offsetBits=%" PRId64
++                   " sizeBits=%" PRId64 "}",
++                   plane_index, component_index, component->name,
++                   component->name_truncated ? "..." : "",
++                   component->value, component->offset_in_bits,
++                   component->size_in_bits);
++      }
++   }
++}
++#endif
++
++static int
++lsx4_stablec_get_buffer_info(struct u_gralloc *gralloc,
++                             struct u_gralloc_buffer_handle *hnd,
++                             struct u_gralloc_buffer_basic_info *out)
++{
++   struct lsx4_stablec_gralloc *gr =
++      (struct lsx4_stablec_gralloc *)gralloc;
++   if (!hnd || !hnd->handle)
++      return -EINVAL;
++
++   /*
++    * Keep the legacy result as a complete per-buffer fallback and fd source.
++    * Commit mapper metadata only after all three required queries validate.
++    */
++   struct u_gralloc_buffer_basic_info fallback_info = {0};
++   int ret =
++      u_gralloc_get_buffer_basic_info(gr->fallback, hnd, &fallback_info);
++   if (ret)
++      return ret;
++
++   struct u_gralloc_buffer_basic_info candidate = fallback_info;
++
++   buffer_handle_t imported = NULL;
++   if (!gr->mapper->v5.import_buffer ||
++       !gr->mapper->v5.free_buffer ||
++       !gr->mapper->v5.get_standard_metadata ||
++       gr->mapper->v5.import_buffer(hnd->handle, &imported) !=
++          LSX4_AIMAPPER_ERROR_NONE ||
++       !imported) {
++      mesa_logw("IMapper5 stable-C could not import native buffer; "
++                "keeping fallback metadata");
++      *out = fallback_info;
++      return 0;
++   }
++
++   uint32_t fourcc = 0;
++   uint64_t modifier = DRM_FORMAT_MOD_INVALID;
++   int fourcc_ret = lsx4_query_scalar(
++      gr, imported, LSX4_METADATA_PIXEL_FORMAT_FOURCC,
++      &fourcc, sizeof(fourcc));
++   int modifier_ret = lsx4_query_scalar(
++      gr, imported, LSX4_METADATA_PIXEL_FORMAT_MODIFIER,
++      &modifier, sizeof(modifier));
++   struct lsx4_plane_layouts_summary layouts = {0};
++   int layouts_ret = lsx4_query_plane_layouts(
++      gr, imported, hnd->handle, &candidate, &layouts);
++
++   ret = fourcc_ret;
++   if (!ret)
++      ret = modifier_ret;
++   if (!ret)
++      ret = layouts_ret;
++
++#if defined(LSX4_DIAGNOSTIC_FORCE_QTI_UBWC_SWAPCHAIN)
++   uint64_t usage = 0;
++   uint64_t allocation_size = 0;
++   uint64_t qti_ubwc = 0;
++   struct lsx4_extendable_type_summary compression = {0};
++   int usage_ret = lsx4_query_scalar(
++      gr, imported, LSX4_METADATA_USAGE, &usage, sizeof(usage));
++   int allocation_size_ret = lsx4_query_scalar(
++      gr, imported, LSX4_METADATA_ALLOCATION_SIZE,
++      &allocation_size, sizeof(allocation_size));
++   int compression_ret = lsx4_query_extendable_type(
++      gr, imported, LSX4_METADATA_COMPRESSION, &compression);
++   int qti_ubwc_ret = lsx4_query_vendor_u64(
++      gr, imported, LSX4_QTI_METADATA_NAME,
++      LSX4_QTI_METADATA_UBWC, &qti_ubwc);
++
++   lsx4_log_qti_ubwc_d4(
++      gr, hnd, &fallback_info, &candidate,
++      fourcc, fourcc_ret, modifier, modifier_ret,
++      usage, usage_ret, allocation_size, allocation_size_ret,
++      &compression, compression_ret, qti_ubwc, qti_ubwc_ret,
++      &layouts, layouts_ret);
++
++   const bool usage_requests_qti_ubwc =
++      usage_ret == 0 &&
++      (usage & LSX4_QTI_GRALLOC_USAGE_PRIVATE_ALLOC_UBWC) != 0;
++   const bool compression_metadata_usable =
++      compression_ret == 0 && !compression.name_truncated;
++   const bool compression_name_is_qti =
++      compression_metadata_usable &&
++      strcmp(compression.name, LSX4_QTI_METADATA_NAME) == 0;
++   const bool compression_reports_qti_ubwc =
++      compression_name_is_qti && compression.value != 0;
++   const bool compression_reports_other_compression =
++      compression_ret == 0 &&
++      (compression.name_truncated ||
++       (compression.value != 0 && !compression_name_is_qti));
++   const bool vendor_reports_qti_ubwc =
++      qti_ubwc_ret == 0 && qti_ubwc == 1;
++   const bool actual_metadata_complete =
++      compression_metadata_usable && qti_ubwc_ret == 0;
++   const bool confirmed_qti_ubwc =
++      actual_metadata_complete && compression_reports_qti_ubwc &&
++      vendor_reports_qti_ubwc;
++   const bool actual_metadata_disagrees =
++      actual_metadata_complete &&
++      compression_reports_qti_ubwc != vendor_reports_qti_ubwc;
++   const bool qti_ubwc_requires_strict_import =
++      confirmed_qti_ubwc || actual_metadata_disagrees ||
++      compression_reports_other_compression ||
++      ((!actual_metadata_complete) &&
++       (usage_requests_qti_ubwc || compression_reports_qti_ubwc ||
++        vendor_reports_qti_ubwc));
++   struct u_gralloc_buffer_basic_info normalized = {0};
++   const char *rejection_reason = compression_reports_other_compression ?
++      "other-compression" :
++      (actual_metadata_disagrees ? "actual-metadata-disagreement" :
++       "actual-metadata-incomplete");
++   const bool normalized_qti_ubwc = confirmed_qti_ubwc &&
++      lsx4_normalize_qti_ubwc_d5(
++         hnd, &fallback_info, fourcc, fourcc_ret, modifier, modifier_ret,
++         usage, usage_ret, allocation_size, allocation_size_ret,
++         &compression, compression_ret, qti_ubwc, qti_ubwc_ret,
++         &layouts, layouts_ret, &normalized, &rejection_reason);
++   if (qti_ubwc_requires_strict_import)
++      lsx4_log_qti_ubwc_d5(
++         normalized_qti_ubwc, rejection_reason, &normalized);
++#endif
++
++   gr->mapper->v5.free_buffer(imported);
++
++#if defined(LSX4_DIAGNOSTIC_FORCE_QTI_UBWC_SWAPCHAIN)
++   if (normalized_qti_ubwc) {
++      *out = normalized;
++      return 0;
++   }
++
++   if (qti_ubwc_requires_strict_import)
++      return -EINVAL;
++
++   /* A zero DRM fourcc is not a valid linear description.  If the exact
++    * QTI UBWC pattern was not accepted, retain the legacy safe fallback.
++    */
++   if (fourcc_ret == 0 && fourcc == 0)
++      ret = -EINVAL;
++#endif
++
++   if (ret ||
++       (modifier != DRM_FORMAT_MOD_LINEAR &&
++        modifier != DRM_FORMAT_MOD_QCOM_COMPRESSED)) {
++      mesa_logw("IMapper5 stable-C returned incomplete/unsupported layout "
++                "(ret=%d modifier=0x%" PRIx64 "); keeping fallback metadata",
++                ret, modifier);
++      *out = fallback_info;
++      return 0;
++   }
++
++   candidate.drm_fourcc = fourcc;
++   candidate.modifier = modifier;
++   *out = candidate;
++   mesa_logi("IMapper5 stable-C buffer metadata: mapper=%s fourcc=0x%x "
++             "modifier=0x%" PRIx64 " planes=%d offset0=%d stride0=%d",
++             gr->mapper_name, fourcc, modifier, candidate.num_planes,
++             candidate.offsets[0], candidate.strides[0]);
++   return 0;
++}
++
++static int
++lsx4_stablec_destroy(struct u_gralloc *gralloc)
++{
++   struct lsx4_stablec_gralloc *gr =
++      (struct lsx4_stablec_gralloc *)gralloc;
++   if (gr->fallback)
++      gr->fallback->ops.destroy(gr->fallback);
++   if (gr->mapper_library)
++      dlclose(gr->mapper_library);
++   FREE(gr);
++   return 0;
++}
++
++static lsx4_load_sphal_fn
++lsx4_find_sphal_loader(void **out_hook_library)
++{
++   lsx4_load_sphal_fn load_sphal =
++      (lsx4_load_sphal_fn)dlsym(RTLD_DEFAULT, "android_load_sphal_library");
++   if (load_sphal)
++      return load_sphal;
++
++   /*
++    * libhook_impl is preloaded into the custom driver's namespace by
++    * libadrenotools, but it is RTLD_LOCAL there.  Resolve its exported hook
++    * through an explicit handle instead of assuming RTLD_GLOBAL visibility.
++    */
++   void *hook = dlopen("libhook_impl.so", RTLD_LOCAL | RTLD_NOW);
++   if (!hook)
++      return NULL;
++
++   load_sphal =
++      (lsx4_load_sphal_fn)dlsym(hook, "hook_android_load_sphal_library");
++   if (!load_sphal) {
++      dlclose(hook);
++      return NULL;
++   }
++
++   *out_hook_library = hook;
++   return load_sphal;
++}
++
++struct u_gralloc *
++u_gralloc_imapper5_stablec_create(void)
++{
++   void *hook_library = NULL;
++   lsx4_load_sphal_fn load_sphal =
++      lsx4_find_sphal_loader(&hook_library);
++   if (!load_sphal) {
++      mesa_logi("IMapper5 stable-C unavailable: no SPHAL loader in driver namespace");
++      return NULL;
++   }
++
++   const char *requested_suffix = getenv("EXECUTOR_TURNIP_IMAPPER5_SUFFIX");
++   const char *suffixes[] = {
++      requested_suffix && requested_suffix[0] ? requested_suffix : NULL,
++      "qti",
++      "default",
++      "minigbm",
++   };
++
++   void *library = NULL;
++   char mapper_name[64] = {0};
++   for (unsigned i = 0; i < ARRAY_SIZE(suffixes); i++) {
++      if (!suffixes[i])
++         continue;
++      bool duplicate = false;
++      for (unsigned previous = 0; previous < i; previous++) {
++         if (suffixes[previous] &&
++             strcmp(suffixes[previous], suffixes[i]) == 0) {
++            duplicate = true;
++            break;
++         }
++      }
++      if (duplicate)
++         continue;
++
++      int length = snprintf(
++         mapper_name, sizeof(mapper_name), "mapper.%s.so", suffixes[i]);
++      if (length <= 0 || (size_t)length >= sizeof(mapper_name))
++         continue;
++      library = load_sphal(mapper_name, RTLD_LOCAL | RTLD_NOW);
++      if (library)
++         break;
++   }
++   if (hook_library)
++      dlclose(hook_library);
++
++   if (!library) {
++      mesa_logi("IMapper5 stable-C unavailable: mapper provider not loadable");
++      return NULL;
++   }
++
++   lsx4_load_imapper_fn load_imapper =
++      (lsx4_load_imapper_fn)dlsym(library, "AIMapper_loadIMapper");
++   if (!load_imapper) {
++      mesa_logw("%s does not export AIMapper_loadIMapper", mapper_name);
++      dlclose(library);
++      return NULL;
++   }
++
++   struct lsx4_aimapper_prefix *mapper = NULL;
++   if (load_imapper(&mapper) != LSX4_AIMAPPER_ERROR_NONE ||
++       !mapper || mapper->version < LSX4_AIMAPPER_VERSION_5) {
++      mesa_logw("%s did not provide a compatible AIMapper v5", mapper_name);
++      dlclose(library);
++      return NULL;
++   }
++
++   struct u_gralloc *fallback = u_gralloc_fallback_create();
++   if (!fallback) {
++      dlclose(library);
++      return NULL;
++   }
++
++   struct lsx4_stablec_gralloc *gr = CALLOC_STRUCT(lsx4_stablec_gralloc);
++   if (!gr) {
++      fallback->ops.destroy(fallback);
++      dlclose(library);
++      return NULL;
++   }
++
++   gr->fallback = fallback;
++   gr->mapper_library = library;
++   gr->mapper = mapper;
++   snprintf(gr->mapper_name, sizeof(gr->mapper_name), "%s", mapper_name);
++   gr->base.ops.get_buffer_basic_info = lsx4_stablec_get_buffer_info;
++   gr->base.ops.destroy = lsx4_stablec_destroy;
++
++   mesa_logi("Using IMapper %u stable-C API through %s",
++             mapper->version, gr->mapper_name);
++   return &gr->base;
++}
+diff --git a/src/util/u_gralloc/u_gralloc_internal.h b/src/util/u_gralloc/u_gralloc_internal.h
+--- a/src/util/u_gralloc/u_gralloc_internal.h
++++ b/src/util/u_gralloc/u_gralloc_internal.h
+@@ -32,6 +32,9 @@
+ };
+ 
+ extern struct u_gralloc *u_gralloc_cros_api_create(void);
++#ifdef LSX4_USE_IMAPPER5_STABLEC
++extern struct u_gralloc *u_gralloc_imapper5_stablec_create(void);
++#endif
+ #ifdef USE_IMAPPER4_METADATA_API
+ extern struct u_gralloc *u_gralloc_imapper_api_create(void);
+ #endif
+diff --git a/src/vulkan/runtime/vk_android.c b/src/vulkan/runtime/vk_android.c
+--- a/src/vulkan/runtime/vk_android.c
++++ b/src/vulkan/runtime/vk_android.c
+@@ -51,6 +51,10 @@
+ #endif
+ 
+ #include <unistd.h>
++
++#if defined(LSX4_DIAGNOSTIC_FORCE_QTI_UBWC_SWAPCHAIN)
++#define LSX4_QTI_GRALLOC_USAGE_PRIVATE_ALLOC_UBWC (1U << 28)
++#endif
+ 
+ static struct u_gralloc *_gralloc;
+ 
+@@ -399,6 +403,10 @@
+       gralloc_usage |= GRALLOC_USAGE_HW_RENDER;
+    if (image_usage & texture_usage)
+       gralloc_usage |= GRALLOC_USAGE_HW_TEXTURE;
++#if defined(LSX4_DIAGNOSTIC_FORCE_QTI_UBWC_SWAPCHAIN)
++   if (gralloc_usage & GRALLOC_USAGE_HW_RENDER)
++      gralloc_usage |= LSX4_QTI_GRALLOC_USAGE_PRIVATE_ALLOC_UBWC;
++#endif
+ 
+    if (!gralloc_usage)
+       return VK_ERROR_FORMAT_NOT_SUPPORTED;
+@@ -413,7 +421,14 @@
+                                           VkImageUsageFlags imageUsage,
+                                           int *grallocUsage)
+ {
+-   return setup_gralloc0_usage(format, imageUsage, grallocUsage);
++   VkResult result = setup_gralloc0_usage(format, imageUsage, grallocUsage);
++#if defined(LSX4_DIAGNOSTIC_FORCE_LINEAR_SWAPCHAIN)
++   /* CPU_WRITE_OFTEN makes QTI gralloc reject UBWC while preserving the
++    * normal HW_RENDER/HW_TEXTURE usage selected above. */
++   if (result == VK_SUCCESS)
++      *grallocUsage |= GRALLOC_USAGE_SW_WRITE_OFTEN;
++#endif
++   return result;
+ }
+ 
+ 
+@@ -608,6 +623,14 @@
+       *grallocProducerUsage |= GRALLOC1_PRODUCER_USAGE_GPU_RENDER_TARGET;
+    if (gralloc_usage & GRALLOC_USAGE_HW_TEXTURE)
+       *grallocConsumerUsage |= GRALLOC1_CONSUMER_USAGE_GPU_TEXTURE;
++#if defined(LSX4_DIAGNOSTIC_FORCE_LINEAR_SWAPCHAIN)
++   *grallocProducerUsage |= GRALLOC1_PRODUCER_USAGE_CPU_WRITE_OFTEN;
++#endif
++#if defined(LSX4_DIAGNOSTIC_FORCE_QTI_UBWC_SWAPCHAIN)
++   if (gralloc_usage & LSX4_QTI_GRALLOC_USAGE_PRIVATE_ALLOC_UBWC)
++      *grallocProducerUsage |=
++         (uint64_t)LSX4_QTI_GRALLOC_USAGE_PRIVATE_ALLOC_UBWC;
++#endif
+ 
+    /* for front buffer rendering */
+    if (swapchainImageUsage & VK_SWAPCHAIN_IMAGE_USAGE_SHARED_BIT_ANDROID)
+@@ -1167,6 +1190,20 @@
+ 
+       ahb_usage->androidHardwareBufferUsage =
+          vk_image_usage_to_ahb_usage(image_flags, image_usage);
++#if defined(LSX4_DIAGNOSTIC_FORCE_QTI_UBWC_SWAPCHAIN)
++      /* Android 16's framework WSI obtains normal swapchain allocation usage
++       * through VkAndroidHardwareBufferUsageANDROID and does not reach the
++       * legacy GetSwapchainGrallocUsage*ANDROID callbacks.  Keep this strictly
++       * diagnostic and limited to render-target images so the QTI vendor bit
++       * reaches native_window_set_usage() on the path that actually allocates
++       * the SurfaceView buffers. */
++      if (image_usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)
++         ahb_usage->androidHardwareBufferUsage |=
++            AHARDWAREBUFFER_USAGE_VENDOR_0;
++      mesa_logi("LSX4_D3_AHB_USAGE imageUsage=0x%llx ahbUsage=0x%llx",
++                (unsigned long long)image_usage,
++                (unsigned long long)ahb_usage->androidHardwareBufferUsage);
++#endif
+    }
+ 
+    return VK_SUCCESS;
+diff --git a/src/vulkan/vulkan-android.sym b/src/vulkan/vulkan-android.sym
+--- a/src/vulkan/vulkan-android.sym
++++ b/src/vulkan/vulkan-android.sym
+@@ -5,6 +5,14 @@
+ 		# instance of struct hwvulkan_module_t.
+ 		HMI;
+ 
++		# LSX4 packages Turnip as an app-private direct ICD instead of
++		# registering it as an Android HAL module.  Keep the normal HMI
++		# export while also exposing the standard loader handshake used by
++		# Vulkan-Loader and Mesa's VK_LUNARG_direct_driver_loading route.
++		vk_icdGetInstanceProcAddr;
++		vk_icdGetPhysicalDeviceProcAddr;
++		vk_icdNegotiateLoaderICDInterfaceVersion;
++
+ 	local:
+ 		# When static linking LLVM, all its symbols are public API.
+ 		# That may cause symbol collision, so explicitly demote everything.

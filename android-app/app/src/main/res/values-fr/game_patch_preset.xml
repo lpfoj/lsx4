@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_patch_preset_enabled">Utiliser le préréglage mobile des correctifs</string>
+    <string name="game_patch_preset_note">Applique uniquement les correctifs par défaut. Les choix manuels sont conservés. Redémarrez le jeu après modification. Expérimental : jouabilité non vérifiée.</string>
+    <string name="patch_gow3_0100_720p">720p · CUSA01715 01.00 · expérimental (redémarrer)</string>
+</resources>

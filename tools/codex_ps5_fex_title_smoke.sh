@@ -109,8 +109,8 @@ sleep 3
 adb_device logcat -b all -d -v threadtime > "$output/logcat-boot.txt"
 sleep "$boot_wait"
 adb_device exec-out screencap -p > "$output/boot.png"
-# Match the existing landscape controller's Cross location without depending on
-# key injection support in the title.
+                                                                               
+                                     
 adb_device shell 'input swipe 2903 1231 2903 1231 300' >/dev/null
 sleep "$runtime_wait"
 adb_device exec-out screencap -p > "$output/final.png"

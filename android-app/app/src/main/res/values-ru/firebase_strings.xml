@@ -1,0 +1,10 @@
+<resources>
+    <string name="firebase_title">Отчёты об ошибках</string>
+    <string name="server_data_title">Отправка данных на сервер</string>
+    <string name="firebase_diagnostics">Отправлять отчёты об ошибках в Firebase Crashlytics</string>
+    <string name="firebase_diagnostics_hint">Помогает находить ошибки запуска и графики.</string>
+    <string name="firebase_consent">Отчёты Firebase Crashlytics включены по умолчанию, если вы ранее их не отключили. Они содержат ID игры, этап запуска, устройство, GPU, драйвер, память, очищенные стеки ошибок и идентификаторы установки/сессии Firebase. Файлы игр, скриншоты, пути к файлам и данные аккаунта не отправляются. Отключить отправку можно здесь или в Настройках > Отправка данных на сервер. Обработка Google Firebase описана в политике конфиденциальности.</string>
+    <string name="firebase_save">Продолжить</string>
+    <string name="firebase_not_now">Отключить</string>
+    <string name="firebase_privacy">Политика конфиденциальности</string>
+</resources>

@@ -18,7 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-public final class VulkanDriverProbeActivity extends Activity {
+public class VulkanDriverProbeActivity extends Activity {
     private static final long CHILD_TIMEOUT_MS = 20_000L;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final AtomicBoolean completed = new AtomicBoolean(false);
@@ -64,7 +64,7 @@ public final class VulkanDriverProbeActivity extends Activity {
         worker.start();
     }
 
-    private void runProbe() {
+    protected void runProbe() {
         try {
             Intent intent = getIntent();
             String directory = intent.getStringExtra(
@@ -87,15 +87,12 @@ public final class VulkanDriverProbeActivity extends Activity {
                     candidate.directory.getCanonicalPath(), report.getAbsolutePath(),
                     candidate.sha256);
             JSONObject status = new JSONObject(rawStatus == null ? "{}" : rawStatus);
-            String identity = (status.optString("driverName", "") + " "
-                    + status.optString("driverInfo", "")).toLowerCase(java.util.Locale.ROOT);
             boolean pass = "turnip".equals(status.optString("requested"))
-                    && "turnip".equals(status.optString("effective"))
+                    && VulkanDriverManager.hasVerifiedDriverIdentity(status)
                     && "none".equals(status.optString("fallbackReason"))
                     && status.optBoolean("selectionLocked", false)
                     && status.optBoolean("mappingVerified", false)
-                    && status.optBoolean("logicalDeviceProbePassed", false)
-                    && (identity.contains("mesa") || identity.contains("turnip"));
+                    && status.optBoolean("logicalDeviceProbePassed", false);
             complete(pass ? "pass" : "rejected", status,
                     pass ? "none" : status.optString(
                             "fallbackReason", "probe-evidence-mismatch"));
@@ -105,7 +102,7 @@ public final class VulkanDriverProbeActivity extends Activity {
         }
     }
 
-    private void complete(String outcome, JSONObject runtimeStatus, String reason) {
+    protected final void complete(String outcome, JSONObject runtimeStatus, String reason) {
         if (!completed.compareAndSet(false, true)) {
             return;
         }

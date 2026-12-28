@@ -14,4 +14,15 @@ final class DeviceGraphicsInfo {
     }
 
     private static native String[] query();
+
+    static String[] collectVulkanIdentity() {
+        try {
+            System.loadLibrary("lsx_device_info");
+            return queryVulkanIdentity();
+        } catch (LinkageError | RuntimeException unavailable) {
+            return new String[0];
+        }
+    }
+
+    private static native String[] queryVulkanIdentity();
 }

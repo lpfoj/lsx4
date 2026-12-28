@@ -22,7 +22,8 @@ if (NOT TARGET fmt::fmt)
     add_subdirectory(fmt)
 endif()
 
-if (EXECUTOR_ANDROID_NATIVE_CORE_PROBE_ENABLE_AVPLAYER AND
+if ((EXECUTOR_ANDROID_NATIVE_CORE_PROBE_ENABLE_AVPLAYER OR
+     LSX4_ENABLE_PS5_DESKTOP_PATH) AND
     NOT TARGET FFmpeg::ffmpeg)
     set(LSX4_ANDROID_FFMPEG_ROOT
         "${CMAKE_SOURCE_DIR}/build/lsx4-ffmpeg-android-arm64-pic"

@@ -194,6 +194,33 @@ ExecutableRangeDelta PlanExecutableRangeUpdate(
     ExecutableRangeDelta delta;
     delta.removed.reserve(published.size());
     delta.added.reserve(current.size());
+    const auto sorted_unique = [](const auto ranges) {
+        return std::ranges::adjacent_find(ranges, [](const auto& lhs, const auto& rhs) {
+            return lhs.address >= rhs.address;
+        }) == ranges.end();
+    };
+
+
+
+    if (sorted_unique(published) && sorted_unique(current)) {
+        std::size_t prior{}, next{};
+        while (prior < published.size() || next < current.size()) {
+            if (next == current.size() ||
+                (prior < published.size() && published[prior].address < current[next].address)) {
+                delta.removed.push_back(published[prior++]);
+            } else if (prior == published.size() || current[next].address < published[prior].address) {
+                delta.added.push_back(current[next++]);
+            } else {
+                if (!same_range(published[prior], current[next])) {
+                    delta.removed.push_back(published[prior]);
+                    delta.added.push_back(current[next]);
+                }
+                ++prior;
+                ++next;
+            }
+        }
+        return delta;
+    }
     for (const auto& prior : published) {
         if (std::ranges::none_of(
                 current, [&](const auto& candidate) { return same_range(prior, candidate); })) {

@@ -1,0 +1,13 @@
+<resources>
+    <string name="gold_welcome_title">感谢您支持开发者！</string>
+    <string name="gold_welcome_message">您可以在“主题”中找到更多主题，并将优先收到应用更新。\n\n如果您希望出现在 Thanks 中，请输入您想使用的昵称。</string>
+    <string name="gold_welcome_nickname">昵称（可选）</string>
+    <string name="gold_welcome_hint">您的昵称，最多 40 个字符</string>
+    <string name="gold_welcome_public_note">审核后，昵称将公开显示在 Android 和 iOS 的 Thanks 中。点击“发送”前不会发送任何内容。</string>
+    <string name="gold_welcome_send">发送</string>
+    <string name="gold_welcome_close">关闭</string>
+    <string name="gold_welcome_sending">正在发送昵称…</string>
+    <string name="gold_welcome_sent">昵称已发送，审核后将显示在 Thanks 中。</string>
+    <string name="gold_welcome_failed">无法发送昵称。请检查网络连接后重试。</string>
+    <string name="gold_welcome_open">将您的昵称添加到 Thanks</string>
+</resources>

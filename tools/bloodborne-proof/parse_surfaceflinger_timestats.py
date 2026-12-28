@@ -26,6 +26,10 @@ from typing import Any, Iterable
 
 
 SCHEMA = "lsx4.surfaceflinger-timestats/v1"
+ACTIVITY_COMPONENTS = {
+    "game": "app.lsx4.android/app.lsx4.android.GameActivity",
+    "ps5reference": "app.lsx4.android/app.lsx4.android.ReferenceActivity",
+}
 GAME_BLAST_COMPONENT = (
     "SurfaceView[app.lsx4.android/app.lsx4.android.GameActivity](BLAST)"
 )
@@ -91,14 +95,19 @@ class _LayerSection:
     dropped_frames: int | None = None
     average_fps: Decimal | None = None
     histogram: dict[int, int] | None = None
+    activity_component: str | None = None
 
     @property
     def is_blast(self) -> bool:
-        return GAME_BLAST_COMPONENT in self.identity
+        component = (GAME_BLAST_COMPONENT if self.activity_component is None
+                     else f"SurfaceView[{self.activity_component}](BLAST)")
+        return component in self.identity
 
     @property
     def is_parent(self) -> bool:
-        return not self.is_blast and bool(PARENT_COMPONENT_RE.search(self.identity))
+        pattern = (PARENT_COMPONENT_RE if self.activity_component is None else re.compile(
+            r"(?:^|\s)" + re.escape(self.activity_component) + r"(?:\s|$)"))
+        return not self.is_blast and bool(pattern.search(self.identity))
 
     @property
     def generation(self) -> int | None:
@@ -350,7 +359,7 @@ def _distribution(histogram: dict[int, int]) -> dict[str, Any]:
 
 
 def parse_surfaceflinger_timestats(
-    text: str, *, expected_layer_identity: str | None = None
+    text: str, *, expected_layer_identity: str | None = None, activity: str | None = None
 ) -> dict[str, Any]:
     """Return canonical metrics for exactly one positive gameplay BLAST layer.
 
@@ -360,7 +369,12 @@ def parse_surfaceflinger_timestats(
     rejected even when it happens to carry the same trailing generation number.
     """
 
+    _reject(activity is not None and activity not in ACTIVITY_COMPONENTS, "unsupported_activity_component")
+    component = ACTIVITY_COMPONENTS[activity] if activity is not None else None
+    blast_component = f"SurfaceView[{component}](BLAST)" if component is not None else GAME_BLAST_COMPONENT
     stats_start, stats_end, sections = _collect_sections(text)
+    for section in sections:
+        section.activity_component = component
     blast_sections = [
         section
         for section in sections
@@ -386,7 +400,7 @@ def parse_surfaceflinger_timestats(
     identity = next(iter(identities))
     if expected_layer_identity is not None:
         _reject(
-            GAME_BLAST_COMPONENT not in expected_layer_identity,
+            blast_component not in expected_layer_identity,
             "expected_identity_is_not_game_blast",
             repr(expected_layer_identity),
         )
@@ -490,6 +504,8 @@ def main(argv: Iterable[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", help="SurfaceFlinger timestats file, or - for stdin")
     parser.add_argument("--expected-layer-identity")
+    parser.add_argument("--activity", choices=tuple(ACTIVITY_COMPONENTS), default=None,
+                        help="Exact allowed component, never a display/parent FPS fallback")
     parser.add_argument("--output", help="write canonical JSON here instead of stdout")
     args = parser.parse_args(list(argv) if argv is not None else None)
 
@@ -497,6 +513,7 @@ def main(argv: Iterable[str] | None = None) -> int:
         result = parse_surfaceflinger_timestats(
             _read_text(args.input),
             expected_layer_identity=args.expected_layer_identity,
+            activity=args.activity,
         )
     except (OSError, UnicodeError, SurfaceFlingerParseError) as exc:
         reason = exc.reason if isinstance(exc, SurfaceFlingerParseError) else "input_read_failed"

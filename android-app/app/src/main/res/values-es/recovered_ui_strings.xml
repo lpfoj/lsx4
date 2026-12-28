@@ -1,0 +1,15 @@
+<resources>
+    <string name="menu_render_cache">Caché de renderizado de juegos</string>
+    <string name="cache_browser_back">Volver</string>
+    <string name="cache_browser_summary">%1$d juegos · %2$s</string>
+    <string name="cache_browser_select">Selecciona un juego para ver su caché</string>
+    <string name="report_game_settings">Ajustes del juego</string>
+    <string name="report_action">Enviar resultado</string>
+    <string name="menu_theme_preview">Vista previa: %1$s</string>
+    <string name="menu_fps_reading">FPS: %1$s · %2$s</string>
+    <string name="import_archive_extracting">Extrayendo %1$s…</string>
+    <string name="import_archive_success">%1$s (%2$s) importado, %3$d archivos, %4$s extraídos de %5$s</string>
+    <string name="import_pkg_extracting">Extrayendo PKG/PFS…</string>
+    <string name="import_pkg_extracting_size">Extrayendo PKG/PFS %1$s…</string>
+    <string name="menu_themes_card">Temas</string>
+</resources>
