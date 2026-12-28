@@ -169,6 +169,10 @@ class HomeModel extends ChangeNotifier {
   Timer? _workResult;
   static const workResultTime = Duration(seconds: 8);
   bool loaded = false;
+  bool loadFailed = false;
+  bool _disposed = false;
+  bool _refreshRequested = false;
+  Future<void>? _refreshTask;
   StreamSubscription<HostEvent>? _events;
 
   Lsx4Theme get theme =>
@@ -178,13 +182,54 @@ class HomeModel extends ChangeNotifier {
       )];
 
   Future<void> start() async {
-    _events = host.events().listen(_onEvent);
-    info = await host.info();
-    await refresh();
+    if (_disposed) return;
+    _events ??= host.events().listen(
+      _onEvent,
+      onError: (Object error, StackTrace stack) => _readFailed(),
+    );
+    try {
+      final current = await host.info();
+      if (_disposed) return;
+      info = current;
+      await refresh();
+    } on Exception {
+      _readFailed();
+    }
   }
 
-  Future<void> refresh() async {
+  void _readFailed() {
+    if (_disposed) return;
+    loadFailed = true;
+    loaded = true;
+    notifyListeners();
+  }
+
+  Future<void> refresh() {
+    if (_disposed) return Future.value();
+    _refreshRequested = true;
+    return _refreshTask ??= _drainRefresh();
+  }
+
+  Future<void> _drainRefresh() async {
+    try {
+      do {
+        _refreshRequested = false;
+        try {
+          await _readLibrary();
+        } on Exception {
+          _readFailed();
+        }
+      } while (_refreshRequested && !_disposed);
+    } finally {
+      _refreshTask = null;
+    }
+  }
+
+  Future<void> _readLibrary() async {
     final prefs = await host.preferences(Prefs.all);
+    if (_disposed) return;
+    final games = await host.games();
+    if (_disposed) return;
     layout = HomeLayout.fromIndex(prefs[Prefs.layout]);
     _themeIndex = prefs[Prefs.theme] as int? ?? 0;
     sort =
@@ -198,12 +243,14 @@ class HomeModel extends ChangeNotifier {
     effects = prefs[Prefs.effects] as bool? ?? true;
     autoRotate = prefs[Prefs.autoRotate] as bool? ?? false;
     showExecutionMode = prefs[Prefs.showExecutionMode] as bool? ?? false;
-    _games = await host.games();
+    _games = games;
+    loadFailed = false;
     loaded = true;
     notifyListeners();
   }
 
   void _onEvent(HostEvent event) {
+    if (_disposed) return;
     switch (event) {
       case LibraryChanged():
         refresh();
@@ -415,6 +462,7 @@ class HomeModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _events?.cancel();
     _workResult?.cancel();
     super.dispose();

@@ -28,7 +28,7 @@ LSX4 does not include games, firmware, or other copyrighted system content.
 
 Support LSX4 at [ko-fi.com/lsx](https://ko-fi.com/lsx). A list of supporters will be added to the app's **Thanks** section on both Android and iOS.
 
-**Android:** [0.1.18 APK](https://github.com/lpfoj/lsx4/releases/tag/android-v0.1.18) or Google Play above.
+**Android:** [Stable 0.1.18 APK](https://github.com/lpfoj/lsx4/releases/tag/android-v0.1.18) or Google Play above. [Launcher fixes preview 0.1.19](https://github.com/lpfoj/lsx4/releases/tag/android-v0.1.19).
 
 **iOS (PS4 & PS5, iOS 26+):** [Stable 128.9955](https://github.com/lpfoj/lsx4/releases/tag/ios-jit-128.9955) · [Flutter interface preview 128.9956](https://github.com/lpfoj/lsx4/releases/tag/ios-jit-128.9956). Each release includes the IPA and English installation instructions. Install with Sideloadly and keep app extensions enabled.
 
