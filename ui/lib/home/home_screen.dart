@@ -107,6 +107,37 @@ class _HomeScreenState extends State<HomeScreen> {
                         searching: _searching,
                         onSearch: _toggleSearch,
                       ),
+                      if (model.loadFailed) ...[
+                        const SizedBox(height: 8),
+                        GlassSurface(
+                          radius: 12,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    s.text(
+                                      'library_refresh_failed',
+                                      "Couldn't refresh the game list.",
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                TextButton(
+                                  onPressed: model.start,
+                                  child: Text(
+                                    s.text('thanks_retry', 'Try again'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                       if (_searching) ...[
                         SizedBox(height: constraints.maxHeight < 430 ? 8 : 14),
                         _SearchBar(
@@ -282,16 +313,23 @@ class _Header extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Row(
           children: [
-            Text(
-              'LSX4',
-              style: TextStyle(
-                fontSize: compact ? 22 : 25,
-                fontWeight: FontWeight.w300,
-                letterSpacing: compact ? 1 : 3,
-                color: theme.foreground,
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'LSX4',
+                    style: TextStyle(
+                      fontSize: compact ? 22 : 25,
+                      fontWeight: FontWeight.w300,
+                      letterSpacing: compact ? 1 : 3,
+                      color: theme.foreground,
+                    ),
+                  ),
+                ),
               ),
             ),
-            const Spacer(),
             button(
               searching ? Icons.close : Icons.search,
               searching

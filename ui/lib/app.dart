@@ -61,11 +61,23 @@ class _Lsx4AppState extends State<Lsx4App> {
     if (!mounted) return;
     setState(() => _table = table);
     await _model.start();
-    final glyph = await widget.host.platformGlyph();
-    if (glyph != null) {
+    if (!mounted) return;
+    try {
+      final glyph = await widget.host.platformGlyph();
+      if (!mounted || glyph == null) return;
       final codec = await ui.instantiateImageCodec(glyph);
-      final frame = await codec.getNextFrame();
-      if (mounted) setState(() => _hostGlyph = _model.hostGlyph = frame.image);
+      try {
+        final frame = await codec.getNextFrame();
+        if (mounted) {
+          setState(() => _hostGlyph = _model.hostGlyph = frame.image);
+        } else {
+          frame.image.dispose();
+        }
+      } finally {
+        codec.dispose();
+      }
+    } on Exception {
+      return;
     }
   }
 

@@ -3,48 +3,56 @@
     "community_reports_title": "Community-Berichte {platform}",
     "members_intro_ios": "Registrierte LSX4-Nutzer. Diese Liste wird mit der Android-App geteilt.",
     "crash_share_label": "Absturzberichte senden",
-    "crash_share_scope": "Optional. Firebase Crashlytics erhält technische Absturzdaten, die Spiel-ID und Speicherwarnungen. Spieldateien, Spielstände und Kopplungsdateien werden nicht gesendet."
+    "crash_share_scope": "Optional. Firebase Crashlytics erhält technische Absturzdaten, die Spiel-ID und Speicherwarnungen. Spieldateien, Spielstände und Kopplungsdateien werden nicht gesendet.",
+    "library_refresh_failed": "Die Spieleliste konnte nicht aktualisiert werden."
   },
   "en": {
     "community_reports_title": "{platform} community reports",
     "members_intro_ios": "Registered LSX4 users. This list is shared with the Android app.",
     "crash_share_label": "Send crash reports",
-    "crash_share_scope": "Optional. Firebase Crashlytics receives technical crash data, the game ID and memory warnings. Game files, saves and pairing files are not sent."
+    "crash_share_scope": "Optional. Firebase Crashlytics receives technical crash data, the game ID and memory warnings. Game files, saves and pairing files are not sent.",
+    "library_refresh_failed": "Couldn't refresh the game list."
   },
   "es": {
     "community_reports_title": "Informes de la comunidad de {platform}",
     "members_intro_ios": "Usuarios registrados en LSX4. Esta lista se comparte con la aplicación para Android.",
     "crash_share_label": "Enviar informes de fallos",
-    "crash_share_scope": "Opcional. Firebase Crashlytics recibe datos técnicos sobre los fallos, el ID del juego y avisos de memoria. No se envían archivos de juegos, partidas guardadas ni archivos de enlace."
+    "crash_share_scope": "Opcional. Firebase Crashlytics recibe datos técnicos sobre los fallos, el ID del juego y avisos de memoria. No se envían archivos de juegos, partidas guardadas ni archivos de enlace.",
+    "library_refresh_failed": "No se pudo actualizar la lista de juegos."
   },
   "fr": {
     "community_reports_title": "Rapports de la communauté {platform}",
     "members_intro_ios": "Utilisateurs inscrits sur LSX4. Cette liste est partagée avec l’application Android.",
     "crash_share_label": "Envoyer les rapports de plantage",
-    "crash_share_scope": "Facultatif. Firebase Crashlytics reçoit les données techniques de plantage, l'identifiant du jeu et les alertes mémoire. Les fichiers de jeu, sauvegardes et fichiers de jumelage ne sont pas envoyés."
+    "crash_share_scope": "Facultatif. Firebase Crashlytics reçoit les données techniques de plantage, l'identifiant du jeu et les alertes mémoire. Les fichiers de jeu, sauvegardes et fichiers de jumelage ne sont pas envoyés.",
+    "library_refresh_failed": "Impossible d'actualiser la liste des jeux."
   },
   "pt": {
     "community_reports_title": "Relatórios da comunidade {platform}",
     "members_intro_ios": "Utilizadores registados no LSX4. Esta lista é partilhada com a aplicação para Android.",
     "crash_share_label": "Enviar relatórios de falhas",
-    "crash_share_scope": "Opcional. O Firebase Crashlytics recebe dados técnicos de falhas, o ID do jogo e avisos de memória. Os ficheiros de jogos, gravações e ficheiros de emparelhamento não são enviados."
+    "crash_share_scope": "Opcional. O Firebase Crashlytics recebe dados técnicos de falhas, o ID do jogo e avisos de memória. Os ficheiros de jogos, gravações e ficheiros de emparelhamento não são enviados.",
+    "library_refresh_failed": "Não foi possível atualizar a lista de jogos."
   },
   "pt-BR": {
     "community_reports_title": "Relatórios da comunidade {platform}",
     "members_intro_ios": "Usuários registrados no LSX4. Esta lista é compartilhada com o app para Android.",
     "crash_share_label": "Enviar relatórios de falhas",
-    "crash_share_scope": "Opcional. O Firebase Crashlytics recebe dados técnicos de falhas, o ID do jogo e avisos de memória. Não são enviados arquivos de jogos, jogos salvos ou arquivos de emparelhamento."
+    "crash_share_scope": "Opcional. O Firebase Crashlytics recebe dados técnicos de falhas, o ID do jogo e avisos de memória. Não são enviados arquivos de jogos, jogos salvos ou arquivos de emparelhamento.",
+    "library_refresh_failed": "Não foi possível atualizar a lista de jogos."
   },
   "ru": {
     "community_reports_title": "Отчёты сообщества {platform}",
     "members_intro_ios": "Зарегистрированные пользователи LSX4. Список общий с приложением для Android.",
     "crash_share_label": "Отправлять отчёты о сбоях",
-    "crash_share_scope": "По желанию. Firebase Crashlytics получает технические данные о сбоях, ID игры и предупреждения о памяти. Файлы игр, сохранения и файлы сопряжения не отправляются."
+    "crash_share_scope": "По желанию. Firebase Crashlytics получает технические данные о сбоях, ID игры и предупреждения о памяти. Файлы игр, сохранения и файлы сопряжения не отправляются.",
+    "library_refresh_failed": "Не удалось обновить список игр."
   },
   "zh": {
     "community_reports_title": "{platform} 社区报告",
     "members_intro_ios": "已注册的 LSX4 用户。此列表与 Android 应用共享。",
     "crash_share_label": "发送崩溃报告",
-    "crash_share_scope": "可选。Firebase Crashlytics 会接收崩溃技术数据、游戏 ID 和内存警告。不会发送游戏文件、存档或配对文件。"
+    "crash_share_scope": "可选。Firebase Crashlytics 会接收崩溃技术数据、游戏 ID 和内存警告。不会发送游戏文件、存档或配对文件。",
+    "library_refresh_failed": "无法刷新游戏列表。"
   }
 }
