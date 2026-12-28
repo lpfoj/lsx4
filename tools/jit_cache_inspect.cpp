@@ -105,7 +105,7 @@ void DumpRecord(const Executor::Jit::JitIrCacheRecord& record,
     }
 }
 
-} // namespace
+}
 
 int main(int argc, char** argv) {
     if (argc < 4) {

@@ -22,9 +22,12 @@ final class GamePatchCatalog {
         final String group;
         final List<String> conflicts;
         final boolean inverted;
+        final boolean defaultEnabled;
+        final String presetPreferenceKey;
 
         Patch(String id, String preferenceKey, int titleResource, String label,
-              String marker, String group, List<String> conflicts, boolean inverted) {
+              String marker, String group, List<String> conflicts, boolean inverted,
+              boolean defaultEnabled, String presetPreferenceKey) {
             this.id = id;
             this.preferenceKey = preferenceKey;
             this.titleResource = titleResource;
@@ -33,9 +36,16 @@ final class GamePatchCatalog {
             this.group = group;
             this.conflicts = Collections.unmodifiableList(new ArrayList<>(conflicts));
             this.inverted = inverted;
+            this.defaultEnabled = defaultEnabled;
+            this.presetPreferenceKey = presetPreferenceKey;
         }
 
         boolean isChecked(android.content.SharedPreferences preferences) {
+            if (!preferences.contains(preferenceKey)) {
+
+                return defaultEnabled && (presetPreferenceKey.isEmpty()
+                        || preferences.getBoolean(presetPreferenceKey, true));
+            }
             boolean stored = preferences.getBoolean(preferenceKey, false);
             return inverted ? !stored : stored;
         }
@@ -53,11 +63,13 @@ final class GamePatchCatalog {
         final String name;
         final List<String> titleIds;
         final List<Patch> patches;
+        final String presetPreferenceKey;
 
-        Game(String name, List<String> titleIds, List<Patch> patches) {
+        Game(String name, List<String> titleIds, List<Patch> patches, String presetPreferenceKey) {
             this.name = name;
             this.titleIds = titleIds;
             this.patches = patches;
+            this.presetPreferenceKey = presetPreferenceKey;
         }
     }
 
@@ -77,6 +89,10 @@ final class GamePatchCatalog {
             List<Game> result = new ArrayList<>();
             for (int i = 0; i < games.length(); ++i) {
                 JSONObject game = games.getJSONObject(i);
+                String presetKey = game.optString("presetPreferenceKey", "");
+                if (!isSafeToken(presetKey)) {
+                    throw new IllegalArgumentException("Unsafe preset preference key");
+                }
                 List<String> titleIds = new ArrayList<>();
                 JSONArray ids = game.getJSONArray("titleIds");
                 for (int j = 0; j < ids.length(); ++j) {
@@ -110,9 +126,10 @@ final class GamePatchCatalog {
                     patches.add(new Patch(patch.getString("id"),
                             patch.getString("preferenceKey"), title,
                             patch.optString("label", ""), marker, group, conflicts,
-                            patch.optBoolean("inverted", true)));
+                            patch.optBoolean("inverted", true),
+                            patch.optBoolean("defaultEnabled", false), presetKey));
                 }
-                result.add(new Game(game.getString("name"), titleIds, patches));
+                result.add(new Game(game.getString("name"), titleIds, patches, presetKey));
             }
             return result;
         } catch (Exception error) {
@@ -134,7 +151,7 @@ final class GamePatchCatalog {
             return false;
         }
         for (Patch patch : allPatches(context)) {
-            if (patch.preferenceKey.equals(key)) {
+            if (patch.preferenceKey.equals(key) || patch.presetPreferenceKey.equals(key)) {
                 return true;
             }
         }

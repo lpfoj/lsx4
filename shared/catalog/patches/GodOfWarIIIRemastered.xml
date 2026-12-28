@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Resolution-only port, NOT the upstream video-arena expansion or FPS/video skips.
+     Reference: FelipePrado0/gow3_pc commit af5930a0e3bb6bd257563d0bfd6fa09210a78310,
+     patches/God_of_War_III_Remastered.xml.
+     Independently resolved unique signatures and complete instructions in owned SELF:
+     SHA256 4e399baa5362f47be0066aaed208d7352f1fb43e590b74be3a639a392120f396.
+     Only CUSA01715 APP_VER 01.00 / VERSION 01.01. Runtime guards are mandatory.
+     Changes live memory only. Experimental until gameplay and visual validation.
+     This 720p-only candidate is OFF by default after a white-scene regression;
+     explicit patch choices remain removable and win over preset defaults. -->
+<Patch>
+  <TitleID><ID>CUSA01715</ID></TitleID>
+  <Metadata LSX4Id="gow3_0100_resolution_544" Title="God of War III Remastered" Name="960x544 resolution (LSX4 01.00 port of the 720p patch)" Author="FelipePrado0; LSX4 guarded port" AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-gow3-0100-544" LSX4Group="gow3_0100_resolution">
+    <Guards>
+      <Instruction Address="0x5f0b27" Original="41c7450c80070000" Patched="41c7450cc0030000" />
+      <Instruction Address="0x5f0b2f" Original="41c7451038040000" Patched="41c7451020020000" />
+      <Instruction Address="0x5f0b37" Original="6641c745148007" Patched="6641c74514c003" />
+      <Instruction Address="0x5f0b3e" Original="6641c745163804" Patched="6641c745162002" />
+      <Instruction Address="0x5643e0" Original="c7042438040000" Patched="c7042420020000" />
+      <Instruction Address="0x5643ee" Original="41b980070000" Patched="41b9c0030000" />
+      <Instruction Address="0x5ff758" Original="b980070000" Patched="b9c0030000" />
+      <Instruction Address="0x5ff75d" Original="41b838040000" Patched="41b820020000" />
+    </Guards>
+    <PatchList>
+      <Line Type="bytes" Address="0x5f0b2b" Value="c0030000" />
+      <Line Type="bytes" Address="0x5f0b33" Value="20020000" />
+      <Line Type="bytes" Address="0x5f0b3c" Value="c003" />
+      <Line Type="bytes" Address="0x5f0b43" Value="2002" />
+      <Line Type="bytes" Address="0x5643e3" Value="20020000" />
+      <Line Type="bytes" Address="0x5643f0" Value="c0030000" />
+      <Line Type="bytes" Address="0x5ff759" Value="c0030000" />
+      <Line Type="bytes" Address="0x5ff75f" Value="20020000" />
+    </PatchList>
+  </Metadata>
+  <Metadata LSX4Id="gow3_0100_resolution_720p" Title="God of War III Remastered" Name="720p resolution only (LSX4 01.00 port)" Author="FelipePrado0; LSX4 guarded port" AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-gow3-0100-720p" LSX4Group="gow3_0100_resolution">
+    <Guards>
+      <Instruction Address="0x5f0b27" Original="41c7450c80070000" Patched="41c7450c00050000" />
+      <Instruction Address="0x5f0b2f" Original="41c7451038040000" Patched="41c74510d0020000" />
+      <Instruction Address="0x5f0b37" Original="6641c745148007" Patched="6641c745140005" />
+      <Instruction Address="0x5f0b3e" Original="6641c745163804" Patched="6641c74516d002" />
+      <Instruction Address="0x5643e0" Original="c7042438040000" Patched="c70424d0020000" />
+      <Instruction Address="0x5643ee" Original="41b980070000" Patched="41b900050000" />
+      <Instruction Address="0x5ff758" Original="b980070000" Patched="b900050000" />
+      <Instruction Address="0x5ff75d" Original="41b838040000" Patched="41b8d0020000" />
+    </Guards>
+    <PatchList>
+      <Line Type="bytes" Address="0x5f0b2b" Value="00050000" />
+      <Line Type="bytes" Address="0x5f0b33" Value="d0020000" />
+      <Line Type="bytes" Address="0x5f0b3c" Value="0005" />
+      <Line Type="bytes" Address="0x5f0b43" Value="d002" />
+      <Line Type="bytes" Address="0x5643e3" Value="d0020000" />
+      <Line Type="bytes" Address="0x5643f0" Value="00050000" />
+      <Line Type="bytes" Address="0x5ff759" Value="00050000" />
+      <Line Type="bytes" Address="0x5ff75f" Value="d0020000" />
+    </PatchList>
+  </Metadata>
+</Patch>

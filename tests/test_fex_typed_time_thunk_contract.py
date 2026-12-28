@@ -25,8 +25,10 @@ class FexTypedTimeThunkContractTests(unittest.TestCase):
 
     def test_only_exact_time_imports_receive_typed_identity(self):
         route = STUBS.split("bool UseFexTypedTimeThunk", 1)[1].split(
-            "u64 GetAndroidX64HleStub", 1
+            "\n}", 1
         )[0]
+
+
         for target in (
             "posix_gettimeofday",
             "n88vx3C5nW8",

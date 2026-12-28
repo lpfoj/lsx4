@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gold_promo_row">支持开发者</string>
+    <string name="gold_promo_title">支持开发者，获取 Gold 版</string>
+    <string name="gold_promo_thanks">可选择在 Gold 版提交昵称，经审核后显示在 Android 和 iOS 共用的 Thanks 名单中。</string>
+    <string name="gold_promo_updates">优先获取应用更新。</string>
+    <plurals name="gold_promo_themes">
+        <item quantity="other">%d 款额外主题。</item>
+    </plurals>
+    <string name="gold_promo_platforms">新平台。</string>
+    <string name="gold_promo_get">获取 Gold</string>
+</resources>

@@ -528,7 +528,7 @@ class DescriptorSnapshotLifetimeContractTests(unittest.TestCase):
             "SnapshotTransactionResult ForEachUploadRange", 1
         )[1].split("template <typename SnapshotFunc>", 1)[0]
         conflict_body = upload_body.split("const auto gpu_dirty", 1)[1].split(
-            "for (const auto& [range_addr, range_size] : snapshot_write_ranges)", 1
+            "for (const auto& [range_addr, range_size] : watched_ranges)", 1
         )[0]
         self.assertIn(
             "slice.manager->HasGpuDirtyUploadOverlap(slice.offset,",
@@ -678,10 +678,10 @@ class DescriptorSnapshotLifetimeContractTests(unittest.TestCase):
         self.assertIn("topology_lock{owner_.unmap_mutex}", guard_body)
         self.assertIn("lock{owner_.mutex}", guard_body)
         self.assertIn(
-            "std::unique_lock<std::mutex> topology_lock",
+            "std::shared_lock<Common::SharedFirstMutex> topology_lock",
             guard_body,
         )
-        self.assertIn("std::mutex unmap_mutex", self.memory_h)
+        self.assertIn("Common::SharedFirstMutex unmap_mutex", self.memory_h)
         self.assertIn("std::shared_lock<Common::SharedFirstMutex> lock", guard_body)
 
         guarded_copy = self.memory_cpp.split(

@@ -79,6 +79,13 @@ entry point либо проверенный alias.
 | `LowerNon32BitSharedToU32` | Shader shared-memory simplification | Только для compute shader на точном proprietary Adreno 840 понижать неатомарные `U16` и `U64` LDS load/store до `U32`. Это воспроизводит уже подтверждённый на устройстве безопасный результат missing-explicit-layout path для shader `0x615f180c`; более узкое понижение только `U64` снова воспроизвело `libllvm-qgl+0x91bae0`, поэтому было отклонено. После прохода единственный `U32` view возвращается до storage fallback: новых SSBO, descriptor, синхронизаций и runtime-проверок нет. Рекламируемая explicit-layout capability остаётся доступна остальным shaders; Turnip, Mali, A750 и desktop не затрагиваются. |
 | `ElideCpuCompletionSidecarBarrier` | PM4 completion ordering | Только для точной связки Mesa Turnip + Adreno 840 не испускать глобальный `ALL_COMMANDS` barrier для CPU-side EOP/EOS completion-label sidecar. Реальные buffer/image hazards и transfer barriers сохраняются. На Vivo A840 короткий moving B-прогон сохранил корректную геометрию и дал 30 FPS; marker opt-out оставлен для fail-closed A/B. A750/8gen3, proprietary Qualcomm, Mali и desktop сохраняют прежний маршрут. |
 
+The pinned source also contains these exact driver routes:
+
+| Quirk | Scope | Behavior and fallback |
+|---|---|---|
+| `TimelineWaitMinimumMillisecond` | Proprietary Adreno 840, exact driver version `2150932507` | Non-zero timeline wait timeouts are clamped to at least 1 ms. Zero-timeout polls remain unchanged. The captured standalone probe rejected a pending 250 us wait but returned TIMEOUT at 1 ms and succeeded after a delayed signal; other ICDs retain their original timeout. |
+| `LowerWideningU32MadToU32` | Proprietary Adreno 840 only | Lower `V_MAD_U64_U32` into exact low/high 32-bit multiply, add and carry operations to avoid the recorded compiler rejection. Preserve modulo-2^64 results and carry-out; unrelated Int64 instructions and other device profiles retain their original path. |
+
 ## Профили тестовых устройств
 
 | Устройство | GPU/драйвер | Device API | Выбранный профиль |

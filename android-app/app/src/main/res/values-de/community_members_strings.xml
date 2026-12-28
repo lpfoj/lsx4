@@ -1,0 +1,14 @@
+<resources>
+    <string name="members_title">Alle Nutzer</string>
+    <string name="members_intro">Registrierte LSX4-Nutzer. Diese Liste wird mit der iOS-App geteilt.</string>
+    <string name="members_empty">Noch keine registrierten Nutzer.</string>
+    <string name="members_search">Nutzer suchen</string>
+    <string name="members_no_matches">Keine Treffer unter den geladenen Nutzern.</string>
+    <string name="members_loaded_note">Die Suche umfasst geladene Nutzer. Lade weitere, um die nächste Seite zu sehen.</string>
+    <string name="members_more">Weitere Nutzer laden</string>
+    <string name="members_reports">Berichte: %1$d</string>
+    <string name="members_unknown">Registrierungs-App nicht erfasst</string>
+    <string name="members_android">Android</string>
+    <string name="members_ios">iOS</string>
+    <string name="members_macos">macOS</string>
+</resources>

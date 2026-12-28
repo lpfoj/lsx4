@@ -59,9 +59,9 @@ fn extract_fd(input_fd: i32, output: *const c_char) -> Result<(), String> {
         return Err("PKG output path is empty".to_owned());
     }
 
-
-
-
+    // ParcelFileDescriptor owns this descriptor. Keep that ownership in Java and map the
+    // already-authorized descriptor directly; reopening /proc/self/fd can be rejected by
+    // Android's MediaProvider even though the original descriptor has a URI grant.
     let file = ManuallyDrop::new(unsafe { File::from_raw_fd(input_fd) });
     let raw = unsafe { Mmap::map(&*file) }
         .map_err(|error| format!("cannot map PKG descriptor: {error}"))?;

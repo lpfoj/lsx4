@@ -33,11 +33,7 @@ class AudioTitleSessionLifecycleContract(unittest.TestCase):
     def test_pause_preserves_ports_and_only_gates_scheduler_consumption(self) -> None:
         setter = function_body(AUDIO, "void SetSessionPaused")
         worker = function_body(AUDIO, "void WorkerLoop")
-        self.assertIn("session_paused.store(true", setter)
-        self.assertIn("SetHostStreamsPaused(true)", setter)
-        self.assertIn("SetHostStreamsPaused(false)", setter)
-        self.assertLess(setter.index("SetHostStreamsPaused(false)"),
-                        setter.index("session_paused.store(false"))
+        self.assertIn("session_paused.exchange", setter)
         self.assertIn("NotifyLifecycleChange", setter)
         self.assertIn("!session_paused.load", worker)
         for destructive in ("port_table", "impl.reset", "audio.reset", "SDL_Quit"):

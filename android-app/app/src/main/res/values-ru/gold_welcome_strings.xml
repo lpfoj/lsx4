@@ -1,0 +1,13 @@
+<resources>
+    <string name="gold_welcome_title">Спасибо за поддержку разработчика!</string>
+    <string name="gold_welcome_message">Дополнительные темы можно найти в разделе «Темы». Вы будете получать обновления приложения одним из первых.\n\nПо желанию вы можете попасть в раздел Thanks. Укажите ник, под которым хотите там появиться.</string>
+    <string name="gold_welcome_nickname">Ник (необязательно)</string>
+    <string name="gold_welcome_hint">Ваш ник, до 40 символов</string>
+    <string name="gold_welcome_public_note">После проверки ник будет виден в Thanks на Android и iOS. Ничего не отправляется до нажатия «Отправить».</string>
+    <string name="gold_welcome_send">Отправить</string>
+    <string name="gold_welcome_close">Закрыть</string>
+    <string name="gold_welcome_sending">Отправка ника…</string>
+    <string name="gold_welcome_sent">Ник отправлен. Он появится в Thanks после проверки.</string>
+    <string name="gold_welcome_failed">Не удалось отправить ник. Проверьте соединение и попробуйте снова.</string>
+    <string name="gold_welcome_open">Добавить свой ник в Thanks</string>
+</resources>

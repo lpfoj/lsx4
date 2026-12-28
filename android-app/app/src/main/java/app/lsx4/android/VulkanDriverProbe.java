@@ -50,11 +50,16 @@ final class VulkanDriverProbe {
     private VulkanDriverProbe() {
     }
 
+    static void identifyHardware(Activity owner, Callback callback) {
+        start(owner, null, callback);
+    }
+
     static void start(Activity owner, VulkanDriverManager.DriverPackage driver,
                       Callback callback) {
         Handler handler = new Handler(Looper.getMainLooper());
         AtomicBoolean completed = new AtomicBoolean(false);
         String probeId = UUID.randomUUID().toString();
+        String processSuffix = driver == null ? ":hardwareprobe" : ":driverprobe";
         int[] childPid = {-1};
         Runnable timeout = () -> {
             if (!completed.compareAndSet(false, true)) {
@@ -66,7 +71,8 @@ final class VulkanDriverProbe {
                 return;
             }
             boolean started = readJournal(owner, probeId, "started") != null;
-            boolean alive = childPid[0] > 0 && isExpectedProbeProcess(owner, childPid[0]);
+            boolean alive = childPid[0] > 0
+                    && isExpectedProbeProcess(owner, childPid[0], processSuffix);
             if (alive) {
                 android.os.Process.killProcess(childPid[0]);
             }
@@ -99,10 +105,13 @@ final class VulkanDriverProbe {
             }
         };
 
-        Intent intent = new Intent(owner, VulkanDriverProbeActivity.class);
+        Intent intent = new Intent(owner, driver == null
+                ? VulkanHardwareProbeActivity.class : VulkanDriverProbeActivity.class);
         intent.putExtra(EXTRA_PROBE_ID, probeId);
-        intent.putExtra(EXTRA_DRIVER_DIRECTORY, driver.directory.getAbsolutePath());
-        intent.putExtra(EXTRA_DRIVER_SHA256, driver.sha256);
+        if (driver != null) {
+            intent.putExtra(EXTRA_DRIVER_DIRECTORY, driver.directory.getAbsolutePath());
+            intent.putExtra(EXTRA_DRIVER_SHA256, driver.sha256);
+        }
         intent.putExtra(EXTRA_RECEIVER, receiver);
         try {
             owner.startActivity(intent);
@@ -155,7 +164,7 @@ final class VulkanDriverProbe {
                 result.optString("reason", "Driver probe failed"));
     }
 
-    private static boolean isExpectedProbeProcess(Activity context, int pid) {
+    private static boolean isExpectedProbeProcess(Activity context, int pid, String processSuffix) {
         if (pid <= 0) {
             return false;
         }
@@ -165,7 +174,7 @@ final class VulkanDriverProbe {
             if (nul >= 0) {
                 cmdline = cmdline.substring(0, nul);
             }
-            if (!(context.getPackageName() + ":driverprobe").equals(cmdline)) {
+            if (!(context.getPackageName() + processSuffix).equals(cmdline)) {
                 return false;
             }
             String status = readSmallFile(new File("/proc/" + pid + "/status"));

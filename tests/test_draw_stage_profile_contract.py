@@ -58,19 +58,21 @@ class DrawStageProfileContractTests(unittest.TestCase):
         self.assertIn("totals = {}", publisher)
         self.assertIn("totals.window_begin_wall_ns = publish_wall_ns", publisher)
 
-    def test_publication_is_three_bounded_correlated_lines(self):
+    def test_publication_is_four_bounded_correlated_lines(self):
         publisher = source_between("static void Publish", "bool enabled_{}")
         self.assertIn("ExecutorDrawProfileLineCapacity = 1800", publisher)
         self.assertNotIn("3584", publisher)
-        for line in ("summary_line", "stages_line", "obtain_line"):
+        for line in ("summary_line", "stages_a_line", "stages_b_line", "obtain_line"):
             self.assertIn(
                 f"std::array<char, ExecutorDrawProfileLineCapacity> {line}",
                 publisher,
             )
-        for part in ("summary", "stages", "obtain"):
-            self.assertIn(f"part={part} parts=3", publisher)
-        self.assertEqual(publisher.count("schema=1 window=%llu part="), 3)
-        self.assertIn("const std::array<const char*, 3> profile_lines", publisher)
+        for part in ("summary", "stagesA", "stagesB", "obtain"):
+            self.assertIn(f"part={part} parts=4", publisher)
+        self.assertEqual(publisher.count("schema=1 window=%llu part="), 4)
+        self.assertIn("const std::array<const char*, 4> profile_lines", publisher)
+        self.assertIn("index < 7 ? stages_a_line : stages_b_line", publisher)
+        self.assertIn('" truncated=1"', publisher)
         self.assertEqual(
             publisher.count("for (const char* profile_line : profile_lines)"), 2
         )
@@ -80,7 +82,7 @@ class DrawStageProfileContractTests(unittest.TestCase):
         )
 
         stages = publisher[
-            publisher.index("append(stages_line") : publisher.index(
+            publisher.index("append(stages_a_line") : publisher.index(
                 "append(obtain_line"
             )
         ]

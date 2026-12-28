@@ -42,7 +42,7 @@ void PrintVector(std::size_t index, const Vector &vector) {
               vector[3], vector[4], vector[5], vector[6], vector[7]);
 }
 
-} // namespace
+}
 
 int main() {
   void *code = VirtualAlloc(nullptr, kCodeCapacity, MEM_RESERVE | MEM_COMMIT,

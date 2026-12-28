@@ -2371,7 +2371,7 @@ static inline uint32_t bc7_interp(uint32_t l, uint32_t h, uint32_t w, uint32_t b
 	case 2: return bc7_interp2(l, h, w);
 	case 3: return bc7_interp3(l, h, w);
 	case 4: return bc7_interp4(l, h, w);
-	default: 
+	default:
 		break;
 	}
 	return 0;
@@ -2578,7 +2578,7 @@ bool unpack_bc7_mode1_3_7(uint32_t mode, const uint64_t* data_chunks, color_rgba
 			channel_read_chunk >>= ENDPOINT_BITS;
 		}
 	}
-		
+
 	uint32_t pbits[4];
 	for (uint32_t p = 0; p < PBITS; p++)
 		pbits[p] = (p_read_chunk >> p) & 1;
@@ -2596,7 +2596,7 @@ bool unpack_bc7_mode1_3_7(uint32_t mode, const uint64_t* data_chunks, color_rgba
 	for (uint32_t e = 0; e < ENDPOINTS; e++)
 		for (uint32_t c = 0; c < 4; c++)
 			endpoints[e][c] = static_cast<uint8_t>((mode != 7U && c == 3U) ? 255 : bc7_dequant(endpoints[e][c], pbits[SHARED_PBITS ? (e >> 1) : e], ENDPOINT_BITS));
-		
+
 	color_rgba block_colors[2][8];
 #ifdef BC7DECOMP_USE_SSE2
 	for (uint32_t s = 0; s < 2; s++)

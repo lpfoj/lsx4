@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_patch_preset_enabled">使用移动版补丁预设</string>
+    <string name="game_patch_preset_note">仅应用默认补丁，保留在补丁页面手动设置的选项。更改后请重新启动游戏。实验性功能：尚未验证实际游玩。</string>
+    <string name="patch_gow3_0100_720p">720p · CUSA01715 01.00 · 实验性（需重启）</string>
+</resources>

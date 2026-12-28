@@ -1,0 +1,144 @@
+diff --git a/FEXCore/Source/Interface/Core/JIT/MemoryOps.cpp b/FEXCore/Source/Interface/Core/JIT/MemoryOps.cpp
+index 88ba8e7d0..4fa09392b 100644
+--- a/FEXCore/Source/Interface/Core/JIT/MemoryOps.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/MemoryOps.cpp
+@@ -154,6 +154,7 @@ struct alignas(64) DirtyPagesState {
+   std::atomic<uint32_t> compile_enabled {0};
+   std::atomic<uint32_t> string_ops_enabled {0};
+   std::atomic<uint32_t> skip_stack_enabled {0};
++  std::atomic<uint32_t> stride_shift {0};
+ };
+ DirtyPagesState g_dirty_pages {};
+ constexpr uint64_t kDirtyPagesIndexMask = (uint64_t {1} << 28) - 1;
+@@ -172,6 +173,10 @@ bool DirtyPagesStringOpsEnabled() noexcept {
+          g_dirty_pages.string_ops_enabled.load(std::memory_order_acquire) != 0;
+ }
+ 
++uint32_t DirtyPagesStrideShift() noexcept {
++  return g_dirty_pages.stride_shift.load(std::memory_order_acquire);
++}
++
+ uint8_t* DirtyPagesTable() noexcept {
+   return g_dirty_pages.table.load(std::memory_order_acquire);
+ }
+@@ -186,8 +191,9 @@ void DirtyPagesMarkRange(const uint64_t address, const uint64_t bytes) noexcept
+   if (count > kDirtyPagesIndexMask + 1) {
+     count = kDirtyPagesIndexMask + 1;
+   }
++  const uint32_t stride_shift = DirtyPagesStrideShift();
+   for (uint64_t i = 0; i < count; ++i) {
+-    __atomic_store_n(&table[(first + i) & kDirtyPagesIndexMask], uint8_t {1}, __ATOMIC_RELEASE);
++    __atomic_store_n(&table[((first + i) & kDirtyPagesIndexMask) << stride_shift], uint8_t {1}, __ATOMIC_RELEASE);
+   }
+ }
+ 
+@@ -222,6 +228,19 @@ lsx4_fexcore_dirty_pages_configure_v1(uint8_t* const table, const uint32_t flags
+   return 0;
+ }
+ 
++extern "C" int32_t
++lsx4_fexcore_dirty_pages_configure_v2(uint8_t* const table, const uint32_t flags,
++                                     const uint32_t stride_shift) noexcept {
++  using namespace FEXCore::CPU;
++  constexpr uint32_t required = LSX4_FEX_DIRTY_PAGES_ENABLE_INSTRUMENTATION |
++                                LSX4_FEX_DIRTY_PAGES_MARK_STRING_OPS;
++  if (table == nullptr || flags != required || stride_shift != 6 || DirtyPagesCompilationEnabled()) {
++    return -1;
++  }
++  g_dirty_pages.stride_shift.store(stride_shift, std::memory_order_release);
++  return lsx4_fexcore_dirty_pages_configure_v1(table, flags);
++}
++
+ namespace FEXCore::CPU {
+ 
+ namespace {
+@@ -281,6 +300,30 @@ void Arm64JITCore::EmitDirtyPageMark(const ARMEmitter::Register Address,
+   if (Ptrs.DirtyPageTable == 0) {
+     Ptrs.DirtyPageTable = reinterpret_cast<uint64_t>(DirtyPagesTable());
+   }
++  if (const uint32_t stride_shift = DirtyPagesStrideShift(); stride_shift != 0) {
++    // One cache line per guest page prevents unrelated writers from fighting
++    // over a shared shadow line. Publish on EVERY store; a read/skip shortcut
++    // can lose a mark against the consumer's exchange. Preserve NZCV and TMP1.
++    ldr(TMP2, STATE, offsetof(FEXCore::Core::CpuStateFrame, Pointers.DirtyPageTable));
++    ubfx(ARMEmitter::Size::i64Bit, TMP3, Address, 12, 28);
++    add(ARMEmitter::Size::i64Bit, TMP3, TMP2, TMP3, ARMEmitter::ShiftType::LSL, stride_shift);
++    movz(ARMEmitter::Size::i32Bit, TMP4, 1);
++    stlrb(TMP4.W(), TMP3);
++    if (AccessSize > 1) {
++      // All scalar/vector stores here are smaller than a page. Crossing one
++      // page flips bit 12; avoid a second release store in the common case.
++      ARMEmitter::ForwardLabel SamePage;
++      add(ARMEmitter::Size::i64Bit, TMP3, Address, AccessSize - 1);
++      eor(ARMEmitter::Size::i64Bit, TMP3, TMP3, Address);
++      (void)tbz(TMP3, 12, &SamePage);
++      add(ARMEmitter::Size::i64Bit, TMP3, Address, AccessSize - 1);
++      ubfx(ARMEmitter::Size::i64Bit, TMP3, TMP3, 12, 28);
++      add(ARMEmitter::Size::i64Bit, TMP3, TMP2, TMP3, ARMEmitter::ShiftType::LSL, stride_shift);
++      stlrb(TMP4.W(), TMP3);
++      (void)Bind(&SamePage);
++    }
++    return;
++  }
+   // Emitted after the guest store: the release byte store orders the data
+   // before the mark, so a consumer that clears the byte and then reads the
+   // page sees the data.  Address may live in TMP1; only TMP2..TMP4 are
+@@ -1925,6 +1968,11 @@ DEF_OP(Push) {
+     }
+     }
+   }
++  // Push has a dedicated IR store path; disabling the RSP exemption alone
++  // does not route it through StoreMem. Dst is the post-decrement address.
++  if (DirtyPagesStrideShift() != 0) {
++    EmitDirtyPageMark(Dst, ValueSize);
++  }
+ }
+ 
+ DEF_OP(PushTwo) {
+@@ -1948,6 +1996,11 @@ DEF_OP(PushTwo) {
+     break;
+   }
+   }
++  // Push has a dedicated IR store path; disabling the RSP exemption alone
++  // does not route it through StoreMem. Dst is the post-decrement address.
++  if (DirtyPagesStrideShift() != 0) {
++    EmitDirtyPageMark(Dst, 2 * ValueSize);
++  }
+ }
+ 
+ DEF_OP(Pop) {
+@@ -2953,6 +3006,10 @@ DEF_OP(CacheLineZero) {
+       stnp(ARMEmitter::XReg::zr, ARMEmitter::XReg::zr, TMP1, i);
+     }
+   }
++  if (DirtyPagesStrideShift() != 0) {
++    // Guest cache lines are page-contained, so marking MemReg's page suffices.
++    EmitDirtyPageMark(MemReg, 1);
++  }
+ }
+ 
+ DEF_OP(Prefetch) {
+diff --git a/FEXCore/include/FEXCore/Core/DirtyPages.h b/FEXCore/include/FEXCore/Core/DirtyPages.h
+index b153b54ca..12b235aee 100644
+--- a/FEXCore/include/FEXCore/Core/DirtyPages.h
++++ b/FEXCore/include/FEXCore/Core/DirtyPages.h
+@@ -21,6 +21,11 @@ enum Lsx4FexDirtyPagesFlagsV1 : uint32_t {
+ // instrumentation is requested without a table.
+ FEX_DEFAULT_VISIBILITY int32_t
+ lsx4_fexcore_dirty_pages_configure_v1(uint8_t* table, uint32_t flags) noexcept;
++// Local LSX4 experiment: flags must enable instrumentation and string stores,
++// stride_shift must be 6. Unlike v1, every store (including stack and page tails)
++// publishes an unconditional release mark. Configure before compiling any block.
++FEX_DEFAULT_VISIBILITY int32_t
++lsx4_fexcore_dirty_pages_configure_v2(uint8_t* table, uint32_t flags, uint32_t stride_shift) noexcept;
+ }
+ 
+ namespace FEXCore::CPU {
+@@ -28,6 +33,7 @@ namespace FEXCore::CPU {
+ [[nodiscard]] bool DirtyPagesStringOpsEnabled() noexcept;
+ [[nodiscard]] bool DirtyPagesSkipStackEnabled() noexcept;
+ [[nodiscard]] uint8_t* DirtyPagesTable() noexcept;
++[[nodiscard]] uint32_t DirtyPagesStrideShift() noexcept;
+ // Marks every page of [address, address + bytes) as dirty (host-side helper for
+ // bulk operations).
+ void DirtyPagesMarkRange(uint64_t address, uint64_t bytes) noexcept;

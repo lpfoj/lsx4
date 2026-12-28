@@ -1,0 +1,337 @@
+diff --git a/FEXCore/include/FEXCore/Core/DirtyPages.h b/FEXCore/include/FEXCore/Core/DirtyPages.h
+--- a/FEXCore/include/FEXCore/Core/DirtyPages.h
++++ b/FEXCore/include/FEXCore/Core/DirtyPages.h
+@@ -26,6 +26,10 @@
+ // publishes an unconditional release mark. Configure before compiling any block.
+ FEX_DEFAULT_VISIBILITY int32_t
+ lsx4_fexcore_dirty_pages_configure_v2(uint8_t* table, uint32_t flags, uint32_t stride_shift) noexcept;
++// V3: 32 dense tables, each 256 MiB. Slot 0 is for host/bulk writers;
++// each JIT frame gets a private slot, with safe shared-slot overflow.
++FEX_DEFAULT_VISIBILITY int32_t
++lsx4_fexcore_dirty_pages_configure_v3(uint8_t* tables, uint32_t flags, uint32_t table_count) noexcept;
+ }
+ 
+ namespace FEXCore::CPU {
+@@ -33,6 +37,8 @@
+ [[nodiscard]] bool DirtyPagesStringOpsEnabled() noexcept;
+ [[nodiscard]] bool DirtyPagesSkipStackEnabled() noexcept;
+ [[nodiscard]] uint8_t* DirtyPagesTable() noexcept;
++[[nodiscard]] uint8_t* AllocateDirtyPagesTable() noexcept;
++[[nodiscard]] bool DirtyPagesReleaseStoresEnabled() noexcept;
+ [[nodiscard]] uint32_t DirtyPagesStrideShift() noexcept;
+ // Marks every page of [address, address + bytes) as dirty (host-side helper for
+ // bulk operations).
+diff --git a/FEXCore/Source/Interface/Core/JIT/AtomicOps.cpp b/FEXCore/Source/Interface/Core/JIT/AtomicOps.cpp
+--- a/FEXCore/Source/Interface/Core/JIT/AtomicOps.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/AtomicOps.cpp
+@@ -22,6 +22,10 @@
+   auto Desired0 = GetReg(Op->DesiredLo);
+   auto Desired1 = GetReg(Op->DesiredHi);
+   auto MemSrc = GetReg(Op->Addr);
++  // The allocator may reuse a dead address for the atomic result. Keep its
++  // pre-operation value for the local release-store dirty barrier.
++  const bool preserve_dirty_address = DirtyPagesReleaseStoresEnabled() && (MemSrc == Dst0 || MemSrc == Dst1);
++  if (preserve_dirty_address) { str<ARMEmitter::IndexType::PRE>(MemSrc.X(), ARMEmitter::Reg::rsp, -16); }
+ 
+   const auto EmitSize = IROp->ElementSize == IR::OpSize::i64Bit ? ARMEmitter::Size::i64Bit : ARMEmitter::Size::i32Bit;
+   if (CTX->HostFeatures.SupportsAtomics) {
+@@ -89,8 +93,9 @@
+     msr(ARMEmitter::SystemRegister::NZCV, TMP1);
+   }
+ 
+-  if (DirtyPagesCompilationEnabled()) {
+-    EmitDirtyPageMark(MemSrc, IR::OpSizeToSize(IROp->Size) * 2);
++  if (preserve_dirty_address) { ldr<ARMEmitter::IndexType::POST>(TMP1, ARMEmitter::Reg::rsp, 16); }
++  if (DirtyPagesCompilationEnabled()) {
++    EmitDirtyPageMark(preserve_dirty_address ? TMP1 : MemSrc, IR::OpSizeToSize(IROp->Size) * 2);
+   }
+ }
+ 
+@@ -105,6 +110,10 @@
+   auto Expected = GetReg(Op->Expected);
+   auto Desired = GetReg(Op->Desired);
+   auto MemSrc = GetReg(Op->Addr);
++  // The allocator may reuse a dead address for the atomic result. Keep its
++  // pre-operation value for the local release-store dirty barrier.
++  const bool preserve_dirty_address = DirtyPagesReleaseStoresEnabled() && MemSrc == GetReg(Node);
++  if (preserve_dirty_address) { mov(ARMEmitter::Size::i64Bit, TMP1, MemSrc); }
+   auto Dst = GetReg(Node);
+ 
+   if (CTX->HostFeatures.SupportsAtomics) {
+@@ -143,7 +152,7 @@
+   }
+ 
+   if (DirtyPagesCompilationEnabled()) {
+-    EmitDirtyPageMark(MemSrc, IR::OpSizeToSize(IROp->Size));
++    EmitDirtyPageMark(preserve_dirty_address ? TMP1 : MemSrc, IR::OpSizeToSize(IROp->Size));
+   }
+ }
+ 
+@@ -156,6 +165,10 @@
+                                                                                                                                  "size");
+ 
+   auto MemSrc = GetReg(Op->Addr);
++  // The allocator may reuse a dead address for the atomic result. Keep its
++  // pre-operation value for the local release-store dirty barrier.
++  const bool preserve_dirty_address = DirtyPagesReleaseStoresEnabled() && MemSrc == GetReg(Node);
++  if (preserve_dirty_address) { mov(ARMEmitter::Size::i64Bit, TMP1, MemSrc); }
+   auto Src = GetReg(Op->Value);
+ 
+   const auto EmitSize = ConvertSize(IROp);
+@@ -176,7 +189,7 @@
+   }
+ 
+   if (DirtyPagesCompilationEnabled()) {
+-    EmitDirtyPageMark(MemSrc, IR::OpSizeToSize(IROp->Size));
++    EmitDirtyPageMark(preserve_dirty_address ? TMP1 : MemSrc, IR::OpSizeToSize(IROp->Size));
+   }
+ }
+ 
+@@ -186,6 +199,10 @@
+   const auto SubEmitSize = ConvertSubRegSize8(IROp->Size);
+ 
+   auto MemSrc = GetReg(Op->Addr);
++  // The allocator may reuse a dead address for the atomic result. Keep its
++  // pre-operation value for the local release-store dirty barrier.
++  const bool preserve_dirty_address = DirtyPagesReleaseStoresEnabled() && MemSrc == GetReg(Node);
++  if (preserve_dirty_address) { mov(ARMEmitter::Size::i64Bit, TMP1, MemSrc); }
+   auto Src = GetReg(Op->Value);
+ 
+   if (CTX->HostFeatures.SupportsAtomics) {
+@@ -201,7 +218,7 @@
+   }
+ 
+   if (DirtyPagesCompilationEnabled()) {
+-    EmitDirtyPageMark(MemSrc, IR::OpSizeToSize(IROp->Size));
++    EmitDirtyPageMark(preserve_dirty_address ? TMP1 : MemSrc, IR::OpSizeToSize(IROp->Size));
+   }
+ }
+ 
+@@ -211,6 +228,10 @@
+   const auto SubEmitSize = ConvertSubRegSize8(IROp->Size);
+ 
+   auto MemSrc = GetReg(Op->Addr);
++  // The allocator may reuse a dead address for the atomic result. Keep its
++  // pre-operation value for the local release-store dirty barrier.
++  const bool preserve_dirty_address = DirtyPagesReleaseStoresEnabled() && MemSrc == GetReg(Node);
++  if (preserve_dirty_address) { mov(ARMEmitter::Size::i64Bit, TMP1, MemSrc); }
+   auto Src = GetReg(Op->Value);
+ 
+   if (CTX->HostFeatures.SupportsAtomics) {
+@@ -227,7 +248,7 @@
+   }
+ 
+   if (DirtyPagesCompilationEnabled()) {
+-    EmitDirtyPageMark(MemSrc, IR::OpSizeToSize(IROp->Size));
++    EmitDirtyPageMark(preserve_dirty_address ? TMP1 : MemSrc, IR::OpSizeToSize(IROp->Size));
+   }
+ }
+ 
+@@ -237,6 +258,10 @@
+   const auto SubEmitSize = ConvertSubRegSize8(IROp->Size);
+ 
+   auto MemSrc = GetReg(Op->Addr);
++  // The allocator may reuse a dead address for the atomic result. Keep its
++  // pre-operation value for the local release-store dirty barrier.
++  const bool preserve_dirty_address = DirtyPagesReleaseStoresEnabled() && MemSrc == GetReg(Node);
++  if (preserve_dirty_address) { mov(ARMEmitter::Size::i64Bit, TMP1, MemSrc); }
+   auto Src = GetReg(Op->Value);
+ 
+   if (CTX->HostFeatures.SupportsAtomics) {
+@@ -253,7 +278,7 @@
+   }
+ 
+   if (DirtyPagesCompilationEnabled()) {
+-    EmitDirtyPageMark(MemSrc, IR::OpSizeToSize(IROp->Size));
++    EmitDirtyPageMark(preserve_dirty_address ? TMP1 : MemSrc, IR::OpSizeToSize(IROp->Size));
+   }
+ }
+ 
+@@ -263,6 +288,10 @@
+   const auto SubEmitSize = ConvertSubRegSize8(IROp->Size);
+ 
+   auto MemSrc = GetReg(Op->Addr);
++  // The allocator may reuse a dead address for the atomic result. Keep its
++  // pre-operation value for the local release-store dirty barrier.
++  const bool preserve_dirty_address = DirtyPagesReleaseStoresEnabled() && MemSrc == GetReg(Node);
++  if (preserve_dirty_address) { mov(ARMEmitter::Size::i64Bit, TMP1, MemSrc); }
+   auto Src = GetReg(Op->Value);
+ 
+   if (CTX->HostFeatures.SupportsAtomics) {
+@@ -278,7 +307,7 @@
+   }
+ 
+   if (DirtyPagesCompilationEnabled()) {
+-    EmitDirtyPageMark(MemSrc, IR::OpSizeToSize(IROp->Size));
++    EmitDirtyPageMark(preserve_dirty_address ? TMP1 : MemSrc, IR::OpSizeToSize(IROp->Size));
+   }
+ }
+ 
+@@ -288,6 +317,10 @@
+   const auto SubEmitSize = ConvertSubRegSize8(IROp->Size);
+ 
+   auto MemSrc = GetReg(Op->Addr);
++  // The allocator may reuse a dead address for the atomic result. Keep its
++  // pre-operation value for the local release-store dirty barrier.
++  const bool preserve_dirty_address = DirtyPagesReleaseStoresEnabled() && MemSrc == GetReg(Node);
++  if (preserve_dirty_address) { mov(ARMEmitter::Size::i64Bit, TMP1, MemSrc); }
+   auto Src = GetReg(Op->Value);
+ 
+   if (CTX->HostFeatures.SupportsAtomics) {
+@@ -303,7 +336,7 @@
+   }
+ 
+   if (DirtyPagesCompilationEnabled()) {
+-    EmitDirtyPageMark(MemSrc, IR::OpSizeToSize(IROp->Size));
++    EmitDirtyPageMark(preserve_dirty_address ? TMP1 : MemSrc, IR::OpSizeToSize(IROp->Size));
+   }
+ }
+ 
+@@ -313,6 +346,10 @@
+   const auto SubEmitSize = ConvertSubRegSize8(IROp->Size);
+ 
+   auto MemSrc = GetReg(Op->Addr);
++  // The allocator may reuse a dead address for the atomic result. Keep its
++  // pre-operation value for the local release-store dirty barrier.
++  const bool preserve_dirty_address = DirtyPagesReleaseStoresEnabled() && MemSrc == GetReg(Node);
++  if (preserve_dirty_address) { mov(ARMEmitter::Size::i64Bit, TMP1, MemSrc); }
+   auto Src = GetReg(Op->Value);
+ 
+   if (CTX->HostFeatures.SupportsAtomics) {
+@@ -328,7 +365,7 @@
+   }
+ 
+   if (DirtyPagesCompilationEnabled()) {
+-    EmitDirtyPageMark(MemSrc, IR::OpSizeToSize(IROp->Size));
++    EmitDirtyPageMark(preserve_dirty_address ? TMP1 : MemSrc, IR::OpSizeToSize(IROp->Size));
+   }
+ }
+ 
+@@ -338,6 +375,10 @@
+   const auto SubEmitSize = ConvertSubRegSize8(IROp->Size);
+ 
+   auto MemSrc = GetReg(Op->Addr);
++  // The allocator may reuse a dead address for the atomic result. Keep its
++  // pre-operation value for the local release-store dirty barrier.
++  const bool preserve_dirty_address = DirtyPagesReleaseStoresEnabled() && MemSrc == GetReg(Node);
++  if (preserve_dirty_address) { mov(ARMEmitter::Size::i64Bit, TMP1, MemSrc); }
+ 
+   if (CTX->HostFeatures.SupportsAtomics) {
+     // Use a CAS loop to avoid needing to emulate unaligned LLSC atomics
+@@ -361,7 +402,7 @@
+   }
+ 
+   if (DirtyPagesCompilationEnabled()) {
+-    EmitDirtyPageMark(MemSrc, IR::OpSizeToSize(IROp->Size));
++    EmitDirtyPageMark(preserve_dirty_address ? TMP1 : MemSrc, IR::OpSizeToSize(IROp->Size));
+   }
+ }
+ 
+diff --git a/FEXCore/Source/Interface/Core/JIT/JIT.cpp b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+--- a/FEXCore/Source/Interface/Core/JIT/JIT.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+@@ -671,7 +671,7 @@
+ 
+     Ptrs.ThreadRemoveCodeEntryFromJIT = reinterpret_cast<uintptr_t>(&Context::ContextImpl::ThreadRemoveCodeEntryFromJit);
+     Ptrs.MonoBackpatcherWrite = reinterpret_cast<uint64_t>(&Context::ContextImpl::MonoBackpatcherWrite);
+-    Ptrs.DirtyPageTable = reinterpret_cast<uint64_t>(FEXCore::CPU::DirtyPagesTable());
++    Ptrs.DirtyPageTable = reinterpret_cast<uint64_t>(FEXCore::CPU::AllocateDirtyPagesTable());
+     Ptrs.DirtyPagesMarkRange = reinterpret_cast<uint64_t>(&FEXCore::CPU::DirtyPagesMarkCopyRange);
+     Ptrs.CPUIDObj = reinterpret_cast<uint64_t>(&CTX->CPUID);
+ 
+diff --git a/FEXCore/Source/Interface/Core/JIT/MemoryOps.cpp b/FEXCore/Source/Interface/Core/JIT/MemoryOps.cpp
+--- a/FEXCore/Source/Interface/Core/JIT/MemoryOps.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/MemoryOps.cpp
+@@ -155,6 +155,8 @@
+   std::atomic<uint32_t> string_ops_enabled {0};
+   std::atomic<uint32_t> skip_stack_enabled {0};
+   std::atomic<uint32_t> stride_shift {0};
++  std::atomic<uint32_t> table_count {1};
++  std::atomic<uint32_t> next_table {1};
+ };
+ DirtyPagesState g_dirty_pages {};
+ constexpr uint64_t kDirtyPagesIndexMask = (uint64_t {1} << 28) - 1;
+@@ -179,6 +181,24 @@
+ 
+ uint8_t* DirtyPagesTable() noexcept {
+   return g_dirty_pages.table.load(std::memory_order_acquire);
++}
++
++bool DirtyPagesReleaseStoresEnabled() noexcept {
++  return DirtyPagesStrideShift() != 0 || g_dirty_pages.table_count.load(std::memory_order_acquire) != 1;
++}
++
++uint8_t* AllocateDirtyPagesTable() noexcept {
++  auto* const base = DirtyPagesTable();
++  const auto count = g_dirty_pages.table_count.load(std::memory_order_acquire);
++  if (base == nullptr || count == 1) return base;
++  // No reuse: a retired frame's dirty marks remain visible to the consumer.
++  auto slot = g_dirty_pages.next_table.load(std::memory_order_relaxed);
++  while (slot < count) {
++    if (g_dirty_pages.next_table.compare_exchange_weak(slot, slot + 1, std::memory_order_relaxed)) {
++      return base + (uint64_t{slot} << 28);
++    }
++  }
++  return base;
+ }
+ 
+ void DirtyPagesMarkRange(const uint64_t address, const uint64_t bytes) noexcept {
+@@ -241,6 +261,17 @@
+   return lsx4_fexcore_dirty_pages_configure_v1(table, flags);
+ }
+ 
++extern "C" int32_t
++lsx4_fexcore_dirty_pages_configure_v3(uint8_t* const tables, const uint32_t flags,
++                                     const uint32_t table_count) noexcept {
++  using namespace FEXCore::CPU;
++  constexpr uint32_t required = LSX4_FEX_DIRTY_PAGES_ENABLE_INSTRUMENTATION |
++                                LSX4_FEX_DIRTY_PAGES_MARK_STRING_OPS;
++  if (tables == nullptr || flags != required || table_count != 32 || DirtyPagesCompilationEnabled()) return -1;
++  g_dirty_pages.table_count.store(table_count, std::memory_order_release);
++  return lsx4_fexcore_dirty_pages_configure_v1(tables, flags);
++}
++
+ namespace FEXCore::CPU {
+ 
+ namespace {
+@@ -298,9 +329,10 @@
+   // compilation only starts after configure, so patch the frame here.
+   auto& Ptrs = ThreadState->CurrentFrame->Pointers;
+   if (Ptrs.DirtyPageTable == 0) {
+-    Ptrs.DirtyPageTable = reinterpret_cast<uint64_t>(DirtyPagesTable());
+-  }
+-  if (const uint32_t stride_shift = DirtyPagesStrideShift(); stride_shift != 0) {
++    Ptrs.DirtyPageTable = reinterpret_cast<uint64_t>(AllocateDirtyPagesTable());
++  }
++  if (DirtyPagesReleaseStoresEnabled()) {
++    const uint32_t stride_shift = DirtyPagesStrideShift();
+     // One cache line per guest page prevents unrelated writers from fighting
+     // over a shared shadow line. Publish on EVERY store; a read/skip shortcut
+     // can lose a mark against the consumer's exchange. Preserve NZCV and TMP1.
+@@ -1970,7 +2002,7 @@
+   }
+   // Push has a dedicated IR store path; disabling the RSP exemption alone
+   // does not route it through StoreMem. Dst is the post-decrement address.
+-  if (DirtyPagesStrideShift() != 0) {
++  if (DirtyPagesReleaseStoresEnabled()) {
+     EmitDirtyPageMark(Dst, ValueSize);
+   }
+ }
+@@ -1998,7 +2030,7 @@
+   }
+   // Push has a dedicated IR store path; disabling the RSP exemption alone
+   // does not route it through StoreMem. Dst is the post-decrement address.
+-  if (DirtyPagesStrideShift() != 0) {
++  if (DirtyPagesReleaseStoresEnabled()) {
+     EmitDirtyPageMark(Dst, 2 * ValueSize);
+   }
+ }
+@@ -3006,7 +3038,7 @@
+       stnp(ARMEmitter::XReg::zr, ARMEmitter::XReg::zr, TMP1, i);
+     }
+   }
+-  if (DirtyPagesStrideShift() != 0) {
++  if (DirtyPagesReleaseStoresEnabled()) {
+     // Guest cache lines are page-contained, so marking MemReg's page suffices.
+     EmitDirtyPageMark(MemReg, 1);
+   }

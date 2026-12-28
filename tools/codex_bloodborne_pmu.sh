@@ -1650,10 +1650,10 @@ if [[ "$strict_phase_gates" == 1 ]]; then
         exit 48
     fi
     if [[ "$hle_clean_mode" == 1 ]]; then
-        # /proc/PID/environ describes the exec-time environment range and is
-        # only advisory for a later libc setenv().  The enabled consumer is
-        # proven below by attempts>0: that counter is behind the cached getenv
-        # gate in PageManager.
+                                                                            
+                                                                           
+                                                                              
+                              
         proc_env_visible=0
         grep -Fxq 'EXECUTOR_HLE_CLEAN_BUFFER_FASTPATH=1' \
             ".codex-bb-$tag-environ.txt" && proc_env_visible=1
@@ -1719,8 +1719,8 @@ role_run_ns() {
     echo \$total" 2>/dev/null | tr -d '\r'
 }
 
-# Current save starts at Iosefka's Clinic. Open the door before sampling so
-# every run measures the same streaming boundary while the hunter moves.
+                                                                           
+                                                                        
 door_settle_wait="${BB_DOOR_SETTLE_WAIT:-5}"
 if [[ "$adaptive_phase_gates" == 1 ]]; then
     door_wait_start=$(date +%s)
@@ -1781,9 +1781,9 @@ if [[ "${BB_PROFILE_INVALIDATION_OVERLAP:-0}" == 1 ]]; then
     fi
 fi
 
-# Android Studio can recreate process-tracker during the several-minute route.
-# Re-clean immediately before opening the actual measurement window; CleanupOnly
-# deliberately leaves the running LSX4 game untouched.
+                                                                              
+                                                                                
+                                                      
 run_performance_preflight cleanup-only || exit 72
 
 if ! adb_device exec-out screencap -p > ".codex-bb-$tag-start.png" 2>/dev/null; then

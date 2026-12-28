@@ -38,11 +38,9 @@ class FexHleFramePoolMemoryLeaseContractTests(unittest.TestCase):
         acquire = self.source.split(
             "int32_t ExecutorFexAcquireGuestMemoryLease", 1
         )[1].split("void ExecutorFexReleaseGuestMemoryLease", 1)[0]
-        start = acquire.index(
-            "if (no_host_reentry) {\n        std::unique_lock mutable_lock(g_box64_guest_stack_lock);"
-        )
-        end = acquire.index("if (!write) {", start)
-        mutable = acquire[start:end]
+        mutable = acquire.split(
+            "Nested callbacks can retain stack-resident values", 1
+        )[1].split("Entry parameters, argv storage", 1)[0]
         self.assertIn("if (no_host_reentry)", mutable)
         self.assertNotIn("FexDeferredWriteEpochEnabled", mutable)
         self.assertIn("IsActiveHleGuestReadLeaseRange", mutable)

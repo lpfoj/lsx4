@@ -1,0 +1,126 @@
+--- a/src/compiler/nir/meson.build
++++ b/src/compiler/nir/meson.build
+@@ -460,6 +460,7 @@
+           'tests/opt_varyings_tests_bicm_binary_alu.cpp',
+           'tests/opt_varyings_tests_bicm_sysval.cpp',
+           'tests/opt_varyings_tests_dead_input.cpp',
++          'tests/opt_varyings_tests_src_ownership.cpp',
+           'tests/opt_varyings_tests_dead_output.cpp',
+           'tests/opt_varyings_tests_dedup.cpp',
+           'tests/opt_varyings_tests_dedup_multiple.cpp',
+--- /dev/null
++++ b/src/compiler/nir/tests/opt_varyings_tests_src_ownership.cpp
+@@ -0,0 +1,113 @@
++/* SPDX-License-Identifier: MIT */
++#include "nir_opt_varyings_test.h"
++
++namespace {
++class nir_opt_varyings_src_ownership : public nir_opt_varyings_test {
++protected:
++   void validate_after_cleanup()
++   {
++      for (nir_builder *b : {b1, b2}) {
++         nir_validate_shader(b->shader, "after varying array shrink");
++         NIR_PASS(_, b->shader, nir_opt_dead_cf);
++         nir_repair_ssa_impl(b->impl);
++         nir_validate_shader(b->shader, "after dead CF and SSA repair");
++      }
++   }
++
++   nir_def *producer_value()
++   {
++      return load_input(b1, VARYING_SLOT_POS, 0, nir_type_float32, 0, 0);
++   }
++
++   void keep_consumer(nir_def *value)
++   {
++      store_output(b2, static_cast<gl_varying_slot>(FRAG_RESULT_DATA0), 0,
++                   nir_type_float32, value, 0, false);
++   }
++
++   void set_slots(nir_intrinsic_instr *intr, unsigned slots)
++   {
++      nir_io_semantics sem = nir_intrinsic_io_semantics(intr);
++      sem.num_slots = slots;
++      nir_intrinsic_set_io_semantics(intr, sem);
++   }
++
++   void indirect_load(unsigned producer_slots, bool shared)
++   {
++      create_shaders(MESA_SHADER_VERTEX, MESA_SHADER_FRAGMENT);
++      nir_def *value = producer_value();
++      store_output(b1, VARYING_SLOT_VAR0, 0, nir_type_float32, value, 0, false);
++      if (producer_slots == 2)
++         store_output(b1, VARYING_SLOT_VAR1, 0, nir_type_float32,
++                      nir_fneg(b1, value), 0, false);
++      nir_def *offset = nir_f2i32(b2, nir_channel(b2, nir_load_frag_coord(b2), 0));
++      nir_def *input = load_input(b2, VARYING_SLOT_VAR0, 0, nir_type_float32, 0, 0);
++      nir_intrinsic_instr *load = nir_instr_as_intrinsic(nir_def_instr(input));
++      set_slots(load, 2);
++      nir_src_rewrite(nir_get_io_offset_src(load), offset);
++      keep_consumer(shared ? nir_fadd(b2, input, nir_i2f32(b2, offset)) : input);
++      nir_validate_shader(b1->shader, "before producer");
++      nir_validate_shader(b2->shader, "before indirect consumer");
++      opt_varyings();
++      ASSERT_TRUE(shader_contains_instr(b2, &load->instr));
++      nir_src *src = nir_get_io_offset_src(load);
++      ASSERT_EQ(nir_src_use_instr(src), &load->instr);
++      if (producer_slots == 1) {
++         ASSERT_TRUE(nir_src_is_const(*src));
++         ASSERT_EQ(nir_src_as_uint(*src), 0u);
++         ASSERT_EQ(nir_intrinsic_io_semantics(load).num_slots, 1u);
++      } else {
++         ASSERT_FALSE(nir_src_is_const(*src));
++         ASSERT_EQ(nir_intrinsic_io_semantics(load).num_slots, 2u);
++      }
++      validate_after_cleanup();
++   }
++
++   void indirect_store(bool shared, bool uniform_value = false)
++   {
++      create_shaders(MESA_SHADER_VERTEX, MESA_SHADER_FRAGMENT);
++      nir_def *value = uniform_value ? load_uniform(b1, 32, 0) : producer_value();
++      nir_def *offset = nir_load_vertex_id(b1);
++      nir_intrinsic_instr *store = store_output(b1, VARYING_SLOT_VAR0, 0,
++                                              nir_type_float32, value, 0, false);
++      set_slots(store, 2);
++      nir_src_rewrite(nir_get_io_offset_src(store), offset);
++      if (shared)
++         store_output(b1, VARYING_SLOT_POS, 0, nir_type_float32,
++                      nir_i2f32(b1, offset), 0, false);
++      keep_consumer(load_input(b2, VARYING_SLOT_VAR0, 0, nir_type_float32, 0, 0));
++      nir_validate_shader(b1->shader, "before indirect producer");
++      nir_validate_shader(b2->shader, "before consumer");
++      if (uniform_value) {
++         optimize();
++         nir_opt_varyings(b1->shader, b2->shader, true, 0, 0, true);
++         optimize();
++      } else {
++         opt_varyings();
++      }
++      ASSERT_TRUE(shader_contains_instr(b1, &store->instr));
++      nir_src *src = nir_get_io_offset_src(store);
++      ASSERT_EQ(nir_src_use_instr(src), &store->instr);
++      ASSERT_TRUE(nir_src_is_const(*src));
++      ASSERT_EQ(nir_src_as_uint(*src), 0u);
++      ASSERT_EQ(nir_intrinsic_io_semantics(store).num_slots, 1u);
++      ASSERT_EQ(store->instr.block->cf_node.parent->type, nir_cf_node_if);
++      nir_if *condition = nir_cf_node_as_if(store->instr.block->cf_node.parent);
++      nir_alu_instr *eq = nir_instr_as_alu(nir_def_instr(condition->condition.ssa));
++      ASSERT_EQ(eq->op, nir_op_ieq);
++      ASSERT_EQ(eq->src[0].src.ssa, offset);
++      ASSERT_EQ(nir_src_as_uint(eq->src[1].src), 0u);
++      if (uniform_value)
++         ASSERT_TRUE(store->instr.block->divergent);
++      validate_after_cleanup();
++   }
++};
++
++TEST_F(nir_opt_varyings_src_ownership, indirect_load_single_slot) { indirect_load(1, false); }
++TEST_F(nir_opt_varyings_src_ownership, indirect_load_shared_offset) { indirect_load(1, true); }
++TEST_F(nir_opt_varyings_src_ownership, indirect_load_keeps_two_slots) { indirect_load(2, false); }
++TEST_F(nir_opt_varyings_src_ownership, indirect_load_two_slots_shared) { indirect_load(2, true); }
++TEST_F(nir_opt_varyings_src_ownership, indirect_store_single_slot) { indirect_store(false); }
++TEST_F(nir_opt_varyings_src_ownership, indirect_store_shared_offset) { indirect_store(true); }
++TEST_F(nir_opt_varyings_src_ownership, indirect_store_uniform_divergent_index) { indirect_store(false, true); }
++}

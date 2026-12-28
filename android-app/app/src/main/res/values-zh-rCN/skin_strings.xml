@@ -1,0 +1,14 @@
+<resources>
+    <string name="skin_classic98">经典 98</string>
+    <string name="skin_terminal">荧光终端</string>
+    <string name="skin_orbital">轨道空间站</string>
+    <string name="skin_blueprint">蓝图</string>
+    <string name="skin_pocket">口袋像素</string>
+    <string name="skin_archive">档案馆</string>
+    <string name="skin_tokyo">东京夜景</string>
+    <string name="skin_ink">墨与画格</string>
+    <string name="skin_garden">太阳朋克花园</string>
+    <string name="skin_analog">模拟工作室</string>
+    <string name="skin_effects">装饰效果</string>
+    <string name="skin_applied">已应用</string>
+</resources>

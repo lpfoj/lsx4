@@ -232,7 +232,7 @@ void TestNullReaderKeepsDirectPath() {
     assert(!list.overflow_read_failed);
 }
 
-} // namespace
+}
 
 namespace Core::AeroLib {
 
@@ -254,7 +254,7 @@ extern "C" bool ExecutorJitReadGuestBytes(const std::uint64_t address,
     return false;
 }
 
-} // namespace Core::AeroLib
+}
 
 int main() {
     static_assert(offsetof(Common::VaRegSave, fp) == 48);

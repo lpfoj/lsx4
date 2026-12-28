@@ -1,0 +1,49 @@
+--- a/src/compiler/nir/nir_opt_varyings.c
++++ b/src/compiler/nir/nir_opt_varyings.c
+@@ -706,6 +706,7 @@
+    struct scalar_slot slot[NUM_SCALAR_SLOTS];
+ 
+    bool spirv;
++   bool producer_cf_changed;
+    bool can_move_uniforms;
+    bool can_move_ubos;
+    bool can_mix_convergent_flat_with_interpolated;
+@@ -2389,7 +2390,7 @@
+                            assert(elem == 0);
+ 
+                            b->cursor = nir_before_instr(&load->instr);
+-                           *offset_src = nir_src_for_ssa(nir_imm_int(b, 0));
++                           nir_src_rewrite(offset_src, nir_imm_int(b, 0));
+ 
+                            /* Reduce the number of slots to 1. */
+                            nir_io_semantics sem =
+@@ -2490,10 +2491,14 @@
+                         nir_if *if_eq =
+                            nir_push_if(b, nir_ieq_imm(b, offset.def,
+                                                       direct_index));
+-                        *offset_src = nir_src_for_ssa(nir_imm_int(b, 0));
++                        nir_src_rewrite(offset_src, nir_imm_int(b, 0));
+                         nir_instr_move(b->cursor, &store->instr);
+                         b->cursor = nir_after_instr(&store->instr);
+                         nir_pop_if(b, if_eq);
++
++                        /* The new conditional changes control flow. */
++                        nir_progress(true, b->impl, nir_metadata_none);
++                        linkage->producer_cf_changed = true;
+ 
+                         /* Reduce the number of slots to 1. */
+                         sem.num_slots = 1;
+@@ -5973,6 +5978,13 @@
+    remove_dead_varyings(linkage, progress, &regather_linkage);
+ 
+    if (regather_linkage) {
++      /* Conditional stores introduce new vertex-divergent blocks. */
++      if (linkage->producer_cf_changed &&
++          consumer->info.stage == MESA_SHADER_FRAGMENT) {
++         nir_custom_divergence_analysis(producer,
++            producer->info.stage == MESA_SHADER_MESH ?
++               nir_divergence_across_subgroups : nir_divergence_vertex);
++      }
+       free_linkage(linkage);
+       init_linkage(producer, consumer, spirv, max_uniform_components,
+                    max_ubos_per_stage, linkage, progress);

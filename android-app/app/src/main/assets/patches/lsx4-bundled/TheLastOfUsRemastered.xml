@@ -1,0 +1,200 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Game patches only, OFF by default. No changes to the original game files.
+     Graphics source: Bachata-S4-Plus 0.2.4, reviewed APK SHA256
+     ac190640b974ac287f7cd1ca83739356407e24ffbeaf639db7c50b9ff7b228fd.
+     https://github.com/erickmendes22/Bachata-S4-Plus/releases/tag/0.2.4
+     Frame-assert source: shadps4-emu/ps4_cheats/PATCHES/TheLastOfUsRemastered.xml.
+     Reviewed CUSA00556 ELF SHA256:
+     1858d83724aa9bd00da3102ba50cfdd4561782dc28fb4e1dd3d35bffa8087f51.
+     Runtime checks version/title/whole instruction bytes, NOT the full ELF hash.
+     Resolution-profile and Bloom patches are not included.
+     Performance and visual correctness remain experimental, not release accepted.
+-->
+<Patch>
+  <TitleID><ID>CUSA00556</ID></TitleID>
+  <Metadata Title="The Last of Us Remastered" Name="Disable SSAO" Author="erickmendes22" AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-ssao">
+    <Guards><Instruction Address="0xd4635d" Original="c7834b010000" Patched="c7834b010000"/><Instruction Address="0xd46363" Original="01" Patched="00"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xd46363" Value="00"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="Disable Motion Blur" Author="erickmendes22" AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-motion-blur">
+    <Guards>
+      <Instruction Address="0xd463dc" Original="c6836d01000001" Patched="c6836d01000000"/>
+      <Instruction Address="0xd4681e" Original="c6830e04000001" Patched="c6830e04000000"/>
+    </Guards>
+    <PatchList><Line Type="bytes" Address="0xd463e2" Value="00"/><Line Type="bytes" Address="0xd46824" Value="00"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="Disable Depth of Field" Author="erickmendes22" AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-dof">
+    <Guards><Instruction Address="0xd463f8" Original="c6837101000001" Patched="c6837101000000"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xd463fe" Value="00"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="Disable Sunlight Shadows" Author="erickmendes22" AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-sun-shadows">
+    <Guards><Instruction Address="0xcefd22" Original="0f8583030000" Patched="e98403000090"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xcefd22" Value="e98403000090"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="Disable Subsurface Pass" Author="erickmendes22" AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-subsurface">
+    <Guards><Instruction Address="0xcf2490" Original="0f84320b0000" Patched="e9330b000090"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xcf2490" Value="e9330b000090"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="Remove 2-second frame time assert" Author="junminlee2004" Note="Compatibility workaround, not a gameplay FPS optimization. Completion wait remains intact." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-frame-assert">
+    <Guards><Instruction Address="0xd92862" Original="775a" Patched="9090"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xd92862" Value="9090"/></PatchList>
+  </Metadata>
+                                                                            
+                                                                             
+                                                                             
+                                                                               
+  <Metadata Title="The Last of Us Remastered" Name="Standard shadow defaults (experimental)" Author="LSX4" Note="Uses the game's manual non-HiRes shadow defaults instead of level HiRes settings. Preserves shadow passes. Not runtime validated; restart required. Sun component is redundant with Disable Sunlight Shadows." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-standard-shadows">
+    <Guards>
+      <Instruction Address="0xd4640d" Original="c7837401000001010101" Patched="c7837401000001010100"/>
+      <Instruction Address="0xd46417" Original="66c783780100000000" Patched="66c783780100000000"/>
+      <Instruction Address="0x40e78d" Original="4c8d35fc778801" Patched="4c8d35fc778801"/>
+      <Instruction Address="0x40e9c5" Original="4180be7701000000" Patched="4180be7701000000"/>
+      <Instruction Address="0x40e9cd" Original="7415" Patched="7415"/>
+    </Guards>
+    <PatchList><Line Type="bytes" Address="0xd46416" Value="00"/></PatchList>
+  </Metadata>
+                                                                           
+                                                                               
+                                                                             
+                                                                               
+  <Metadata Title="The Last of Us Remastered" Name="Foreground LOD distance 0.8 (scoped, experimental)" Author="LSX4" Note="Fixes the scale to 0.8 in one geometry LOD selection path only; other multipliers remain. Does not write the shared scale or its other visibility reader. Possible detail pop-in; not runtime validated. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-foreground-lod-08" LSX4Group="tlou_0100_foreground_lod">
+    <Guards>
+      <Instruction Address="0xd29d9b" Original="488d05d2b6bd00" Patched="488d055aa66f00"/>
+      <Instruction Address="0xd29da2" Original="c5fa5918" Patched="c5fa5918"/>
+      <Instruction Address="0x14243fc" Original="cdcc4c3f" Patched="cdcc4c3f"/>
+    </Guards>
+    <PatchList><Line Type="bytes" Address="0xd29d9b" Value="488d055aa66f00"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="Idle worker bounded wait 1 ms (LSX4)" Author="LSX4" Note="Job workers use the game's existing bounded condition wait after 1000 empty polls instead of spinning; the producer broadcast is unchanged and the wait is 1 ms. Cuts CPU load and heat so the GPU command thread keeps its clock. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-idle-worker-wait">
+    <Guards><Instruction Address="0xeaca3a" Original="7504" Patched="eb04"/><Instruction Address="0xeaca65" Original="7422" Patched="9090"/><Instruction Address="0xeabf91" Original="742d" Patched="9090"/><Instruction Address="0xeaca75" Original="ba0a000000" Patched="ba01000000"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xeaca3a" Value="eb04"/><Line Type="bytes" Address="0xeaca65" Value="9090"/><Line Type="bytes" Address="0xeabf91" Value="9090"/><Line Type="bytes" Address="0xeaca75" Value="ba01000000"/></PatchList>
+  </Metadata>
+                                                                                
+                                                                              
+                                                                                
+                                                                                  
+                                                                                
+                                                                             
+                                                               
+  <Metadata Title="The Last of Us Remastered" Name="Local light shadows fade at 8-12 m (LSX4)" Author="LSX4" Note="Spot and omni light shadows fade out between 8 and 12 m from the camera instead of the level distances, so distant lamps stop drawing shadow maps. Measured ~11% fewer draws and +7% FPS on Vivo. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-local-shadow-fade">
+    <Guards><Instruction Address="0xcc2d0a" Original="c5fa10a0cc030000" Patched="c5fa1025fea47600"/><Instruction Address="0xcc2d12" Original="c5fa10a8d0030000" Patched="c5fa102d06a57600"/><Instruction Address="0xcc3c22" Original="c5fa10a0cc030000" Patched="c5fa1025e6957600"/><Instruction Address="0xcc3c2a" Original="c5fa10a8d0030000" Patched="c5fa102dee957600"/><Instruction Address="0xcc2404" Original="c5fa10a0e0030000" Patched="c5fa102504ae7600"/><Instruction Address="0xcc240c" Original="c5fa10a8e4030000" Patched="c5fa102d0cae7600"/><Instruction Address="0xcc4cc2" Original="c5fa10a0e0030000" Patched="c5fa102546857600"/><Instruction Address="0xcc4cca" Original="c5fa10a8e4030000" Patched="c5fa102d4e857600"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xcc2d0a" Value="c5fa1025fea47600"/><Line Type="bytes" Address="0xcc2d12" Value="c5fa102d06a57600"/><Line Type="bytes" Address="0xcc3c22" Value="c5fa1025e6957600"/><Line Type="bytes" Address="0xcc3c2a" Value="c5fa102dee957600"/><Line Type="bytes" Address="0xcc2404" Value="c5fa102504ae7600"/><Line Type="bytes" Address="0xcc240c" Value="c5fa102d0cae7600"/><Line Type="bytes" Address="0xcc4cc2" Value="c5fa102546857600"/><Line Type="bytes" Address="0xcc4cca" Value="c5fa102d4e857600"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="Local light shadow range 10 m (LSX4)" Author="LSX4" Note="Caps the shadow range of spot and omni lights at 10 m (objects farther from the light cast no shadow from it). Measured together with the fade patch: +14% FPS on Vivo. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-local-shadow-range">
+    <Guards><Instruction Address="0xcea5af" Original="c5fa5d80f8000000" Patched="c5fa5d05612c7400"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xcea5af" Value="c5fa5d05612c7400"/></PatchList>
+  </Metadata>
+                                                                                 
+                                                                                 
+  <Metadata Title="The Last of Us Remastered" Name="L2 FXAA off (LSX4)" Author="LSX4" Note="Skips the per-frame FXAA anti-aliasing pass (its enable check becomes an unconditional skip). Slightly jagged edges. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l2-fxaa-off">
+    <Guards><Instruction Address="0x40d2fb" Original="740a" Patched="eb0a"/></Guards>
+    <PatchList><Line Type="bytes" Address="0x40d2fb" Value="eb0a"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="L2 Screen-space reflections 8 steps (LSX4)" Author="LSX4" Note="Caps the SSR ray march at 8 steps and 2 refinement steps instead of the level values. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l2-ssr-8" LSX4Group="tlou_0100_ssr">
+    <Guards><Instruction Address="0xd6b933" Original="418b86cc020000" Patched="b8080000009090"/><Instruction Address="0xd6b940" Original="418b86d0020000" Patched="b8020000009090"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xd6b933" Value="b8080000009090"/><Line Type="bytes" Address="0xd6b940" Value="b8020000009090"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="L2 Objects fade out at 50-60 m (LSX4)" Author="LSX4" Note="Turns on the global fade-out control: objects with fading fade out between 50 and 60 m. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l2-fade-60" LSX4Group="tlou_0100_fadeout">
+    <Guards><Instruction Address="0xd466bf" Original="00" Patched="01"/><Instruction Address="0xd466c6" Original="0000f041" Patched="00004842"/><Instruction Address="0xd466d0" Original="00002042" Patched="00007042"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xd466bf" Value="01"/><Line Type="bytes" Address="0xd466c6" Value="00004842"/><Line Type="bytes" Address="0xd466d0" Value="00007042"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="L2 Geometry LOD distance x0.75 (LSX4)" Author="LSX4" Note="Scales the shared foreground LOD distance to 0.75: simpler meshes closer to the camera. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l2-lod-075" LSX4Group="tlou_0100_lod_scale">
+    <Guards><Instruction Address="0x1905474" Original="0000803f" Patched="0000403f"/></Guards>
+    <PatchList><Line Type="bytes" Address="0x1905474" Value="0000403f"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="L3 All spotlight shadows off (LSX4)" Author="LSX4" Note="Disables shadow maps of every spot/projector light, including the flashlight. Measured -17% draws in a lamp-lit street. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l3-spot-shadows-off">
+    <Guards><Instruction Address="0xd4635d" Original="c7834b010000" Patched="c7834b010000"/><Instruction Address="0xd46366" Original="01" Patched="00"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xd46366" Value="00"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="L3 Screen-space reflections 2 steps (LSX4)" Author="LSX4" Note="Caps the SSR ray march at 2 steps without refinement: reflections almost disappear. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l3-ssr-2" LSX4Group="tlou_0100_ssr">
+    <Guards><Instruction Address="0xd6b933" Original="418b86cc020000" Patched="b8020000009090"/><Instruction Address="0xd6b940" Original="418b86d0020000" Patched="b8000000009090"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xd6b933" Value="b8020000009090"/><Line Type="bytes" Address="0xd6b940" Value="b8000000009090"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="L3 Objects fade out at 25-30 m (LSX4)" Author="LSX4" Note="Global fade-out control: objects with fading fade out between 25 and 30 m. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l3-fade-30" LSX4Group="tlou_0100_fadeout">
+    <Guards><Instruction Address="0xd466bf" Original="00" Patched="01"/><Instruction Address="0xd466c6" Original="0000f041" Patched="0000c841"/><Instruction Address="0xd466d0" Original="00002042" Patched="0000f041"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xd466bf" Value="01"/><Line Type="bytes" Address="0xd466c6" Value="0000c841"/><Line Type="bytes" Address="0xd466d0" Value="0000f041"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="L3 Geometry LOD distance x0.5 (LSX4)" Author="LSX4" Note="Scales the shared foreground LOD distance to 0.5. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l3-lod-050" LSX4Group="tlou_0100_lod_scale">
+    <Guards><Instruction Address="0x1905474" Original="0000803f" Patched="0000003f"/></Guards>
+    <PatchList><Line Type="bytes" Address="0x1905474" Value="0000003f"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="L4 Point and spot lights off (LSX4)" Author="LSX4" Note="Disables every point/spot light (lamps and probably the flashlight beam); only sun, ambient and emissive light remain. Dark areas become very dark. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l4-local-lights-off">
+    <Guards><Instruction Address="0xd46a42" Original="01" Patched="00"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xd46a42" Value="00"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="L4 Objects fade out at 12-15 m (LSX4)" Author="LSX4" Note="Global fade-out control: objects with fading fade out between 12 and 15 m. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l4-fade-15" LSX4Group="tlou_0100_fadeout">
+    <Guards><Instruction Address="0xd466bf" Original="00" Patched="01"/><Instruction Address="0xd466c6" Original="0000f041" Patched="00004041"/><Instruction Address="0xd466d0" Original="00002042" Patched="00007041"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xd466bf" Value="01"/><Line Type="bytes" Address="0xd466c6" Value="00004041"/><Line Type="bytes" Address="0xd466d0" Value="00007041"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="L4 Geometry LOD distance x0.25 (LSX4)" Author="LSX4" Note="Scales the shared foreground LOD distance to 0.25: lowest-detail meshes almost everywhere. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l4-lod-025" LSX4Group="tlou_0100_lod_scale">
+    <Guards><Instruction Address="0x1905474" Original="0000803f" Patched="0000803e"/></Guards>
+    <PatchList><Line Type="bytes" Address="0x1905474" Value="0000803e"/></PatchList>
+  </Metadata>
+                                                                               
+                                                                                
+                                                                                  
+  <Metadata Title="The Last of Us Remastered" Name="L5 Screen-space reflections off (LSX4)" Author="LSX4" Note="Clears the render option that gates the whole screen-space reflection pass. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l5-ssr-off">
+    <Guards><Instruction Address="0xd465bd" Original="01" Patched="00"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xd465bd" Value="00"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="L5 Objects fade out at 6-8 m (LSX4)" Author="LSX4" Note="Global fade-out control: objects with fading fade out between 6 and 8 m. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l5-fade-8" LSX4Group="tlou_0100_fadeout">
+    <Guards><Instruction Address="0xd466bf" Original="00" Patched="01"/><Instruction Address="0xd466c6" Original="0000f041" Patched="0000c040"/><Instruction Address="0xd466d0" Original="00002042" Patched="00000041"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xd466bf" Value="01"/><Line Type="bytes" Address="0xd466c6" Value="0000c040"/><Line Type="bytes" Address="0xd466d0" Value="00000041"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="L5 Sun shadows 2 cascades (LSX4)" Author="LSX4" Note="Caps the cascaded sun shadow at 2 cascades instead of 3-4: fewer shadow-map passes in daylight. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l5-sun-cascades-2" LSX4Group="tlou_0100_sun_cascades">
+    <Guards><Instruction Address="0xde5264" Original="418b8790030000" Patched="b8020000009090"/><Instruction Address="0xde52de" Original="418b8790030000" Patched="b8020000009090"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xde5264" Value="b8020000009090"/><Line Type="bytes" Address="0xde52de" Value="b8020000009090"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="L6 Sun shadows 1 cascade (LSX4)" Author="LSX4" Note="A single sun shadow cascade: blurrier sun shadows, one shadow-map pass. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l6-sun-cascades-1" LSX4Group="tlou_0100_sun_cascades">
+    <Guards><Instruction Address="0xde5264" Original="418b8790030000" Patched="b8010000009090"/><Instruction Address="0xde52de" Original="418b8790030000" Patched="b8010000009090"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xde5264" Value="b8010000009090"/><Line Type="bytes" Address="0xde52de" Value="b8010000009090"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="L6 Textures one mip lower (LSX4)" Author="LSX4" Note="Texture mip bias +1: every texture is sampled at half resolution. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l6-texture-bias-1" LSX4Group="tlou_0100_texture_bias">
+    <Guards><Instruction Address="0xd466ab" Original="00000000" Patched="0000803f"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xd466ab" Value="0000803f"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="L6 Geometry LOD distance x0.1 (LSX4)" Author="LSX4" Note="Scales the shared foreground LOD distance to 0.1. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l6-lod-010" LSX4Group="tlou_0100_lod_scale">
+    <Guards><Instruction Address="0x1905474" Original="0000803f" Patched="cdcccc3d"/></Guards>
+    <PatchList><Line Type="bytes" Address="0x1905474" Value="cdcccc3d"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="L6 No fill light around the feet (LSX4)" Author="LSX4" Note="Disables the dark-area fill light the engine adds around the player. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l6-foot-light-off">
+    <Guards><Instruction Address="0xd463db" Original="01" Patched="00"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xd463db" Value="00"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="L7 Objects fade out at 4-5 m (LSX4)" Author="LSX4" Note="Global fade-out control: objects with fading fade out between 4 and 5 m. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l7-fade-5" LSX4Group="tlou_0100_fadeout">
+    <Guards><Instruction Address="0xd466bf" Original="00" Patched="01"/><Instruction Address="0xd466c6" Original="0000f041" Patched="00008040"/><Instruction Address="0xd466d0" Original="00002042" Patched="0000a040"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xd466bf" Value="01"/><Line Type="bytes" Address="0xd466c6" Value="00008040"/><Line Type="bytes" Address="0xd466d0" Value="0000a040"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="L7 Textures two mips lower (LSX4)" Author="LSX4" Note="Texture mip bias +2: every texture is sampled at quarter resolution. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l7-texture-bias-2" LSX4Group="tlou_0100_texture_bias">
+    <Guards><Instruction Address="0xd466ab" Original="00000000" Patched="00000040"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xd466ab" Value="00000040"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="L7 Skip sun shadow setup (LSX4)" Author="LSX4" Note="Skips the per-frame sun shadow setup branch; pair with Disable Sunlight Shadows. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l7-sun-shadow-setup-off">
+    <Guards><Instruction Address="0xcf52cb" Original="0f85ae000000" Patched="e9af00000090"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xcf52cb" Value="e9af00000090"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="L8 Sun and moon light off (LSX4)" Author="LSX4" Note="Disables directional lights; only lamps, ambient and emissive light remain. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l8-sun-light-off">
+    <Guards><Instruction Address="0xd46a43" Original="01" Patched="00"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xd46a43" Value="00"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="L8 Textures three mips lower (LSX4)" Author="LSX4" Note="Texture mip bias +3: every texture is sampled at one-eighth resolution. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l8-texture-bias-3" LSX4Group="tlou_0100_texture_bias">
+    <Guards><Instruction Address="0xd466ab" Original="00000000" Patched="00004040"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xd466ab" Value="00004040"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="L8 Objects fade out at 2.5-3 m (LSX4)" Author="LSX4" Note="Global fade-out control: objects with fading fade out between 2.5 and 3 m. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l8-fade-3" LSX4Group="tlou_0100_fadeout">
+    <Guards><Instruction Address="0xd466bf" Original="00" Patched="01"/><Instruction Address="0xd466c6" Original="0000f041" Patched="00002040"/><Instruction Address="0xd466d0" Original="00002042" Patched="00004040"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xd466bf" Value="01"/><Line Type="bytes" Address="0xd466c6" Value="00002040"/><Line Type="bytes" Address="0xd466d0" Value="00004040"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="L9 Ambient light off (LSX4)" Author="LSX4" Note="Disables the ambient light term of the deferred lighting. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l9-ambient-off">
+    <Guards><Instruction Address="0xd46a45" Original="01" Patched="00"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xd46a45" Value="00"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="L9 Geometry LOD distance x0.01 (LSX4)" Author="LSX4" Note="Scales the shared foreground LOD distance to 0.01: lowest-detail meshes everywhere. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l9-lod-001" LSX4Group="tlou_0100_lod_scale">
+    <Guards><Instruction Address="0x1905474" Original="0000803f" Patched="0ad7233c"/></Guards>
+    <PatchList><Line Type="bytes" Address="0x1905474" Value="0ad7233c"/></PatchList>
+  </Metadata>
+  <Metadata Title="The Last of Us Remastered" Name="L10 Textures five mips lower (LSX4)" Author="LSX4" Note="Texture mip bias +5: textures collapse to their smallest mips. Restart required." AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-tlou-0100-l10-texture-bias-5" LSX4Group="tlou_0100_texture_bias">
+    <Guards><Instruction Address="0xd466ab" Original="00000000" Patched="0000a040"/></Guards>
+    <PatchList><Line Type="bytes" Address="0xd466ab" Value="0000a040"/></PatchList>
+  </Metadata>
+</Patch>

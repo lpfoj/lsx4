@@ -9,12 +9,17 @@
 #include "executor/dynamic_translation/decode_bridge.h"
 #include "executor/dynamic_translation/condition_materializer.h"
 #include "executor/dynamic_translation/diagnostic_probe_policy.h"
+#include "executor/dynamic_translation/bounded_rip_probe_spec.h"
 #include "executor/dynamic_translation/floating_relation.h"
 #include "executor/dynamic_translation/guest_capability_profile.h"
 #include "executor/dynamic_translation/guest_mapping_policy.h"
 #include "executor/dynamic_translation/host_isa_profile.h"
 #include "executor/dynamic_translation/vector_lowering_policy.h"
 #include "executor/dynamic_translation/packed_lane_ops.h"
+#if defined(LSX4_PS5_DESKTOP_PATH)
+#include "executor/dynamic_translation/ps5_dot_product.h"
+#include "executor/dynamic_translation/ps5_indirect_edge_memo.h"
+#endif
 #include "executor/dynamic_translation/partial_move_plan.h"
 #include "executor/dynamic_translation/partial_move_emitter.h"
 #include "executor/dynamic_translation/live_state_port.h"
@@ -108,6 +113,16 @@ extern "C" bool executor_funnel_untrack_jit_poll_write(
     __attribute__((weak));
 extern "C" void executor_lsx4_ps5_runtime_wait_if_paused() noexcept
     __attribute__((weak));
+#if defined(LSX4_PS5_DESKTOP_PATH)
+extern "C" bool executor_lsx4_ps5_runtime_try_read_gather(
+    const std::uint64_t*, std::uint32_t, std::uint32_t, void*)
+    __attribute__((weak));
+extern "C" bool executor_lsx4_ps5_runtime_vector_helper_residency_enabled()
+    __attribute__((weak));
+extern "C" bool executor_lsx4_ps5_runtime_indirect_edge_reuse_enabled()
+    __attribute__((weak));
+#endif
+extern "C" void executor_jit_dump_thread_states(const char* reason);
 #endif
 
 #if defined(__clang__) && defined(__aarch64__)
@@ -138,6 +153,25 @@ constexpr JitInstructionHelperAbi kJitClangPreserveAllInstructionHelperAbi{
     .preserves_fixed_vectors = LSX4_JIT_PRESERVE_ALL_ABI_SUPPORTED != 0,
     .preserves_pinned_caller_gprs = false,
 };
+
+#if defined(LSX4_PS5_DESKTOP_PATH)
+bool JitPs5VectorHelperResidencyEnabled() {
+#if defined(__ANDROID__) && LSX4_JIT_PRESERVE_ALL_ABI_SUPPORTED
+    return executor_lsx4_ps5_runtime_vector_helper_residency_enabled != nullptr &&
+        executor_lsx4_ps5_runtime_vector_helper_residency_enabled();
+#else
+    return false;
+#endif
+}
+bool JitPs5IndirectEdgeReuseEnabled() {
+#if defined(__ANDROID__)
+    return executor_lsx4_ps5_runtime_indirect_edge_reuse_enabled != nullptr &&
+        executor_lsx4_ps5_runtime_indirect_edge_reuse_enabled();
+#else
+    return false;
+#endif
+}
+#endif
 
 std::atomic<bool> g_tiered_jit_enabled{false};
 std::atomic<bool> g_tier1_admission_suspended{false};
@@ -1605,10 +1639,59 @@ void RegisterJitHelperPerfSymbol(const void* entry, const std::size_t code_size,
     output << fmt::format("{:x} {:x} LSX4_HELPER_{:x}_bytes_{:x}_ops_{}\n",
                           reinterpret_cast<std::uintptr_t>(entry), code_size,
                           block.start_rip, guest_bytes, block.instructions.size());
+#if defined(LSX4_PS5_DESKTOP_PATH)
+
+
+
+    output.flush();
+#ifdef __ANDROID__
+
+
+    struct NativeDumpWindow {
+        std::uint64_t first{};
+        std::uint64_t past_last{};
+        NativeDumpWindow() {
+            std::ifstream input{
+                "/data/data/app.lsx4.android/files/lsx4-home/diag-jit-native-dump-range"};
+            std::string lo, hi;
+            if (input >> lo >> hi) {
+                char* lo_end = nullptr;
+                char* hi_end = nullptr;
+                errno = 0;
+                const auto lo_value = std::strtoull(lo.c_str(), &lo_end, 0);
+                const bool lo_valid = errno == 0 && lo_end != lo.c_str() && *lo_end == '\0';
+                errno = 0;
+                const auto hi_value = std::strtoull(hi.c_str(), &hi_end, 0);
+                if (lo_valid && errno == 0 && hi_end != hi.c_str() && *hi_end == '\0' &&
+                    lo_value != 0 && hi_value > lo_value && hi_value - lo_value <= 0x100000u) {
+                    first = lo_value;
+                    past_last = hi_value;
+                }
+            }
+        }
+    };
+    static const NativeDumpWindow dump_window;
+    static unsigned dumped_records = 0;
+    if (dumped_records < 8 && code_size <= 16384 &&
+        block.start_rip >= dump_window.first && block.start_rip < dump_window.past_last) {
+        ++dumped_records;
+        const auto path = fmt::format(
+            "/data/data/app.lsx4.android/files/lsx4-home/diag-jit-native-{}-{:x}-{:x}.bin",
+            getpid(), block.start_rip, reinterpret_cast<std::uintptr_t>(entry));
+        std::ofstream binary{path, std::ios::binary | std::ios::trunc};
+        binary.write(static_cast<const char*>(entry), static_cast<std::streamsize>(code_size));
+        binary.close();
+        JitLog("[PS5_NATIVE_DIAGNOSTIC_DUMP] rip=0x%llx bytes=%zu ok=%d path=%s",
+               static_cast<unsigned long long>(block.start_rip), code_size,
+               !binary.fail(), path.c_str());
+    }
+#endif
+#else
     if (++pending_records == 128) {
         output.flush();
         pending_records = 0;
     }
+#endif
 }
 
 bool JitForceHelperEnabled() {
@@ -2135,6 +2218,10 @@ bool TryReplayIgnoredBadAccess(LsxMachineImage& state,
                                bool is_write,
                                std::uint64_t& continuation);
 bool CanInterpretInstruction(const LsxDecodedOp& ir);
+#if defined(LSX4_PS5_DESKTOP_PATH)
+bool CanExecuteMulxInstruction(const LsxDecodedOp& ir);
+void ExecuteMulxInstruction(LsxMachineImage& state, const LsxDecodedOp& ir);
+#endif
 bool CanExecuteX87Instruction(const LsxDecodedOp& ir);
 bool ExecuteX87Instruction(LsxMachineImage& state, const LsxDecodedOp& ir);
 bool ReadBinaryVectorInputs(
@@ -2170,6 +2257,8 @@ bool ReadGuestBytesForHostInspection(std::uint64_t address,
 bool TryExecutePs5FsTrapReturnBlock(
     LsxMachineImage& state, std::uint64_t rip,
     std::uint64_t& next_rip);
+bool TryExecutePs5DebuggerNotification(
+    std::uint64_t rip, std::uint64_t& next_rip);
 using DiagnosticGuestAddress = std::uint64_t;
 using DiagnosticSpanSize = std::size_t;
 std::string HexBytesAt(DiagnosticGuestAddress address,
@@ -2207,6 +2296,9 @@ bool IsWholeVectorTransferMnemonic(X86Mnemonic mnemonic);
 bool IsPackedSadByteMnemonic(X86Mnemonic mnemonic);
 bool IsPackedSaturatingAddSubMnemonic(X86Mnemonic mnemonic);
 bool IsVexPackedSaturatingAddSubMnemonic(X86Mnemonic mnemonic);
+bool IsPackedAverageMnemonic(X86Mnemonic mnemonic);
+bool IsVexPackedAverageMnemonic(X86Mnemonic mnemonic);
+std::size_t PackedAverageElementBytes(X86Mnemonic mnemonic);
 bool PackedSaturatingAddSubSubtract(X86Mnemonic mnemonic);
 bool PackedSaturatingAddSubSigned(X86Mnemonic mnemonic);
 std::size_t PackedSaturatingAddSubElementBytes(X86Mnemonic mnemonic);
@@ -2274,27 +2366,14 @@ bool IsVectorImmediateBlendMnemonic(X86Mnemonic mnemonic);
 bool IsVexVectorImmediateBlendMnemonic(X86Mnemonic mnemonic);
 std::size_t VectorImmediateBlendLaneBytes(X86Mnemonic mnemonic);
 
-struct JitRipProbeEntry {
-    std::uint64_t rip{};
-    std::uint64_t expected_return{};
-};
+using JitRipProbeEntry = Diagnostics::RipProbeEntry;
 
 std::string JitRecentExecutionProbeText();
 
 std::vector<JitRipProbeEntry> ParseJitDiagnosticRipProbes(
     const std::string_view spec) {
         std::vector<JitRipProbeEntry> result;
-        std::istringstream input{std::string{spec}};
-        std::string rip_text;
-        std::string return_text;
-        while (result.size() < 32 && input >> rip_text >> return_text) {
-            const std::uint64_t rip = std::strtoull(rip_text.c_str(), nullptr, 0);
-            const std::uint64_t expected_return =
-                std::strtoull(return_text.c_str(), nullptr, 0);
-            if (rip != 0) {
-                result.push_back({rip, expected_return});
-            }
-        }
+        (void)Diagnostics::ParseRipProbeSpec(spec, result);
         return result;
 }
 
@@ -2341,14 +2420,25 @@ void JitMaybeReportRipProbe(const std::uint64_t rip,
     }
 
     const std::uint64_t rsp = ReadGuestGpr64(state, LsxGpr::Rsp);
-    const std::uint64_t return_rip = TraceQwordOrZero(rsp);
+    std::uint64_t return_rip{};
+
+
+
+
+    const bool return_readable = Lsx4::Translation::ReadProcessGuestMemory(rsp, &return_rip, sizeof(return_rip));
     const std::uint64_t stack_qword_a0 = TraceQwordOrZero(rsp + 0xa0);
     const std::uint64_t stack_qword_a8 = TraceQwordOrZero(rsp + 0xa8);
     const std::uint64_t stack_qword_b0 = TraceQwordOrZero(rsp + 0xb0);
     const auto matched = std::find_if(
         first_for_rip, probes.end(), [&](const JitRipProbeEntry& probe) {
-            return probe.rip == rip &&
-                   (probe.expected_return == 0 || probe.expected_return == return_rip);
+            if (probe.rip != rip || (probe.expected_return != 0 &&
+                (!return_readable || probe.expected_return != return_rip))) return false;
+            if (probe.object_register == 16) return true;
+            const auto object = ReadGuestGpr64(state, static_cast<LsxGpr>(probe.object_register));
+            std::uint64_t value{};
+            return object != 0 && object <= UINT64_MAX - probe.object_offset &&
+                Lsx4::Translation::ReadProcessGuestMemory(object + probe.object_offset, &value, sizeof(value)) &&
+                value == probe.expected_qword;
         });
     if (matched == probes.end()) {
         return;
@@ -2398,6 +2488,22 @@ void JitMaybeReportRipProbe(const std::uint64_t rip,
     const std::string rdi_text = TraceCStringOrEmpty({rdi, 96});
     const std::string rsi_text = TraceCStringOrEmpty({rsi, 96});
     const auto probe = static_cast<unsigned long long>(current);
+    if (matched->object_register != 16) {
+        const auto object = ReadGuestGpr64(state, static_cast<LsxGpr>(matched->object_register));
+        std::array<std::uint64_t, 16> words{};
+        const bool readable = Lsx4::Translation::ReadProcessGuestMemory(object, words.data(), sizeof(words));
+        JitLog("[LSX4_PC_PROBE_OBJECT] sample=%llu pc=0x%llx object=0x%llx readable=%u return_readable=%u",
+               probe, LogU64(rip), LogU64(object), unsigned(readable), unsigned(return_readable));
+        if (readable) for (std::size_t i = 0; i < words.size(); i += 4) {
+            JitLog("[LSX4_PC_PROBE_OBJECT_WORDS] sample=%llu offset=0x%zx q0=0x%llx q1=0x%llx q2=0x%llx q3=0x%llx",
+                   probe, i * 8, LogU64(words[i]), LogU64(words[i+1]), LogU64(words[i+2]), LogU64(words[i+3]));
+        }
+        std::array<std::uint64_t, 4> stack{};
+        const bool stack_readable = Lsx4::Translation::ReadProcessGuestMemory(rsp, stack.data(), sizeof(stack));
+        JitLog("[LSX4_PC_PROBE_REAL_STACK] sample=%llu readable=%u rbp=0x%llx q0=0x%llx q1=0x%llx q2=0x%llx q3=0x%llx",
+               probe, unsigned(stack_readable), LogU64(ReadGuestGpr64(state, LsxGpr::Rbp)),
+               LogU64(stack[0]), LogU64(stack[1]), LogU64(stack[2]), LogU64(stack[3]));
+    }
     JitLog("[LSX4_PC_PROBE] sample=%llu pc=0x%llx origin=0x%llx return_pc=0x%llx stack=0x%llx",
            probe, static_cast<unsigned long long>(rip),
            static_cast<unsigned long long>(dispatch_origin_rip),
@@ -2703,8 +2809,6 @@ NativeSignalFaultLookup ResolveSignalFaultPublicationLookup(
 
 struct JitPinnedGprCallProbeState {
     std::uint64_t target{};
-    std::uint64_t expected_r12{};
-    bool pending{};
 };
 
 thread_local JitPinnedGprCallProbeState g_jit_pinned_gpr_call_probe{};
@@ -2712,29 +2816,47 @@ thread_local JitPinnedGprCallProbeState g_jit_pinned_gpr_call_probe{};
 void ReportJitPinnedGprCallProbe(const std::uint64_t phase,
                                  const std::uint64_t rip,
                                  const std::uint64_t target,
-                                 const std::uint64_t pinned_r12) noexcept {
+                                 [[maybe_unused]] const std::uint64_t pinned_r12) noexcept {
     if (phase != 0) {
         g_jit_pinned_gpr_call_probe = {
             .target = target,
-            .expected_r12 = pinned_r12,
-            .pending = true,
         };
+#if defined(LSX4_PS5_DESKTOP_PATH)
+
+
+
+        if (target == 0) {
+            if (const auto* state = FindActiveMachineImage(); state != nullptr) {
+                const auto object = ReadGuestGpr64(*state, LsxGpr::R12);
+                std::array<std::uint64_t, 16> words{};
+                const bool readable = ReadGuestBytesForHostInspection(
+                    object, words.data(), sizeof(words));
+                JitLog("[LSX4_NULL_EDGE_PROBE] pc=0x%llx rsp=0x%llx "
+                       "r12=0x%llx rdi=0x%llx rsi=0x%llx readable=%u",
+                       LogU64(rip), LogU64(ReadGuestGpr64(*state, LsxGpr::Rsp)),
+                       LogU64(object), LogU64(ReadGuestGpr64(*state, LsxGpr::Rdi)),
+                       LogU64(ReadGuestGpr64(*state, LsxGpr::Rsi)),
+                       static_cast<unsigned>(readable));
+                if (readable) {
+                    for (std::size_t i = 0; i < words.size(); i += 4) {
+                        JitLog("[LSX4_NULL_EDGE_OBJECT] pc=0x%llx offset=0x%zx "
+                               "q0=0x%llx q1=0x%llx q2=0x%llx q3=0x%llx",
+                               LogU64(rip), i * sizeof(std::uint64_t),
+                               LogU64(words[i]), LogU64(words[i + 1]),
+                               LogU64(words[i + 2]), LogU64(words[i + 3]));
+                    }
+                }
+            }
+        }
+#endif
         return;
     }
     if (LsxMachineImage* const state = FindActiveMachineImage(); state != nullptr) {
         JitMaybeReportRipProbe(rip, 0, *state);
     }
-    if (!g_jit_pinned_gpr_call_probe.pending) {
-        return;
-    }
-    const JitPinnedGprCallProbeState observed = g_jit_pinned_gpr_call_probe;
-    g_jit_pinned_gpr_call_probe.pending = false;
-    if (observed.expected_r12 != pinned_r12) {
-        JitLog("[LSX4_JIT_PINNED_GPR_MISMATCH] rip=0x%llx target=0x%llx "
-               "expectedR12=0x%llx actualR12=0x%llx",
-               LogU64(rip), LogU64(observed.target),
-               LogU64(observed.expected_r12), LogU64(pinned_r12));
-    }
+
+
+
 }
 
 extern "C" __attribute__((visibility("default"), used)) std::uint32_t
@@ -3973,6 +4095,10 @@ struct InterpreterHeatBucket {
 };
 std::array<InterpreterHeatBucket, kInterpreterHeatCapacity> g_interpreter_heat{};
 std::atomic<std::uint64_t> g_jit_indirect_pic_bind_calls{0};
+#if defined(LSX4_PS5_DESKTOP_PATH)
+std::atomic<std::uint64_t> g_ps5_indirect_edge_memo_hits{0};
+std::atomic<std::uint64_t> g_ps5_indirect_edge_memo_allocations{0};
+#endif
 std::atomic<std::uint64_t> g_jit_indirect_pic_native_blocks{0};
 
 struct CheckedNativeBlockContext {
@@ -4974,6 +5100,13 @@ private:
                 flow.def = kFlagCf;
                 flow.known = true;
                 return flow;
+#if defined(LSX4_PS5_DESKTOP_PATH)
+            case X86_MNEMONIC_CMC:
+                flow.use = kFlagCf;
+                flow.def = kFlagCf;
+                flow.known = true;
+                return flow;
+#endif
             case X86_MNEMONIC_BSF:
             case X86_MNEMONIC_BSR:
             case X86_MNEMONIC_CMPXCHG16B:
@@ -6250,6 +6383,10 @@ struct alignas(64) IndirectEdgeFanout {
     const PublishedCodeWitness* source_witness = nullptr;
     std::uint32_t source_revision = 0;
     LocalJitTier source_tier = LocalJitTier::Tier0;
+#if defined(LSX4_PS5_DESKTOP_PATH)
+
+    Ps5LazyIndirectEdgeMemo<OutboundEdgeState> ps5_cold_edges;
+#endif
 };
 
 static_assert(offsetof(IndirectEdgeFanout, way_count) == 0x10);
@@ -8156,7 +8293,11 @@ std::uint64_t JitNativeCacheAbiId() noexcept {
                  ? kLocalTerminatorGprCacheAbiTag
                  : 0ull) ^
             kPartialFlagUpdateAbiTag ^ kNativeSimdExtendedAbiTag ^
-                kStackDataGprCacheAbiTag ^ kGlobalGprPinningAbiTag,
+                kStackDataGprCacheAbiTag ^ kGlobalGprPinningAbiTag
+#if defined(LSX4_PS5_DESKTOP_PATH)
+            ^ (JitPs5VectorHelperResidencyEnabled() ? UINT64_C(0x5053355648430001) : 0ull)
+#endif
+            ,
         kJitPersistentNativeSemanticAbiVersion,
         kStrictMemoryAbi,
         kScalarFloatArithmeticAbiTag,
@@ -9022,6 +9163,11 @@ public:
         }
 #endif
 #if defined(LSX4_PS5_DESKTOP_PATH)
+
+
+
+        auto* const outer_fault_resume_frame = g_jit_fault_resume_frame;
+        const auto outer_deferred_guest_fault = g_jit_deferred_guest_fault;
         g_jit_fault_resume_frame = nullptr;
         g_jit_deferred_guest_fault = {};
         g_helper_fault_message.clear();
@@ -9076,6 +9222,22 @@ public:
         const bool previous_allow_guest_return_sentinel = *allow_guest_return_sentinel_slot;
         *allow_guest_return_sentinel_slot = ctx.allow_guest_return_sentinel != 0;
         const auto cleanup = [&]() {
+#if defined(LSX4_PS5_DESKTOP_PATH) && defined(__ANDROID__)
+            static const bool trace_ps5_return = access(
+                "/data/user/0/app.lsx4.android/files/lsx4-home/diag-ps5-waits", F_OK) == 0;
+            if (trace_ps5_return) {
+                RecordJitThreadSnapshot({"run_return", 0, *active_block_rip_slot,
+                                         state.rip_or_exit, 0, state});
+                std::ostringstream trace;
+                trace << "[PS5_DIAGNOSTIC_RUN_RETURN] entry=0x" << std::hex << guest_rip
+                      << " pc=0x" << state.rip_or_exit
+                      << " rax=0x" << ReadGuestGpr64(state, LsxGpr::Rax)
+                      << " rsp=0x" << ReadGuestGpr64(state, LsxGpr::Rsp);
+                AppendDecodedRegion(trace, *active_block_slot);
+                JitLog("%s", trace.str().c_str());
+                executor_jit_dump_thread_states("ps5-diagnostic-run-return");
+            }
+#endif
             state.native_fault_ir = 0;
             *active_block_slot = previous_active_block;
             *current_fault_state_slot = previous_fault_state;
@@ -9083,6 +9245,10 @@ public:
             *allow_guest_return_sentinel_slot = previous_allow_guest_return_sentinel;
             ExchangeDiagnosticMachineImage(previous_state);
             ReturnGuestStackWindow(frame);
+#if defined(LSX4_PS5_DESKTOP_PATH)
+            g_jit_fault_resume_frame = outer_fault_resume_frame;
+            g_jit_deferred_guest_fault = outer_deferred_guest_fault;
+#endif
         };
         std::uint64_t rip = guest_rip;
         std::uint64_t result = 0;
@@ -9177,6 +9343,11 @@ public:
                     }
                     continue;
                 }
+                if (TryExecutePs5DebuggerNotification(rip, trap_return_rip)) {
+                    rip = trap_return_rip;
+                    state.rip_or_exit = rip;
+                    continue;
+                }
                 RecordJitThreadSnapshot({"dispatch-unavailable", executed_blocks,
                                          rip, 0, block.flags, state});
                 const std::uint64_t rsp = ReadGuestGpr64(state, LsxGpr::Rsp);
@@ -9237,6 +9408,17 @@ public:
                     ExecutionQualitySampleKind::Dispatcher);
             }
             state.rip_or_exit = rip;
+#if defined(LSX4_PS5_DESKTOP_PATH) && defined(__ANDROID__) && defined(__aarch64__)
+
+
+            const bool observe_zero_successor =
+                rip_probe_enabled && JitIsRipProbeTarget(rip);
+            const auto observed_entry_rsp = ReadGuestGpr64(state, LsxGpr::Rsp);
+            std::array<std::uint64_t, 4> observed_entry_stack{};
+            const bool observed_entry_readable = observe_zero_successor &&
+                ReadGuestBytesForHostInspection(observed_entry_rsp,
+                    observed_entry_stack.data(), sizeof(observed_entry_stack));
+#endif
             try {
                 JitDeferredGuestFault deferred_fault{};
                 bool synchronous_fault_resumed = false;
@@ -9508,6 +9690,33 @@ public:
             const bool synthetic_frame_complete =
                 result == kUnwindTerminatorAddress && ctx.stack_args_enabled != 2 &&
                 ReadGuestGpr64(state, LsxGpr::Rsp) == synthetic_return_sp;
+#if defined(LSX4_PS5_DESKTOP_PATH) && defined(__ANDROID__) && defined(__aarch64__)
+            if (observe_zero_successor && result == 0 && state.rip_or_exit == 0 &&
+                !synthetic_frame_complete) {
+                std::array<std::uint64_t, 4> after_stack{};
+                const auto after_rsp = ReadGuestGpr64(state, LsxGpr::Rsp);
+                const bool after_readable = ReadGuestBytesForHostInspection(
+                    after_rsp, after_stack.data(), sizeof(after_stack));
+                JitLog("[LSX4_ZERO_SUCCESSOR_PROBE] pc=0x%llx rootSp=0x%llx "
+                       "entrySp=0x%llx afterSp=0x%llx branchTarget=0x%llx "
+                       "beforeReadable=%u before=0x%llx,0x%llx,0x%llx,0x%llx "
+                       "afterReadable=%u after=0x%llx,0x%llx,0x%llx,0x%llx "
+                       "rax=0x%llx rbp=0x%llx rdi=0x%llx rsi=0x%llx",
+                       LogU64(rip), LogU64(root_entry_sp),
+                       LogU64(observed_entry_rsp), LogU64(after_rsp),
+                       LogU64(g_jit_pinned_gpr_call_probe.target),
+                       static_cast<unsigned>(observed_entry_readable),
+                       LogU64(observed_entry_stack[0]), LogU64(observed_entry_stack[1]),
+                       LogU64(observed_entry_stack[2]), LogU64(observed_entry_stack[3]),
+                       static_cast<unsigned>(after_readable),
+                       LogU64(after_stack[0]), LogU64(after_stack[1]),
+                       LogU64(after_stack[2]), LogU64(after_stack[3]),
+                       LogU64(ReadGuestGpr64(state, LsxGpr::Rax)),
+                       LogU64(ReadGuestGpr64(state, LsxGpr::Rbp)),
+                       LogU64(ReadGuestGpr64(state, LsxGpr::Rdi)),
+                       LogU64(ReadGuestGpr64(state, LsxGpr::Rsi)));
+            }
+#endif
             const bool process_entry_frame_complete =
                 ctx.stack_args_enabled == 2 &&
                 ReadGuestGpr64(state, LsxGpr::Rsp) ==
@@ -10978,6 +11187,12 @@ public:
                                       CpuTuning::ExecutionMode::CachedInterpreter ||
                                   cpu_profile.execution_mode ==
                                       CpuTuning::ExecutionMode::Interpreter;
+#if defined(LSX4_PS5_DESKTOP_PATH)
+        if (JitPs5VectorHelperResidencyEnabled() && guest_rip == UINT64_C(0x92d0af500))
+            JitLog("[PS5_ORIGINAL_LOOP_DECODE] native=%d forceHelper=%d ops=%zu diagnostic=%s",
+                decoded->SupportsInitialNativeTier() ? 1 : 0, force_helper ? 1 : 0,
+                decoded->instructions.size(), decoded->diagnostic.c_str());
+#endif
         OutboundEdgeState* primary_outbound_edge = nullptr;
         OutboundEdgeState* secondary_outbound_edge = nullptr;
         std::unique_ptr<IndirectEdgeFanout> pending_indirect_edge_fanout;
@@ -11576,7 +11791,27 @@ public:
             native_static_gpr_offset = 0;
         }
         if (compiled_entry == nullptr) {
+#if defined(LSX4_PS5_DESKTOP_PATH)
+            const auto rejected_index =
+                g_jit_blocks_unsupported.fetch_add(1, std::memory_order_relaxed);
+
+
+
+            if (rejected_index < 8u) {
+                JitLog("[LSX4_PS5_REJECTED_REGION] index=%llu pc=0x%llx end=0x%llx "
+                       "operations=%zu eligible=%d semantic=%d decode_failed=%d diagnostic=%s",
+                       static_cast<unsigned long long>(rejected_index),
+                       static_cast<unsigned long long>(decoded->start_rip),
+                       static_cast<unsigned long long>(decoded->end_rip),
+                       decoded->instructions.size(),
+                       decoded->SupportsInitialNativeTier() ? 1 : 0,
+                       CanInterpretRegion(*decoded) ? 1 : 0,
+                       decoded->HasDecodeFailure() ? 1 : 0,
+                       decoded->diagnostic.c_str());
+            }
+#else
             g_jit_blocks_unsupported.fetch_add(1, std::memory_order_relaxed);
+#endif
         } else if (compiled_native) {
             g_jit_blocks_native.fetch_add(1, std::memory_order_relaxed);
         } else {
@@ -15028,6 +15263,33 @@ OutboundEdgeState* BindIndirectEdgeFanout(IndirectEdgeFanout* site,
 
     OutboundEdgeState* resolved = nullptr;
     try {
+#if defined(LSX4_PS5_DESKTOP_PATH)
+        const auto create = [&]() -> OutboundEdgeState* {
+            if (site->active.load(std::memory_order_acquire) == 0) return nullptr;
+            auto* const edge = site->owner->CreateOutboundEdge(
+                guest_target, site->source_rip, site->resident_frame);
+            site->owner->ConfigureOutboundEdgeEntryConvention(
+                edge, site->resident_frame,
+                site->carries_static_gpr_cache.load(
+                    std::memory_order_acquire) != 0);
+            site->owner->ConfigureOutboundEdgeSourceIdentity(
+                edge, site->source_witness, site->source_revision,
+                site->source_tier);
+            return edge;
+        };
+        if (JitPs5IndirectEdgeReuseEnabled()) {
+            bool reused{};
+            resolved = site->ps5_cold_edges.FindOrCreate(guest_target, create, reused);
+            if (resolved != nullptr) {
+                (reused ? g_ps5_indirect_edge_memo_hits :
+                          g_ps5_indirect_edge_memo_allocations).fetch_add(
+                    1, std::memory_order_relaxed);
+            }
+        } else
+        {
+            resolved = create();
+        }
+#else
         resolved = site->owner->CreateOutboundEdge(
             guest_target, site->source_rip, site->resident_frame);
         site->owner->ConfigureOutboundEdgeEntryConvention(
@@ -15037,6 +15299,7 @@ OutboundEdgeState* BindIndirectEdgeFanout(IndirectEdgeFanout* site,
         site->owner->ConfigureOutboundEdgeSourceIdentity(
             resolved, site->source_witness, site->source_revision,
             site->source_tier);
+#endif
     } catch (...) {
         return nullptr;
     }
@@ -17344,6 +17607,15 @@ std::uint64_t ExecuteNativeSimdSemanticInstruction(LsxMachineImage* state,
     return kRunStopMarker;
 }
 
+#if defined(LSX4_PS5_DESKTOP_PATH)
+
+
+LSX4_JIT_PRESERVE_ALL_ABI std::uint64_t ExecutePs5ResidentVectorHelper(
+    LsxMachineImage* state, const LsxDecodedOp* ir) {
+    return ExecuteNativeSimdSemanticInstruction(state, ir);
+}
+#endif
+
 std::uint64_t ExecuteNativeScalarSemanticInstruction(LsxMachineImage* state,
                                                      const LsxDecodedOp* ir) {
     if (state == nullptr || ir == nullptr || ir->terminates_block ||
@@ -17801,7 +18073,10 @@ Arm64BlockEntry NativeSegmentDepot::EmitNativeControlFlowBlock(
         default:
             return false;
         }
-        if (!ir.can_execute_scalar_float || ir.operand_count != 3 ||
+
+
+
+        if (!ir.can_execute_vector || ir.operand_count != 3 ||
             !IsXmmOperand(ir.operands[0]) ||
             !IsXmmOperand(ir.operands[1]) ||
             ir.operands[0].size != 128 || ir.operands[1].size != 128) {
@@ -18479,6 +18754,23 @@ Arm64BlockEntry NativeSegmentDepot::EmitNativeControlFlowBlock(
         return mnemonic == X86_MNEMONIC_PSHUFD ||
                mnemonic == X86_MNEMONIC_VPSHUFD;
     };
+    const auto is_native_qword_permute = [](const LsxDecodedOp& ir) {
+#if defined(LSX4_PS5_DESKTOP_PATH)
+        const auto mnemonic = static_cast<X86Mnemonic>(ir.mnemonic);
+        if (!ir.can_execute_vector || ir.operand_count != 3 ||
+            ir.decoded.encoding != X86_INSTRUCTION_ENCODING_VEX ||
+            (mnemonic != X86_MNEMONIC_VPERMPD && mnemonic != X86_MNEMONIC_VPERMQ) ||
+            !IsXmmOperand(ir.operands[0]) || ir.operands[0].size != 256 ||
+            ir.operands[2].type != X86_OPERAND_TYPE_IMMEDIATE) {
+            return false;
+        }
+        const auto& source = ir.operands[1];
+        return source.size == 256 &&
+            (IsXmmOperand(source) || source.type == X86_OPERAND_TYPE_MEMORY);
+#else
+        return false;
+#endif
+    };
     const auto is_native_vector_extract_element = [&](const LsxDecodedOp& ir) {
         const auto mnemonic = static_cast<X86Mnemonic>(ir.mnemonic);
         if (!ir.can_execute_vector || !IsVectorExtractElementMnemonic(mnemonic) ||
@@ -18602,17 +18894,50 @@ Arm64BlockEntry NativeSegmentDepot::EmitNativeControlFlowBlock(
         const bool vex = IsVexPackedElementShiftMnemonic(mnemonic);
         const std::uint8_t source_index = vex ? 1u : 0u;
         const std::uint8_t count_index = vex ? 2u : 1u;
+        bool uniform_register_count = false;
+#if defined(LSX4_PS5_DESKTOP_PATH)
+
+
+
+        uniform_register_count =
+            ir.operand_count == (vex ? 3u : 2u) &&
+            PackedElementShiftBytes(mnemonic) <= 4 &&
+            IsXmmOperand(ir.operands[count_index]) &&
+            ir.operands[count_index].size == 128 &&
+            (vex ? ir.decoded.encoding == X86_INSTRUCTION_ENCODING_VEX
+                 : ir.operands[0].size == 128);
+#endif
         return ir.can_execute_vector &&
                IsPackedElementShiftMnemonic(mnemonic) &&
                ir.operand_count == (vex ? 3u : 2u) &&
                IsXmmOperand(ir.operands[0]) &&
                IsXmmOperand(ir.operands[source_index]) &&
-               ir.operands[count_index].type ==
-                   X86_OPERAND_TYPE_IMMEDIATE &&
+               (ir.operands[count_index].type ==
+                    X86_OPERAND_TYPE_IMMEDIATE || uniform_register_count) &&
                ir.operands[0].size == ir.operands[source_index].size &&
                (ir.operands[0].size == 128 ||
                 ir.operands[0].size == 256);
     };
+#if defined(LSX4_PS5_DESKTOP_PATH)
+    const auto is_native_ps5_variable_shift = [](const LsxDecodedOp& ir) {
+        const auto mnemonic = static_cast<X86Mnemonic>(ir.mnemonic);
+        if (!ir.can_execute_vector || ir.operand_count != 3 ||
+            ir.decoded.encoding != X86_INSTRUCTION_ENCODING_VEX ||
+            (mnemonic != X86_MNEMONIC_VPSLLVD &&
+             mnemonic != X86_MNEMONIC_VPSRLVD &&
+             mnemonic != X86_MNEMONIC_VPSRAVD) ||
+            (ir.operands[0].size != 128 && ir.operands[0].size != 256)) {
+            return false;
+        }
+
+
+        for (std::uint8_t index = 0; index < 3; ++index) {
+            if (!IsXmmOperand(ir.operands[index]) ||
+                ir.operands[index].size != ir.operands[0].size) return false;
+        }
+        return true;
+    };
+#endif
     const auto is_native_scalar_root = [](const LsxDecodedOp& ir) {
         const auto plan =
             Lsx4::Translation::DescribeScalarRootOperation(ir.mnemonic);
@@ -18712,6 +19037,16 @@ Arm64BlockEntry NativeSegmentDepot::EmitNativeControlFlowBlock(
         };
     const auto is_native_theora_idct_simd = [&](const LsxDecodedOp& ir) {
         const auto mnemonic = static_cast<X86Mnemonic>(ir.mnemonic);
+#if defined(LSX4_PS5_DESKTOP_PATH)
+
+
+
+
+
+
+        if (mnemonic != X86_MNEMONIC_VINSERTF128 &&
+            (ir.operand_count == 0 || ir.operands[0].size != 128)) return false;
+#endif
         switch (mnemonic) {
         case X86_MNEMONIC_VPMOVSXWD:
             if (!matches_native_operands(
@@ -18804,6 +19139,9 @@ Arm64BlockEntry NativeSegmentDepot::EmitNativeControlFlowBlock(
                 is_native_packed_round(ir) ||
                 is_native_packed_sqrt(ir) ||
                 is_native_packed_element_shift(ir) ||
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                is_native_ps5_variable_shift(ir) ||
+#endif
                 is_native_vector_align_right(mnemonic) ||
                 is_native_packed_add_sub(mnemonic) ||
                  is_native_packed_sad_byte(mnemonic) ||
@@ -18812,6 +19150,7 @@ Arm64BlockEntry NativeSegmentDepot::EmitNativeControlFlowBlock(
                  is_native_packed_saturating_pack(mnemonic) ||
                  is_native_packed_horizontal_integer(mnemonic) ||
                  is_native_pshufd(mnemonic) ||
+                 is_native_qword_permute(ir) ||
                  is_native_vector_extract_element(ir) ||
                  is_native_vpslld_imm(ir) ||
                  is_native_packed_q_shift(mnemonic) ||
@@ -19335,6 +19674,13 @@ Arm64BlockEntry NativeSegmentDepot::EmitNativeControlFlowBlock(
                        ir, {mnemonic == X86_MNEMONIC_BT ? NativeOperandNeed::Read
                                                         : NativeOperandNeed::ReadWrite,
                             NativeOperandNeed::Read});
+        #if defined(LSX4_PS5_DESKTOP_PATH)
+        case X86_MNEMONIC_MULX:
+            return CanExecuteMulxInstruction(ir) &&
+                   can_native_write_operand(ir.operands[0]) &&
+                   can_native_write_operand(ir.operands[1]) &&
+                   can_native_read_operand(ir.operands[2]);
+        #endif
         case X86_MNEMONIC_IMUL:
             if (ir.operand_count == 1) {
                 return can_native_read_operand(ir.operands[0]);
@@ -21935,6 +22281,9 @@ Arm64BlockEntry NativeSegmentDepot::EmitNativeControlFlowBlock(
         case X86_MNEMONIC_SBB:
         case X86_MNEMONIC_RCL:
         case X86_MNEMONIC_RCR:
+#if defined(LSX4_PS5_DESKTOP_PATH)
+        case X86_MNEMONIC_CMC:
+#endif
             return Lsx4::Translation::CarryFlag;
         case X86_MNEMONIC_JBE:
         case X86_MNEMONIC_JNBE:
@@ -22845,6 +23194,21 @@ Arm64BlockEntry NativeSegmentDepot::EmitNativeControlFlowBlock(
         generic_faultable_memory_access_count != 0;
     const bool generic_memory_writes_are_direct_safe =
         block_has_only_direct_safe_memory_writes();
+#if defined(LSX4_PS5_DESKTOP_PATH)
+    if (JitPs5VectorHelperResidencyEnabled() && block.start_rip == UINT64_C(0x92d0af500)) {
+        JitLog("[PS5_ORIGINAL_LOOP_ADMISSION] ops=%zu writes=%d safeWrites=%d",
+            block.instructions.size(), generic_has_guest_memory_write ? 1 : 0,
+            generic_memory_writes_are_direct_safe ? 1 : 0);
+        for (std::size_t probe = 0; probe < block.instructions.size(); ++probe) {
+            const auto& ir = block.instructions[probe];
+            if (!is_native_simple_instruction(ir, generic_has_branch_terminator && probe+1 == block.instructions.size()))
+                JitLog("[PS5_ORIGINAL_LOOP_REJECT_OP] index=%zu rip=0x%llx op=%s vector=%d scalarFloat=%d",
+                    probe, static_cast<unsigned long long>(ir.guest_rip),
+                    X86MnemonicGetString(static_cast<X86Mnemonic>(ir.mnemonic)),
+                    ir.can_execute_vector ? 1 : 0, ir.can_execute_scalar_float ? 1 : 0);
+        }
+    }
+#endif
 
     if (generic_scalar_native_allowed &&
         (generic_scalar_instruction_count != 0 || generic_has_counted_terminator ||
@@ -23927,6 +24291,9 @@ Arm64BlockEntry NativeSegmentDepot::EmitNativeControlFlowBlock(
                     case X86_MNEMONIC_CLD:
                     case X86_MNEMONIC_STC:
                     case X86_MNEMONIC_STD:
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                    case X86_MNEMONIC_CMC:
+#endif
                     case X86_MNEMONIC_LFENCE:
                     case X86_MNEMONIC_MFENCE:
                     case X86_MNEMONIC_SFENCE:
@@ -24277,6 +24644,33 @@ Arm64BlockEntry NativeSegmentDepot::EmitNativeControlFlowBlock(
                 bool generic_vector_writeback_enabled =
                     !JitLiveCheckedNativeEnabled();
                 constexpr bool tiered_vector_residency = true;
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                const bool ps5_vector_helper_residency =
+                    JitPs5VectorHelperResidencyEnabled();
+                const auto is_ps5_resident_vector_helper = [&](const LsxDecodedOp& ir) {
+                    if (!ps5_vector_helper_residency || !ir.can_execute_vector ||
+                        ir.decoded.encoding != X86_INSTRUCTION_ENCODING_VEX ||
+                        (ir.decoded.address_width != 32 && ir.decoded.address_width != 64)) return false;
+                    const auto mnemonic = static_cast<X86Mnemonic>(ir.mnemonic);
+                    if (mnemonic == X86_MNEMONIC_VMOVNTPS) {
+                        return ir.operand_count == 2 &&
+                            ir.operands[0].type == X86_OPERAND_TYPE_MEMORY &&
+                            IsXmmOperand(ir.operands[1]) &&
+                            (ir.operands[1].size == 128 || ir.operands[1].size == 256) &&
+                            ir.operands[0].size == ir.operands[1].size;
+                    }
+                    const bool shift = mnemonic == X86_MNEMONIC_VPSLLVD ||
+                        mnemonic == X86_MNEMONIC_VPSRLVD || mnemonic == X86_MNEMONIC_VPSRAVD;
+                    const bool permute = mnemonic == X86_MNEMONIC_VPERMILPS;
+                    return ir.operand_count == 3 && (shift || permute) &&
+                        IsXmmOperand(ir.operands[0]) && IsXmmOperand(ir.operands[1]) &&
+                        (ir.operands[0].size == 128 || ir.operands[0].size == 256) &&
+                        ir.operands[1].size == ir.operands[0].size &&
+                        ir.operands[2].size == ir.operands[0].size &&
+                        (shift ? ir.operands[2].type == X86_OPERAND_TYPE_MEMORY
+                               : IsXmmOperand(ir.operands[2]));
+                };
+#endif
                 const auto is_vector_cache_pair_instruction =
                     [&](const LsxDecodedOp& candidate) {
                     const auto mnemonic =
@@ -24293,9 +24687,20 @@ Arm64BlockEntry NativeSegmentDepot::EmitNativeControlFlowBlock(
                         candidate.operands[2].type ==
                             X86_OPERAND_TYPE_IMMEDIATE;
                     return IsWholeVectorTransferMnemonic(mnemonic) ||
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                           is_ps5_resident_vector_helper(candidate) ||
+#endif
                            is_native_vector_bitwise(mnemonic) ||
                            is_native_variable_blend(candidate) ||
                            is_native_immediate_blend(candidate) ||
+                           is_native_qword_permute(candidate) ||
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                           is_native_ps5_variable_shift(candidate) ||
+                           (is_native_packed_element_shift(candidate) &&
+                            candidate.operands[
+                                IsVexPackedElementShiftMnemonic(mnemonic) ? 2u : 1u]
+                                    .type == X86_OPERAND_TYPE_REGISTER) ||
+#endif
                            is_native_packed_horizontal_add(candidate) ||
                            is_native_half_vector_move(candidate) ||
                            is_native_dot_product_ps(candidate) ||
@@ -24331,6 +24736,9 @@ Arm64BlockEntry NativeSegmentDepot::EmitNativeControlFlowBlock(
                 };
                 const auto is_vector_cache_nonsemantic_instruction =
                     [&](const LsxDecodedOp& candidate) {
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                    if (is_ps5_resident_vector_helper(candidate)) return true;
+#endif
                     if (is_native_simd_fast(candidate)) {
                         return true;
                     }
@@ -24756,8 +25164,51 @@ Arm64BlockEntry NativeSegmentDepot::EmitNativeControlFlowBlock(
                         }
                     }
                 }
+#if defined(LSX4_PS5_DESKTOP_PATH)
+
+
+
+
+
+
+
+
+                if (generic_local_backedge_index.has_value() &&
+                    *generic_local_backedge_index < generic_vector_cache_instruction_limit &&
+                    generic_vector_cache_instruction_limit < generic_scalar_instruction_count) {
+                    generic_vector_cache_eligible = false;
+                }
+#endif
                 generic_vector_writeback_enabled =
                     generic_vector_writeback_enabled && generic_vector_cache_eligible;
+#if defined(LSX4_PS5_DESKTOP_PATH)
+
+
+
+
+
+                const auto record_ps5_remaining_vector_access = [&]() {
+                    for (std::size_t index = generic_vector_cache_instruction_limit;
+                         index < generic_scalar_instruction_count; ++index) {
+                        const auto& instruction = block.instructions[index];
+                        for (std::uint8_t operand_index = 0;
+                             operand_index < instruction.operand_count; ++operand_index) {
+                            const auto& operand = instruction.operands[operand_index];
+                            std::uint32_t offset = 0, width = 0;
+                            if (operand.type != X86_OPERAND_TYPE_REGISTER ||
+                                !vector_register_state_offset(operand.reg.value, offset, width)) {
+                                continue;
+                            }
+                            const auto first = (offset - kStateYmm0Offset) / 16u;
+                            const auto halves = width == 32 ? 2u : 1u;
+                            for (std::size_t half = 0; half < halves; ++half) {
+                                generic_vector_half_explicit_access[first + half] = true;
+                            }
+                        }
+                    }
+                };
+                record_ps5_remaining_vector_access();
+#endif
                 std::array<bool, 32> generic_vector_half_deferred_zero{};
                 std::uint32_t generic_vector_deferred_zero_candidate_mask = 0;
                 if (generic_vector_cache_eligible) {
@@ -32314,40 +32765,43 @@ Arm64BlockEntry NativeSegmentDepot::EmitNativeControlFlowBlock(
                                     order132 ? source1_lane
                                              : (order213 ? source2_lane
                                                          : destination);
-                                const auto& multiplicand1 =
+                                auto multiplicand1 =
                                     order132 ? destination : source1_lane;
                                 const auto& multiplicand2 =
                                     order132 ? source2_lane
                                              : (order213 ? destination
                                                          : source2_lane);
-                                code->orr(
-                                    VReg16B{output.getIdx()},
-                                    VReg16B{addend.getIdx()},
-                                    VReg16B{addend.getIdx()});
-                                if (negate_product != subtract_addend) {
-                                    code->fmls(output, multiplicand1,
-                                               multiplicand2);
-                                } else {
-                                    code->fmla(output, multiplicand1,
-                                               multiplicand2);
+                                auto signed_addend = addend;
+
+
+
+
+                                if (negate_product) {
+                                    decltype(multiplicand1) temporary{7};
+                                    code->fneg(temporary, multiplicand1);
+                                    multiplicand1 = temporary;
                                 }
                                 if (subtract_addend) {
-                                    code->fneg(output, output);
+                                    decltype(signed_addend) temporary{5};
+                                    code->fneg(temporary, addend);
+                                    signed_addend = temporary;
                                 }
+                                code->fmadd(output, multiplicand1,
+                                            multiplicand2, signed_addend);
                             };
                         if (double_precision) {
                             emit_scalar_fma(
-                                code->v0.d2, code->v2.d2, code->v4.d2,
-                                code->v6.d2);
-                            code->ins(code->v2.d2[0], code->v6.d2[0]);
+                                code->d0, code->d2, code->d4, code->d6);
+                            code->ins(code->v0.d2[0], code->v6.d2[0]);
                         } else {
                             emit_scalar_fma(
-                                code->v0.s4, code->v2.s4, code->v4.s4,
-                                code->v6.s4);
-                            code->ins(code->v2.s4[0], code->v6.s4[0]);
+                                code->s0, code->s2, code->s4, code->s6);
+                            code->ins(code->v0.s4[0], code->v6.s4[0]);
                         }
+
+
                         emitted = emit_vector_store_pair(
-                            ir, ir.operands[0], code->q2, code->q3, 16);
+                            ir, ir.operands[0], code->q0, code->q1, 16);
                         emitted_simd_fast += emitted ? 1u : 0u;
                         continue;
                     }
@@ -34461,6 +34915,11 @@ Arm64BlockEntry NativeSegmentDepot::EmitNativeControlFlowBlock(
                                     [&](const VReg4S& control,
                                         const VReg16B& output) {
                                     code->mov(code->w11, 0x03020100u);
+#if defined(LSX4_PS5_DESKTOP_PATH)
+
+
+                                    code->mov(code->w12, 0x01010101u);
+#endif
                                     for (std::uint32_t lane = 0;
                                          lane < 4; ++lane) {
                                         code->umov(
@@ -34469,6 +34928,10 @@ Arm64BlockEntry NativeSegmentDepot::EmitNativeControlFlowBlock(
                                             code->w10, code->w10, 7u);
                                         code->lsl(
                                             code->w10, code->w10, 2u);
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                                        code->mul(code->w10, code->w10,
+                                                  code->w12);
+#endif
                                         code->add(
                                             code->w10, code->w10,
                                             code->w11);
@@ -34525,10 +34988,20 @@ Arm64BlockEntry NativeSegmentDepot::EmitNativeControlFlowBlock(
                                     const VReg4S& control,
                                     const VReg16B& output) {
                                 code->mov(code->w11, 0x03020100u);
+#if defined(LSX4_PS5_DESKTOP_PATH)
+
+
+
+
+                                code->mov(code->w12, 0x01010101u);
+#endif
                                 for (std::uint32_t lane = 0; lane < 4; ++lane) {
                                     code->umov(code->w10, control[lane]);
                                     code->and_(code->w10, code->w10, 3u);
                                     code->lsl(code->w10, code->w10, 2u);
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                                    code->mul(code->w10, code->w10, code->w12);
+#endif
                                     code->add(code->w10, code->w10, code->w11);
                                     code->ins(code->v4.s4[lane], code->w10);
                                 }
@@ -34860,6 +35333,39 @@ Arm64BlockEntry NativeSegmentDepot::EmitNativeControlFlowBlock(
                         }
                         emitted = emit_vector_store_pair(ir, ir.operands[0], code->q0,
                                                          code->q1, 16);
+                        emitted_simd_fast += emitted ? 1u : 0u;
+                        continue;
+                    }
+                    if (is_native_qword_permute(ir)) {
+                        std::uint32_t source_width{};
+                        emitted = emit_vector_load_pair(ir, ir.operands[1], code->q0,
+                                                        code->q1, source_width) && source_width == 32u;
+                        if (!emitted) continue;
+                        const auto control = ImmediateControlByte(ir, 2);
+
+
+
+                        const auto emit_qword_permute_half = [&](const unsigned half,
+                                                                const auto destination) {
+                            std::array<std::uint8_t, 16> indices{};
+                            for (unsigned lane = 0; lane < 2u; ++lane) {
+                                const auto source_lane = (control >> ((half * 2u + lane) * 2u)) & 3u;
+                                for (unsigned byte = 0; byte < 8u; ++byte)
+                                    indices[lane * 8u + byte] = static_cast<std::uint8_t>(source_lane * 8u + byte);
+                            }
+                            std::uint64_t low{}, high{};
+                            std::memcpy(&low, indices.data(), sizeof(low));
+                            std::memcpy(&high, indices.data() + 8u, sizeof(high));
+                            code->mov(code->x10, low);
+                            code->ins(code->v2.d2[0], code->x10);
+                            code->mov(code->x10, high);
+                            code->ins(code->v2.d2[1], code->x10);
+                            code->tbl(destination, code->v0.b16, 2, code->v2.b16);
+                        };
+                        emit_qword_permute_half(0u, code->v4.b16);
+                        emit_qword_permute_half(1u, code->v5.b16);
+                        emitted = emit_vector_store_pair(ir, ir.operands[0], code->q4,
+                                                         code->q5, 32u);
                         emitted_simd_fast += emitted ? 1u : 0u;
                         continue;
                     }
@@ -36466,6 +36972,48 @@ Arm64BlockEntry NativeSegmentDepot::EmitNativeControlFlowBlock(
                         emitted_simd_fast += emitted ? 1u : 0u;
                         continue;
                     }
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                    if (is_native_ps5_variable_shift(ir)) {
+                        std::uint32_t source_width = 0, count_width = 0;
+                        emitted = emit_vector_load_pair(
+                            ir, ir.operands[1], code->q0, code->q1, source_width) &&
+                            emit_vector_load_pair(
+                                ir, ir.operands[2], code->q2, code->q3, count_width) &&
+                            source_width == count_width;
+                        if (!emitted) continue;
+                        const bool left = mnemonic == X86_MNEMONIC_VPSLLVD;
+                        const bool arithmetic = mnemonic == X86_MNEMONIC_VPSRAVD;
+                        const auto emit_variable_register_shift = [&]() {
+
+
+
+                            code->mov(code->x10, 32);
+                            code->dup(code->v4.s4, code->w10);
+                            code->umin(code->v2.s4, code->v2.s4, code->v4.s4);
+                            if (source_width == 32)
+                                code->umin(code->v3.s4, code->v3.s4, code->v4.s4);
+                            if (!left) {
+                                code->neg(code->v2.s4, code->v2.s4);
+                                if (source_width == 32)
+                                    code->neg(code->v3.s4, code->v3.s4);
+                            }
+                            if (arithmetic) {
+                                code->sshl(code->v0.s4, code->v0.s4, code->v2.s4);
+                                if (source_width == 32)
+                                    code->sshl(code->v1.s4, code->v1.s4, code->v3.s4);
+                            } else {
+                                code->ushl(code->v0.s4, code->v0.s4, code->v2.s4);
+                                if (source_width == 32)
+                                    code->ushl(code->v1.s4, code->v1.s4, code->v3.s4);
+                            }
+                        };
+                        emit_variable_register_shift();
+                        emitted = emit_vector_store_pair(
+                            ir, ir.operands[0], code->q0, code->q1, source_width);
+                        emitted_simd_fast += emitted ? 1u : 0u;
+                        continue;
+                    }
+#endif
                     if (is_native_packed_element_shift(ir)) {
                         const bool vex =
                             IsVexPackedElementShiftMnemonic(mnemonic);
@@ -36474,6 +37022,64 @@ Arm64BlockEntry NativeSegmentDepot::EmitNativeControlFlowBlock(
                         const std::uint32_t element_bits =
                             static_cast<std::uint32_t>(
                                 PackedElementShiftBytes(mnemonic) * 8u);
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                        if (ir.operands[count_index].type ==
+                            X86_OPERAND_TYPE_REGISTER) {
+                            std::uint32_t source_width = 0, count_width = 0;
+                            emitted = emit_vector_load_pair(
+                                ir, ir.operands[source_index], code->q0,
+                                code->q1, source_width) &&
+                                emit_vector_load_pair(
+                                    ir, ir.operands[count_index], code->q2,
+                                    code->q3, count_width) && count_width == 16;
+                            if (!emitted) continue;
+                            const bool left = PackedElementShiftLeft(mnemonic);
+                            const bool arithmetic =
+                                PackedElementShiftArithmeticRight(mnemonic);
+                            const auto emit_uniform_register_shift = [&]() {
+
+
+
+
+
+                                code->dup(code->v2.d2, code->v2.d2[0]);
+                                code->mov(code->x10, element_bits);
+                                code->dup(code->v3.d2, code->x10);
+                                code->cmhi(code->v4.d2, code->v2.d2, code->v3.d2);
+                                code->bsl(code->v4.b16, code->v3.b16, code->v2.b16);
+                                if (element_bits == 16) {
+                                    code->dup(code->v2.h8, code->v4.h8[0]);
+                                    if (!left) code->neg(code->v2.h8, code->v2.h8);
+                                    if (arithmetic) {
+                                        code->sshl(code->v0.h8, code->v0.h8, code->v2.h8);
+                                        if (source_width == 32)
+                                            code->sshl(code->v1.h8, code->v1.h8, code->v2.h8);
+                                    } else {
+                                        code->ushl(code->v0.h8, code->v0.h8, code->v2.h8);
+                                        if (source_width == 32)
+                                            code->ushl(code->v1.h8, code->v1.h8, code->v2.h8);
+                                    }
+                                } else {
+                                    code->dup(code->v2.s4, code->v4.s4[0]);
+                                    if (!left) code->neg(code->v2.s4, code->v2.s4);
+                                    if (arithmetic) {
+                                        code->sshl(code->v0.s4, code->v0.s4, code->v2.s4);
+                                        if (source_width == 32)
+                                            code->sshl(code->v1.s4, code->v1.s4, code->v2.s4);
+                                    } else {
+                                        code->ushl(code->v0.s4, code->v0.s4, code->v2.s4);
+                                        if (source_width == 32)
+                                            code->ushl(code->v1.s4, code->v1.s4, code->v2.s4);
+                                    }
+                                }
+                            };
+                            emit_uniform_register_shift();
+                            emitted = emit_vector_store_pair(
+                                ir, ir.operands[0], code->q0, code->q1, source_width);
+                            emitted_simd_fast += emitted ? 1u : 0u;
+                            continue;
+                        }
+#endif
                         const std::uint32_t count =
                             ImmediateControlByte(ir, count_index);
                         const bool left =
@@ -37277,6 +37883,43 @@ Arm64BlockEntry NativeSegmentDepot::EmitNativeControlFlowBlock(
                         continue;
                     }
                     if (is_native_simd_instruction(ir) && !is_native_simd_fast(ir)) {
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                        if (is_ps5_resident_vector_helper(ir)) {
+
+
+
+                            if (generic_has_faultable_memory_access) emit_publish_fault_ir(ir, true);
+                            else {
+                                emit_flush_register_caches();
+                                code->mov(code->x9, ir.guest_rip);
+                                code->str(code->x9, Xbyak_aarch64::ptr(code->x19, kStateRipOffset));
+                            }
+                            code->mov(code->x0, code->x19);
+                            EmitJitRelocatablePointer(*code, code->x1,
+                                reinterpret_cast<std::uint64_t>(preserve_semantic_descriptor(ir)));
+                            EmitJitRelocatablePointer(*code, code->x16,
+                                reinterpret_cast<std::uint64_t>(&ExecutePs5ResidentVectorHelper));
+                            emit_sync_native_edge_phase();
+                            code->blr(code->x16);
+                            emit_reload_native_edge_phase();
+                            Xbyak_aarch64::Label ps5_vector_helper_success;
+                            code->cbz(code->x0, ps5_vector_helper_success);
+
+
+                            emit_reload_register_caches();
+                            code->mov(code->x22, code->x0);
+                            code->b(scalar_semantic_exit);
+                            code->L(ps5_vector_helper_success);
+                            emit_reload_resident_rflags();
+                            emit_reload_vector_cache_mask(generic_vector_def_masks[i]);
+                            generic_vector_half_known_zero.fill(false);
+                            if (generic_vector_deferred_zero_candidate_mask != 0)
+                                code->movi(code->v30.b16, 0);
+                            ++emitted_simd_semantic;
+                            scalar_semantic_exit_used = true;
+                            continue;
+                        }
+#endif
                         const bool exact_fault_boundary =
                             instruction_has_faultable_memory_access(ir);
                         if (generic_has_faultable_memory_access) {
@@ -38804,6 +39447,30 @@ Arm64BlockEntry NativeSegmentDepot::EmitNativeControlFlowBlock(
                         }
                         break;
                     }
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                    case X86_MNEMONIC_MULX: {
+
+
+                        emitted = emit_read_operand(ir, ir.operands[2], code->x12);
+                        if (emitted) {
+                            load_machine_word(code->x10, kStateRdxOffset);
+                            if (ir.operands[0].size == 64) {
+                                code->umulh(code->x13, code->x10, code->x12);
+                                code->mul(code->x11, code->x10, code->x12);
+                            } else {
+                                code->mov(code->w10, code->w10);
+                                code->mov(code->w12, code->w12);
+                                code->mul(code->x11, code->x10, code->x12);
+                                code->lsr(code->x13, code->x11, 32);
+                            }
+
+
+                            emitted = emit_write_operand(ir, ir.operands[1], code->x11) &&
+                                      emit_write_operand(ir, ir.operands[0], code->x13);
+                        }
+                        break;
+                    }
+#endif
                     case X86_MNEMONIC_MUL:
                         emitted = emit_read_operand(ir, ir.operands[0], code->x12);
                         if (emitted) {
@@ -39618,6 +40285,16 @@ Arm64BlockEntry NativeSegmentDepot::EmitNativeControlFlowBlock(
                         emit_reload_register_caches();
                         break;
                     }
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                    case X86_MNEMONIC_CMC: {
+                        emit_materialize_deferred_flags(true);
+                        load_guest_rflags(code->x10);
+                        code->mov(code->x11, Lsx4::Translation::CarryFlag);
+                        code->eor(code->x10, code->x10, code->x11);
+                        store_guest_rflags(code->x10);
+                        break;
+                    }
+#endif
                     case X86_MNEMONIC_CLC:
                     case X86_MNEMONIC_CLD:
                     case X86_MNEMONIC_STC:
@@ -39859,6 +40536,13 @@ Arm64BlockEntry NativeSegmentDepot::EmitNativeControlFlowBlock(
                         exception.what());
                     throw;
                 }
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                if (!emitted && JitPs5VectorHelperResidencyEnabled() && block.start_rip == UINT64_C(0x92d0af500))
+                    JitLog("[PS5_ORIGINAL_LOOP_EMIT_FAILED] index=%zu rip=0x%llx op=%s",
+                        generic_emission_instruction_index,
+                        static_cast<unsigned long long>(block.instructions[generic_emission_instruction_index].guest_rip),
+                        X86MnemonicGetString(static_cast<X86Mnemonic>(block.instructions[generic_emission_instruction_index].mnemonic)));
+#endif
                 if (emitted && generic_has_conditional_terminator) {
                     const std::size_t compare_index =
                         generic_final_fused_compare_index;
@@ -42714,6 +43398,23 @@ bool CanExecuteImulInstruction(const LsxDecodedOp& ir) {
             RegisterStateOffset(ir.operands.front()).has_value());
 }
 
+#if defined(LSX4_PS5_DESKTOP_PATH)
+bool CanExecuteMulxInstruction(const LsxDecodedOp& ir) {
+    if (ir.operand_count != 3) {
+        return false;
+    }
+    const auto width = ir.operands[0].size;
+    std::size_t ignored = 0;
+    return IsDwordOrQword(width) &&
+           ir.operands[0].type == X86_OPERAND_TYPE_REGISTER &&
+           ir.operands[1].type == X86_OPERAND_TYPE_REGISTER &&
+           ir.operands[1].size == width && ir.operands[2].size == width &&
+           TryGetRegisterStateOffset(ir.operands[0], ignored) &&
+           TryGetRegisterStateOffset(ir.operands[1], ignored) &&
+           CanUseStateLaneOrMemory(ir.operands[2]);
+}
+#endif
+
 void PushSized(LsxMachineImage& state, std::uint64_t value,
                std::uint32_t size_bits);
 
@@ -43231,6 +43932,26 @@ bool ReadScalarLaneBits(const LsxMachineImage& state, const DecodeSummary& instr
                         const LsxOperandRecord& operand, const std::uint32_t byte_width,
                         std::uint64_t& bits) {
     bits = 0;
+#if defined(LSX4_PS5_DESKTOP_PATH)
+
+
+    if (byte_width == sizeof(std::uint8_t)) {
+        std::uint8_t low = 0;
+        if (!ReadScalarLane(state, instruction, operand, low)) {
+            return false;
+        }
+        bits = low;
+        return true;
+    }
+    if (byte_width == sizeof(std::uint16_t)) {
+        std::uint16_t low = 0;
+        if (!ReadScalarLane(state, instruction, operand, low)) {
+            return false;
+        }
+        bits = low;
+        return true;
+    }
+#endif
     if (byte_width == sizeof(std::uint64_t)) {
         return ReadScalar64(state, instruction, operand, bits);
     }
@@ -44679,6 +45400,11 @@ bool PackedDqPdConvertTruncates(const X86Mnemonic mnemonic) {
 }
 
 bool IsPermilMnemonic(const X86Mnemonic mnemonic) {
+#if defined(LSX4_PS5_DESKTOP_PATH)
+    if (mnemonic == X86_MNEMONIC_VPERMD) {
+        return true;
+    }
+#endif
     return mnemonic == X86_MNEMONIC_VPERMILPS ||
            mnemonic == X86_MNEMONIC_VPERMILPD ||
            mnemonic == X86_MNEMONIC_VPERMPS;
@@ -44980,6 +45706,19 @@ bool IsPackedSaturatingAddSubMnemonic(const X86Mnemonic mnemonic) {
     default:
         return false;
     }
+}
+
+bool IsPackedAverageMnemonic(const X86Mnemonic mnemonic) {
+    return mnemonic == X86_MNEMONIC_PAVGB || mnemonic == X86_MNEMONIC_PAVGW ||
+           mnemonic == X86_MNEMONIC_VPAVGB || mnemonic == X86_MNEMONIC_VPAVGW;
+}
+
+bool IsVexPackedAverageMnemonic(const X86Mnemonic mnemonic) {
+    return mnemonic == X86_MNEMONIC_VPAVGB || mnemonic == X86_MNEMONIC_VPAVGW;
+}
+
+std::size_t PackedAverageElementBytes(const X86Mnemonic mnemonic) {
+    return mnemonic == X86_MNEMONIC_PAVGW || mnemonic == X86_MNEMONIC_VPAVGW ? 2u : 1u;
 }
 
 bool IsVexPackedSaturatingAddSubMnemonic(const X86Mnemonic mnemonic) {
@@ -45483,6 +46222,9 @@ bool IsPackedElementShiftMnemonic(const X86Mnemonic mnemonic) {
 
 #if defined(LSX4_NATIVE_SIMD_EXTENDED)
 bool IsPackedVariableShiftMnemonic(const X86Mnemonic mnemonic) {
+#if defined(LSX4_PS5_DESKTOP_PATH)
+    if (mnemonic == X86_MNEMONIC_VPSRAVD) return true;
+#endif
     return mnemonic == X86_MNEMONIC_VPSLLVD ||
            mnemonic == X86_MNEMONIC_VPSRLVD ||
            mnemonic == X86_MNEMONIC_VPSLLVQ ||
@@ -45963,7 +46705,28 @@ bool ExecuteScalarFloatInstruction(LsxMachineImage& state, const LsxDecodedOp& i
     return transaction.Publish();
 }
 
+#if defined(LSX4_PS5_DESKTOP_PATH)
+bool TryReadPs5GatherBytes(const std::uint64_t* addresses, std::uint32_t count,
+                          std::uint32_t lane_bytes, void* destination) {
+#ifdef __ANDROID__
+    return executor_lsx4_ps5_runtime_try_read_gather != nullptr &&
+        executor_lsx4_ps5_runtime_try_read_gather(addresses, count, lane_bytes, destination);
+#else
+    return false;
+#endif
+}
+#endif
+
+#if defined(LSX4_PS5_DESKTOP_PATH)
+#include "executor/dynamic_translation/ps5_vector_memory.inl"
+#endif
+
 bool CanExecuteVectorInstruction(const LsxDecodedOp& ir) {
+#if defined(LSX4_PS5_DESKTOP_PATH)
+    if (CanExecutePs5VectorMemory(ir)) {
+        return true;
+    }
+#endif
     const auto mnemonic = static_cast<X86Mnemonic>(ir.mnemonic);
     if (PlanPartialPackedMove(ir, 0) ||
         PlanCrossLanePackedMove(ir)) {
@@ -46084,6 +46847,8 @@ bool CanExecuteVectorInstruction(const LsxDecodedOp& ir) {
         }
         if (IsPackedSaturatingAddSubMnemonic(mnemonic))
             return strict_binary_width(IsVexPackedSaturatingAddSubMnemonic(mnemonic));
+        if (IsPackedAverageMnemonic(mnemonic))
+            return strict_binary_width(IsVexPackedAverageMnemonic(mnemonic));
         if (IsPackedAddSubMnemonic(mnemonic))
             return binary_vector(IsVexPackedAddSubMnemonic(mnemonic));
         if (IsPackedMultiplyMnemonic(mnemonic))
@@ -46100,6 +46865,10 @@ bool CanExecuteVectorInstruction(const LsxDecodedOp& ir) {
                    (is_immediate(count) || is_vector_source(count));
         }
 #if defined(LSX4_NATIVE_SIMD_EXTENDED)
+#if defined(LSX4_PS5_DESKTOP_PATH)
+        if (mnemonic == X86_MNEMONIC_VPSRAVD)
+            return strict_binary_width(true);
+#endif
         if (IsPackedVariableShiftMnemonic(mnemonic))
             return binary_vector(true);
         if (IsPermuteQwordImmediateMnemonic(mnemonic)) {
@@ -46175,6 +46944,17 @@ bool CanExecuteVectorInstruction(const LsxDecodedOp& ir) {
             return strict_binary_width(IsVexPackedSaturatingPackMnemonic(mnemonic));
         if (IsDotProductPsMnemonic(mnemonic))
             return binary_with_immediate(IsVexDotProductPsMnemonic(mnemonic));
+#if defined(LSX4_PS5_DESKTOP_PATH)
+        if (mnemonic == X86_MNEMONIC_DPPD || mnemonic == X86_MNEMONIC_VDPPD) {
+            const bool vex = mnemonic == X86_MNEMONIC_VDPPD;
+            const std::size_t right = vex ? 2u : 1u;
+            return binary_with_immediate(vex) && ir.operand_count == right + 2 &&
+                   ir.operands[0].size == 128 && ir.operands[right].size == 128 &&
+                   (!vex || ir.operands[1].size == 128) &&
+                   ir.decoded.encoding == (vex ? X86_INSTRUCTION_ENCODING_VEX
+                                               : X86_INSTRUCTION_ENCODING_LEGACY);
+        }
+#endif
         if (IsPackedDqPsConvertMnemonic(mnemonic) ||
             IsPackedAbsoluteMnemonic(mnemonic) ||
             IsPackedFloatWidthConvertMnemonic(mnemonic))
@@ -46504,6 +47284,13 @@ bool LoadWidthConversionSource(
 
 bool ExecuteVectorInstruction(LsxMachineImage& state, const LsxDecodedOp& ir,
                               const bool classification_known) {
+#if defined(LSX4_PS5_DESKTOP_PATH)
+    if (ir.mnemonic == X86_MNEMONIC_VGATHERDPS || ir.mnemonic == X86_MNEMONIC_VGATHERDPD ||
+        ir.mnemonic == X86_MNEMONIC_VPGATHERDD || ir.mnemonic == X86_MNEMONIC_VMOVNTPS ||
+        ir.mnemonic == X86_MNEMONIC_VZEROUPPER) {
+        return ExecutePs5VectorMemory(state, ir);
+    }
+#endif
     if (!classification_known) {
         if (!CanExecuteVectorInstruction(ir)) {
             return false;
@@ -46786,6 +47573,17 @@ bool ExecuteVectorInstruction(LsxMachineImage& state, const LsxDecodedOp& ir,
             });
     }
 
+    if (IsPackedAverageMnemonic(mnemonic)) {
+        const auto vex_form = IsVexPackedAverageMnemonic(mnemonic);
+        const auto element_bytes = PackedAverageElementBytes(mnemonic);
+        return transaction.TransformBinary(
+            vex_form, [=](auto* out, const auto* left, const auto* right,
+                          const std::size_t bytes) {
+                return VectorSemantic::AverageUnsignedRounded(
+                    out, left, right, element_bytes, bytes);
+            });
+    }
+
     if (IsPackedSaturatingAddSubMnemonic(mnemonic)) {
         const auto vex_form = IsVexPackedSaturatingAddSubMnemonic(mnemonic);
         const auto element_bytes =
@@ -46870,6 +47668,12 @@ bool ExecuteVectorInstruction(LsxMachineImage& state, const LsxDecodedOp& ir,
 
 #if defined(LSX4_NATIVE_SIMD_EXTENDED)
     if (IsPackedVariableShiftMnemonic(mnemonic)) {
+        const bool arithmetic =
+#if defined(LSX4_PS5_DESKTOP_PATH)
+            mnemonic == X86_MNEMONIC_VPSRAVD;
+#else
+            false;
+#endif
         const bool shift_left =
             mnemonic == X86_MNEMONIC_VPSLLVD ||
             mnemonic == X86_MNEMONIC_VPSLLVQ;
@@ -46878,7 +47682,7 @@ bool ExecuteVectorInstruction(LsxMachineImage& state, const LsxDecodedOp& ir,
             mnemonic == X86_MNEMONIC_VPSRLVQ;
         return transaction.TransformBinary(
             true,
-            [shift_left, qword](auto* const output,
+            [shift_left, qword, arithmetic](auto* const output,
                                 const auto* const values,
                                 const auto* const counts,
                                 const std::size_t byte_count) {
@@ -46912,7 +47716,10 @@ bool ExecuteVectorInstruction(LsxMachineImage& state, const LsxDecodedOp& ir,
                                 counts + offset);
                         StoreUnaligned<std::uint32_t>(
                             output + offset,
-                            count < 32u
+                            arithmetic
+                                ? static_cast<std::uint32_t>(
+                                      std::bit_cast<std::int32_t>(value) >> std::min(count, 31u))
+                                : count < 32u
                                 ? (shift_left ? value << count
                                               : value >> count)
                                 : 0u);
@@ -46973,6 +47780,19 @@ bool ExecuteVectorInstruction(LsxMachineImage& state, const LsxDecodedOp& ir,
                     out, left, right, imm, bytes);
             });
     }
+
+#if defined(LSX4_PS5_DESKTOP_PATH)
+    if (mnemonic == X86_MNEMONIC_DPPD || mnemonic == X86_MNEMONIC_VDPPD) {
+        const auto imm = transaction.Immediate8(ir.operand_count - 1u);
+        return transaction.TransformBinary(
+            mnemonic == X86_MNEMONIC_VDPPD,
+            [imm, &state](auto* out, const auto* left, const auto* right,
+                          const std::size_t bytes) {
+                return VectorSemantic::DotProductDoublePrecision(
+                    out, left, right, imm, bytes, state.mxcsr);
+            });
+    }
+#endif
 
     if (IsPackedDqPsConvertMnemonic(mnemonic)) {
         return transaction.TransformDwordFloatElements(mnemonic);
@@ -47252,7 +48072,11 @@ bool ExecuteVectorInstruction(LsxMachineImage& state, const LsxDecodedOp& ir,
         }
         const std::size_t width = transaction.Width();
         if (fma->scalar) {
+#if defined(LSX4_PS5_DESKTOP_PATH)
+            result = transaction.control;
+#else
             result = lhs;
+#endif
         }
         const std::size_t execute_width =
             fma->scalar ? fma->lane_bytes : width;
@@ -49029,6 +49853,35 @@ bool TryExecutePs5FsTrapReturnBlock(
     return false;
 }
 
+
+
+
+
+
+bool TryExecutePs5DebuggerNotification(
+    const std::uint64_t rip, std::uint64_t& next_rip) {
+#if defined(LSX4_PS5_DESKTOP_PATH)
+    std::array<std::uint8_t, 2> bytes{};
+    if (!ReadGuestBytesForHostInspection(rip, bytes.data(), bytes.size()) ||
+        bytes[0] != 0xcd || bytes[1] != 0x41) {
+        return false;
+    }
+    static std::atomic<std::uint32_t> notifications{};
+    const auto count = notifications.fetch_add(1, std::memory_order_relaxed) + 1u;
+    if (count <= 64u || count % 4096u == 0u) {
+        JitLog("[LSX4_PS5_DEBUGGER_NOTIFICATION] int=0x41 pc=0x%llx count=%u "
+               "resumed=no-debugger-attached",
+               static_cast<unsigned long long>(rip), count);
+    }
+    next_rip = rip + 2u;
+    return true;
+#else
+    (void)rip;
+    (void)next_rip;
+    return false;
+#endif
+}
+
 bool CanInterpretInstruction(const LsxDecodedOp& ir) {
 #if defined(LSX4_PS5_DESKTOP_PATH)
     if (IsPs5FsTrapReturn(ir)) {
@@ -49113,6 +49966,9 @@ bool CanInterpretInstruction(const LsxDecodedOp& ir) {
     case X86_MNEMONIC_CRC32:
         [[fallthrough]];
     case X86_MNEMONIC_BSWAP:
+#if defined(LSX4_PS5_DESKTOP_PATH)
+    case X86_MNEMONIC_CMC:
+#endif
     case X86_MNEMONIC_CLC:
     case X86_MNEMONIC_CLD:
     case X86_MNEMONIC_STC:
@@ -49410,8 +50266,15 @@ bool CanInterpretInstruction(const LsxDecodedOp& ir) {
     case X86_MNEMONIC_VPERMQ:
     case X86_MNEMONIC_VPSLLVD:
     case X86_MNEMONIC_VPSRLVD:
+#if defined(LSX4_PS5_DESKTOP_PATH)
+    case X86_MNEMONIC_VPSRAVD:
+#endif
     case X86_MNEMONIC_VPSLLVQ:
     case X86_MNEMONIC_VPSRLVQ:
+#endif
+#if defined(LSX4_PS5_DESKTOP_PATH)
+    case X86_MNEMONIC_DPPD:
+    case X86_MNEMONIC_VDPPD:
 #endif
         return CanExecuteVectorInstruction(ir);
     case X86_MNEMONIC_MOVSS:
@@ -49505,6 +50368,10 @@ bool CanInterpretInstruction(const LsxDecodedOp& ir) {
     }
     case X86_MNEMONIC_IMUL:
         return CanExecuteImulInstruction(ir);
+#if defined(LSX4_PS5_DESKTOP_PATH)
+    case X86_MNEMONIC_MULX:
+        return CanExecuteMulxInstruction(ir);
+#endif
     case X86_MNEMONIC_MUL:
     case X86_MNEMONIC_DIV:
     case X86_MNEMONIC_IDIV:
@@ -49658,10 +50525,30 @@ std::uint64_t ExecuteJitHleBridgeMarker(LsxMachineImage& state,
         RecordJitThreadSnapshot({"hle_marker", 0, marker_rip, return_rip,
                                  frame.function, state});
     }
+#if defined(LSX4_PS5_DESKTOP_PATH)
+
+
+
+
+    const bool completes_root_run =
+        g_allow_guest_return_sentinel && frame.original_stack != 0 &&
+        frame.saved_return == kUnwindTerminatorAddress &&
+        current_guest_return_after_hle == kUnwindTerminatorAddress;
+#else
+    constexpr bool completes_root_run = false;
+#endif
+    const auto select_continuation = [&](LsxMachineImage& target) {
+        if (completes_root_run) {
+            WriteGuestGpr64(target, LsxGpr::Rsp, frame.original_stack + 8);
+            target.rip_or_exit = kUnwindTerminatorAddress;
+            return;
+        }
+        SelectHleContinuation(target, frame, call_rsp, return_rip, marker_rip,
+                              guest_return_after_hle);
+    };
     LsxMachineImage post_hle_state = state;
     RestoreHlePreservedRegisters(post_hle_state, frame);
-    SelectHleContinuation(post_hle_state, frame, call_rsp, return_rip, marker_rip,
-                          guest_return_after_hle);
+    select_continuation(post_hle_state);
     std::uint64_t result = 0;
     {
         const ScopedCurrentPostHleState post_hle_scope{post_hle_state};
@@ -49683,8 +50570,7 @@ std::uint64_t ExecuteJitHleBridgeMarker(LsxMachineImage& state,
                         guest_return_after_hle);
     WriteGuestGpr64(state, LsxGpr::Rax, result);
     RestoreHlePreservedRegisters(state, frame);
-    SelectHleContinuation(state, frame, call_rsp, return_rip, marker_rip,
-                          guest_return_after_hle);
+    select_continuation(state);
     return state.rip_or_exit;
 }
 
@@ -50532,6 +51418,11 @@ std::uint64_t InterpretDecodedInstructionCore(LsxMachineImage* state,
     const auto mnemonic = static_cast<X86Mnemonic>(ir->mnemonic);
     const auto next_rip = NextGuestInstruction(*ir);
 #if defined(LSX4_PS5_DESKTOP_PATH)
+    if (mnemonic == X86_MNEMONIC_VGATHERDPS || mnemonic == X86_MNEMONIC_VGATHERDPD ||
+        mnemonic == X86_MNEMONIC_VPGATHERDD || mnemonic == X86_MNEMONIC_VMOVNTPS ||
+        mnemonic == X86_MNEMONIC_VZEROUPPER) {
+        return ExecutePs5VectorMemory(*state, *ir) ? next_rip : kRunStopMarker;
+    }
     if (IsPs5FsTrapReturn(*ir)) {
         WriteGuestGpr64(*state, LsxGpr::Rbp, Pop64(*state));
         return CompleteGuestReturn(*state, *ir);
@@ -50794,8 +51685,15 @@ std::uint64_t InterpretDecodedInstructionCore(LsxMachineImage* state,
     case X86_MNEMONIC_VPERMQ:
     case X86_MNEMONIC_VPSLLVD:
     case X86_MNEMONIC_VPSRLVD:
+#if defined(LSX4_PS5_DESKTOP_PATH)
+    case X86_MNEMONIC_VPSRAVD:
+#endif
     case X86_MNEMONIC_VPSLLVQ:
     case X86_MNEMONIC_VPSRLVQ:
+#endif
+#if defined(LSX4_PS5_DESKTOP_PATH)
+    case X86_MNEMONIC_DPPD:
+    case X86_MNEMONIC_VDPPD:
 #endif
         return ExecuteVectorInstruction(*state, *ir) ? 0 : kRunStopMarker;
     case X86_MNEMONIC_MOVSS:
@@ -51357,6 +52255,12 @@ std::uint64_t InterpretDecodedInstructionCore(LsxMachineImage* state,
     case X86_MNEMONIC_CRC32:
         ExecuteCrc32Instruction(*state, *ir);
         return 0;
+#if defined(LSX4_PS5_DESKTOP_PATH)
+    case X86_MNEMONIC_CMC:
+        MaterializeDeferredFlags(*state);
+        state->rflags ^= kFlagCf;
+        return 0;
+#endif
     case X86_MNEMONIC_CLC:
         state->rflags &= ~kFlagCf;
         return 0;
@@ -51393,6 +52297,11 @@ std::uint64_t InterpretDecodedInstructionCore(LsxMachineImage* state,
     case X86_MNEMONIC_IMUL:
         ExecuteSignedMultiplyInstruction(*state, *ir);
         return 0;
+#if defined(LSX4_PS5_DESKTOP_PATH)
+    case X86_MNEMONIC_MULX:
+        ExecuteMulxInstruction(*state, *ir);
+        return 0;
+#endif
     case X86_MNEMONIC_PUSH:
     case X86_MNEMONIC_POP:
     case X86_MNEMONIC_LEAVE:
@@ -52609,6 +53518,22 @@ LSX4_JIT_PRESERVE_ALL_ABI void MultiplyAccumulatorPair(
     const auto arithmetic_flags = product.does_not_fit ? kFlagCf | kFlagOf : UINT64_C(0);
     state.rflags = (state.rflags & ~(kFlagCf | kFlagOf)) | arithmetic_flags;
 }
+
+#if defined(LSX4_PS5_DESKTOP_PATH)
+namespace {
+void ExecuteMulxInstruction(LsxMachineImage& state, const LsxDecodedOp& ir) {
+    if (!CanExecuteMulxInstruction(ir)) {
+        return;
+    }
+    const auto input = LoadOperandValue(state, ir.decoded, ir.operands[2], false);
+    const auto product = FormAccumulatorProduct(
+        ReadGuestGpr64(state, LsxGpr::Rdx), input, ir.operands[0].size, false);
+
+    StoreOperandValue(state, ir.decoded, ir.operands[1], product.lower_half, true);
+    StoreOperandValue(state, ir.decoded, ir.operands[0], product.upper_half, true);
+}
+}
+#endif
 
 void DivideAccumulatorPair(LsxMachineImage& state,
                            std::uint64_t divisor,
@@ -55117,6 +56042,128 @@ std::string RenderSelfTestFailure(const std::string_view detail) {
     document["failure"] = detail;
     return document.dump();
 }
+
+#if defined(LSX4_PS5_DESKTOP_PATH) && defined(__aarch64__) && defined(LSX4_NATIVE_SIMD_EXTENDED)
+
+
+extern "C" __attribute__((visibility("default")))
+const char* executor_lsx4_ps5_scalar_fma_selftest(void* scratch, std::size_t scratch_size) {
+    static std::string report;
+    try {
+
+
+        if (!scratch || scratch_size < 0x4000 ||
+            (reinterpret_cast<std::uintptr_t>(scratch) & 0x3fffu) != 0)
+            throw std::runtime_error("FMA selftest requires a registered guest scratch page");
+        const ScopedJitSelfTestDifferential differential;
+        const ScopedJitSelfTestProductionDirect production;
+        NativeSegmentDepot arena;
+        std::size_t cases{};
+        std::size_t blocks{};
+        for (auto tier : {LocalJitTier::Tier0, LocalJitTier::Tier1})
+        for (bool wide : {false, true})
+        for (unsigned order : {0u, 1u, 2u})
+        for (unsigned signs : {0u, 1u, 2u, 3u})
+        for (unsigned form : {0u, 1u, 2u, 3u}) {
+
+            const unsigned source1 = form == 1 ? 0 : 1;
+            const unsigned source2 = form == 2 ? 0 : 2;
+            const unsigned opcode = 0x99u + order * 0x10u + signs * 2u;
+            const std::array<std::uint8_t, 7> bytes{
+                0xc4, 0xe2, static_cast<std::uint8_t>((wide ? 0x80u : 0u) |
+                    ((~source1 & 15u) << 3u) | 1u),
+                static_cast<std::uint8_t>(opcode),
+                static_cast<std::uint8_t>(form == 3 ? 7u : 0xc0u | source2),
+                0xeb, 0x00};
+            auto* code_bytes = static_cast<std::uint8_t*>(scratch) + blocks * 64;
+            std::memcpy(code_bytes, bytes.data(), bytes.size());
+            auto decoded = DecodeGuestBasicRegion(reinterpret_cast<std::uint64_t>(code_bytes), 2);
+            const auto fast = g_jit_native_simd_fast_instructions.load();
+            const auto slow = g_jit_native_simd_semantic_instructions.load();
+            Arm64BlockEntry direct{};
+            auto entry = arena.EmitNativeControlFlowBlock(decoded, nullptr, &direct,
+                nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, false, tier, nullptr);
+            if (!entry || !direct || decoded.instructions.size() != 2 ||
+                decoded.HasDecodeFailure() || !decoded.instructions[0].can_execute_vector ||
+                g_jit_native_simd_fast_instructions.load() != fast + 1 ||
+                g_jit_native_simd_semantic_instructions.load() != slow)
+                throw std::runtime_error("FMA native admission failed block=" + std::to_string(blocks));
+            ++blocks;
+            const auto exercise = [&]<typename Float>() {
+                const std::array<Float, 12> values{Float(0), -Float(0), Float(1.25), Float(-2.5),
+                    Float(3.75), std::numeric_limits<Float>::denorm_min(),
+                    std::numeric_limits<Float>::min(), std::numeric_limits<Float>::max(),
+                    std::numeric_limits<Float>::infinity(), -std::numeric_limits<Float>::infinity(),
+                    std::numeric_limits<Float>::quiet_NaN(), std::numeric_limits<Float>::signaling_NaN()};
+
+
+                for (std::size_t sample = 0; sample < values.size() * 3; ++sample) {
+                    LsxMachineImage initial{};
+                    initial.rflags = 0xad7;
+                    initial.mxcsr = 0x1f80;
+                    for (unsigned reg = 0; reg < 16; ++reg)
+                        for (unsigned byte = 0; byte < 32; ++byte)
+                            initial.ymm[reg][byte] = static_cast<std::uint8_t>(0x91u + reg * 7u + byte);
+                    std::array<Float, 3> inputs{Float(1.25), Float(-2.5), Float(3.75)};
+                    inputs[sample / values.size()] = values[sample % values.size()];
+                    for (unsigned reg = 0; reg < 3; ++reg)
+                        std::memcpy(initial.ymm[reg].data(), &inputs[reg], sizeof(Float));
+                    const Float memory = inputs[2];
+                    auto* memory_bytes = static_cast<std::uint8_t*>(scratch) + 0x3ff0;
+                    std::memcpy(memory_bytes, &memory, sizeof(memory));
+                    WriteGuestGpr64(initial, LsxGpr::Rdi, reinterpret_cast<std::uint64_t>(memory_bytes));
+                    auto expected = initial;
+                    const auto a = inputs[0], b = inputs[source1];
+                    const auto c = form == 3 ? memory : inputs[source2];
+                    Float x = order == 0 ? a : b;
+                    const Float y = order == 0 ? c : order == 1 ? a : c;
+                    Float z = order == 0 ? b : order == 1 ? c : a;
+                    if (signs & 2u) x = -x;
+                    if (signs & 1u) z = -z;
+                    const Float answer = std::fma(x, y, z);
+                    std::memcpy(expected.ymm[0].data(), &answer, sizeof(Float));
+                    std::fill(expected.ymm[0].begin() + 16, expected.ymm[0].end(), 0);
+                    auto semantic = initial;
+                    auto native = initial;
+                    const auto semantic_end = InterpretDecodedRegion(&semantic, &decoded);
+                    g_current_fault_state = nullptr; g_current_fault_ir = nullptr;
+                    const auto native_end = entry(&native);
+                    g_current_fault_state = nullptr; g_current_fault_ir = nullptr;
+                    for (auto* state : {&semantic, &native}) state->rip_or_exit = 0;
+                    if (semantic_end != decoded.end_rip || native_end != decoded.end_rip ||
+                        std::memcmp(&expected, &semantic, sizeof(expected)) != 0 ||
+                        std::memcmp(&expected, &native, sizeof(expected)) != 0)
+                        {
+                            std::ostringstream detail;
+                            detail << "FMA differential failed block=" << blocks << " sample=" << sample
+                                << " ends=" << std::hex << semantic_end << "/" << native_end
+                                << "/" << decoded.end_rip;
+                            for (auto* state : {&semantic, &native}) {
+                                const auto* actual = reinterpret_cast<const std::uint8_t*>(state);
+                                const auto* wanted = reinterpret_cast<const std::uint8_t*>(&expected);
+                                for (std::size_t offset = 0; offset < sizeof(expected); ++offset)
+                                    if (actual[offset] != wanted[offset]) {
+                                        detail << " diff@" << offset << "=" << unsigned(actual[offset])
+                                            << " expected=" << unsigned(wanted[offset]);
+                                        break;
+                                    }
+                            }
+                            throw std::runtime_error(detail.str());
+                        }
+                    ++cases;
+                }
+            };
+            if (wide) exercise.template operator()<double>();
+            else exercise.template operator()<float>();
+        }
+        report = "{\"ok\":true,\"blocks\":" + std::to_string(blocks) +
+            ",\"cases\":" + std::to_string(cases) + "}";
+    } catch (const std::exception& error) {
+        report = RenderSelfTestFailure(error.what());
+    }
+    return report.c_str();
+}
+#endif
 
 std::string ExerciseTranslationEngineJson() {
     std::ostringstream out;
@@ -65059,6 +66106,19 @@ std::uint64_t ExecuteGuest(const std::uint64_t address,
 bool CompleteCurrentGuestExecution(
     const std::uint64_t result) noexcept {
     return Executor::Jit::SignalGuestRunCompletion(result);
+}
+
+bool SnapshotActiveGuestRegisters(std::array<std::uint64_t, 16>& gpr,
+                                  std::uint64_t& rflags) noexcept {
+    const auto* const state = Executor::Jit::FindActiveMachineImage();
+    if (state == nullptr) {
+        return false;
+    }
+    for (std::size_t index = 0; index < gpr.size(); ++index) {
+        gpr[index] = state->gpr[index];
+    }
+    rflags = state->rflags;
+    return true;
 }
 
 void ConfigureArtifactStore(const std::string& directory,

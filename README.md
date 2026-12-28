@@ -6,7 +6,7 @@
 
 <div align="center">
   <img src="https://img.shields.io/badge/APRIL-2026-02?style=for-the-badge" alt="April 2026">
-  <a href="https://discord.gg/p5KBs5cHsX"><img src="https://img.shields.io/discord/1459510161512333519?style=for-the-badge&amp;logo=discord&amp;logoColor=white&amp;label=Discord&amp;color=5865F2" alt="Discord"></a>
+  <a href="https://discord.gg/p5KBs5cHsX"><img src="https://img.shields.io/discord/1528591233704788128?style=for-the-badge&amp;logo=discord&amp;logoColor=white&amp;label=Discord&amp;color=5865F2" alt="Discord"></a>
   <br>
   <a href="https://ko-fi.com/lsx"><img src="https://img.shields.io/badge/Support%20me%20on-Ko--fi-%23FF5E5B?style=for-the-badge&amp;logo=ko-fi&amp;logoColor=white" alt="Support LSX4 on Ko-fi"></a>
 </div>
@@ -19,8 +19,6 @@ PS5 support was added to the public iOS JIT release [128.9558](https://github.co
 
 LSX4 does not include games, firmware, or other copyrighted system content.
 
-Development also makes use of current-generation large language models (LLMs).
-
 ## Download
 
 <p align="center">
@@ -30,13 +28,15 @@ Development also makes use of current-generation large language models (LLMs).
 
 Support LSX4 at [ko-fi.com/lsx](https://ko-fi.com/lsx). A list of supporters will be added to the app's **Thanks** section on both Android and iOS.
 
-**iOS (PS4 & PS5, iOS 26+):** [Latest release](https://github.com/lpfoj/lsx4/releases/latest) · [Download IPA](https://github.com/lpfoj/lsx4/releases/download/ios-jit-128.9564/LSX4-JIT-128.9564.ipa) · [IPA + English installation instructions](https://github.com/lpfoj/lsx4/releases/download/ios-jit-128.9564/LSX4-iOS-JIT-128.9564-English.zip). Install with Sideloadly and follow the included on-device JIT setup instructions.
+**Android:** [0.1.18 APK](https://github.com/lpfoj/lsx4/releases/tag/android-v0.1.18) or Google Play above.
+
+**iOS (PS4 & PS5, iOS 26+):** [Stable 128.9955](https://github.com/lpfoj/lsx4/releases/tag/ios-jit-128.9955) · [Flutter interface preview 128.9956](https://github.com/lpfoj/lsx4/releases/tag/ios-jit-128.9956). Each release includes the IPA and English installation instructions. Install with Sideloadly and keep app extensions enabled.
 
 ## Contributing
 
 Contributions are open: [report a bug or test result](https://github.com/lpfoj/lsx4/issues/new/choose), or fork the repository and send a pull request to `main`. You do not need write access to this repository. Contributor branches belong in your fork; they do not have to become permanent branches here.
 
-Start with [CONTRIBUTING.md](CONTRIBUTING.md). It covers the PR workflow, AI-assisted changes, review expectations and the [game regression checklist](docs/GAME_REGRESSION_SAFETY.md). Small fixes and documentation improvements can go straight to a PR. Discuss large architectural changes in an issue first.
+Start with [CONTRIBUTING.md](CONTRIBUTING.md). It covers the PR workflow, review expectations and the [game regression checklist](docs/GAME_REGRESSION_SAFETY.md). Small fixes and documentation improvements can go straight to a PR. Discuss large architectural changes in an issue first.
 
 ### Share a game test
 
@@ -577,7 +577,10 @@ Compatibility and performance depend on the device, app version and game. [iOS c
 
 | Path | Purpose |
 | --- | --- |
-| `android-app/` | LSX4 Android application |
+| `ui/` | Shared Flutter launcher for Android and iOS |
+| `android-app/` | Android host, game surface and controls |
+| `ios/` | iOS host, native runtime, JIT helper and controls |
+| `shared/` | Shared catalogs and translations |
 | `src/` | LSX4 client-owned native translation and Android runtime sources |
 | `externals/` | Native build dependencies |
 | `cmake/` | Android native build support |
@@ -585,24 +588,26 @@ Compatibility and performance depend on the device, app version and game. [iOS c
 | `funnel-arm/` | Android/ARM-adapted emulation layer and authoritative native source profile; desktop distributions and duplicate externals are intentionally absent |
 | `assets/` | Project artwork |
 
-## Android application
+## Shared Flutter interface
+
+Use Flutter 3.47.7 with Dart 3.13.5. The launcher is shared; emulation, JIT setup,
+rendering, input and storage integration remain in the native hosts.
 
 ```sh
-cd android-app
-./gradlew assembleDebug
+cd ui
+flutter pub get --enforce-lockfile
+flutter analyze
+flutter test
+flutter build aar --no-debug --no-profile --target-platform android-arm64
+cd ../android-app
+./gradlew :app:assembleDebug -Plsx4FlutterLauncher=true
 ```
 
-The debug-only test mode can package a locally owned, decrypted NGS2 module from a
-shad4pc `sys_modules` directory:
+The Android host also needs the native runtime, media and driver artifacts described
+in its build checks. The UI module alone does not produce an emulator APK.
 
-```sh
-./gradlew assembleDebug -Pshad4pcNgs2Module=/path/to/shad4pc/user/sys_modules/libSceNgs2.sprx
-```
-
-`SHAD4PC_NGS2_MODULE` provides the same path through the environment. The module is
-never included in release assets. LSX4 records the hash of a module installed by test
-mode and removes only that managed copy when test mode is disabled or a release build
-is launched; a module imported by the user is left untouched.
+For iOS integration and the host interface, see [Flutter builds](docs/UNIFIED_FLUTTER.md),
+[host contract](docs/HOST_CONTRACT.md) and [platform differences](docs/PLATFORM_DIVERGENCES.md).
 
 ## Native runtime
 
@@ -613,5 +618,11 @@ cmake --preset android-arm64-release
 cmake --build --preset android-arm64-release
 ```
 
-The native ownership boundary and optimization strategy are documented in
-[`docs/arm_desktop_client_layer_architecture.md`](docs/arm_desktop_client_layer_architecture.md).
+The Android preset targets API 26, matching the application's minimum SDK. The
+matched Funnel and ATRAC9 source snapshots are included in the repository; their
+original revisions and file hashes are recorded in
+[third_party/vendor-sources.json](third_party/vendor-sources.json).
+
+Native runtime changes must satisfy the [regression contract](docs/PLAYABLE_PERFORMANCE_REGRESSION_PREVENTION_2026-08-31.md).
+A launcher build or a successful compilation is not evidence of game compatibility
+or a performance improvement.

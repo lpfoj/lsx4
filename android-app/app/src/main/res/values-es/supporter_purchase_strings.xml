@@ -1,0 +1,34 @@
+<resources>
+    <string name="supporter_purchase_title">Apoyar la aplicación</string>
+    <string name="supporter_offer_title">Desbloquear 10 temas adicionales</string>
+    <string name="supporter_purchase_body">Apoya el desarrollo y obtén los 10 temas adicionales, con su música y animaciones de inicio de juegos. Las funciones principales siguen disponibles sin esta compra.</string>
+    <string name="supporter_one_time">Compra única • Sin suscripción</string>
+    <string name="supporter_name_label">Nombre en Thanks (opcional)</string>
+    <string name="supporter_name_hint">Nombre o apodo</string>
+    <string name="supporter_name_description">Si introduces un nombre, será público en Thanks después de verificar la compra. Deja este campo vacío para permanecer anónimo. Esto no afecta al acceso a los temas. No incluyas información privada.</string>
+    <string name="supporter_terms_accept">Acepto las normas sobre nombres públicos</string>
+    <string name="supporter_terms_link">Normas sobre nombres públicos</string>
+    <string name="supporter_terms_title">Normas sobre nombres públicos</string>
+    <string name="supporter_terms_body">Usa un nombre o apodo que tengas derecho a publicar. No se permiten nombres con odio, contenido sexual, amenazas o acoso, suplantaciones de identidad, enlaces ni información privada. Los nombres se pueden denunciar, ocultar o eliminar. El acceso a los temas no depende de publicar tu nombre.</string>
+    <string name="supporter_buy">Continuar con Google Play</string>
+    <string name="supporter_price">%1$s • pago único</string>
+    <string name="supporter_price_loading">Cargando precio desde Google Play…</string>
+    <string name="supporter_restore">Restaurar compra</string>
+    <string name="supporter_unavailable">Compra no disponible en este momento</string>
+    <string name="supporter_processing">Procesando…</string>
+    <string name="supporter_pending">Pago pendiente. Los temas se desbloquearán después del pago y la verificación.</string>
+    <string name="supporter_verifying">Verificando tu compra de forma segura…</string>
+    <string name="supporter_success">¡Gracias! Los temas adicionales están desbloqueados.</string>
+    <string name="supporter_retry">Todavía no se pudo verificar. Tu compra se conserva en Google Play. Vuelve a intentar restaurarla.</string>
+    <string name="supporter_canceled">Compra cancelada. No se te ha cobrado.</string>
+    <string name="supporter_nothing_to_restore">No se encontró ninguna compra de temas completada para esta cuenta de Google Play.</string>
+    <string name="supporter_invalid_name">Hasta 40 letras, números, espacios, puntos, guiones o guiones bajos. Sin enlaces ni información privada.</string>
+    <string name="supporter_thanks_intro">Gracias a quienes apoyan el desarrollo, las pruebas y la comunidad.</string>
+    <string name="supporter_thanks_action">Apoyar la aplicación y desbloquear temas</string>
+    <string name="supporter_owned">Los temas adicionales ya están desbloqueados</string>
+    <string name="supporter_locked">Incluido en el paquete de temas de apoyo</string>
+    <string name="supporter_report">Denunciar este nombre</string>
+    <string name="supporter_hide">Ocultar este nombre en este dispositivo</string>
+    <string name="supporter_reported">Denuncia enviada. Gracias.</string>
+    <string name="supporter_name_pending">Los temas están desbloqueados. Tu nombre está pendiente de revisión.</string>
+</resources>

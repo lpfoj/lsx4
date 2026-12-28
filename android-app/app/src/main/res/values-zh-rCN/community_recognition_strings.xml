@@ -1,0 +1,15 @@
+<resources>
+    <string name="bloggers_title">博主和更多信息</string>
+    <string name="bloggers_intro">你可以在这里了解更多使用模拟器的经验，节省测试部分游戏的时间，也可以发现其他模拟器社区和相关博主。系统会自动识别互联网上的提及内容，任何人都可以申请从服务器列表中移除。</string>
+    <string name="bloggers_empty">列表暂时为空</string>
+    <string name="bloggers_ios_note">此列表也会显示在模拟器的 iOS 版本中。</string>
+    <string name="thanks_title">感谢</string>
+    <string name="thanks_intro">感谢支持、测试和参与贡献的人。ko-fi.com/lsx</string>
+    <string name="thanks_empty">暂时还没有</string>
+    <string name="thanks_refresh_failed">无法更新列表，请重试。</string>
+    <string name="thanks_retry">重试</string>
+    <string name="thanks_ios_note">支持者列表也包含在模拟器的 iOS 版本中。</string>
+    <string name="thanks_crown_note">被标记为支持者的用户会在公开资料上显示皇冠，并在用户列表中优先显示。</string>
+    <string name="recognition_refreshing">正在更新列表</string>
+    <string name="game_launch_animation">正在启动游戏</string>
+</resources>

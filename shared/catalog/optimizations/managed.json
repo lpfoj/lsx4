@@ -1,0 +1,301 @@
+{
+  "androidCommit": "56ad5a921f29a92529281c506214d559ab8146c9",
+  "options": [
+    {
+      "key": "managed_arm_gpu_fast_path",
+      "labelKey": "optimization_arm_gpu_fast_path",
+      "label": "ARM GPU fast path",
+      "defaultEnabled": true,
+      "hintKey": "optimization_arm_gpu_fast_path_hint",
+      "nativeOption": 1,
+      "category": "graphics",
+      "platforms": [
+        "android",
+        "ios"
+      ]
+    },
+    {
+      "key": "managed_coarse_fragment_2x2",
+      "labelKey": "optimization_coarse_fragment_2x2",
+      "label": "2×2 coarse fragment shading",
+      "defaultEnabled": false,
+      "hintKey": "optimization_coarse_fragment_2x2_hint",
+      "nativeOption": 2,
+      "category": "graphics",
+      "platforms": [
+        "android",
+        "ios"
+      ]
+    },
+    {
+      "key": "managed_disable_vk_robustness",
+      "labelKey": "optimization_disable_vk_robustness",
+      "label": "Disable Vulkan robustness checks",
+      "defaultEnabled": false,
+      "hintKey": "optimization_disable_vk_robustness_hint",
+      "nativeOption": 3,
+      "category": "graphics",
+      "platforms": [
+        "android",
+        "ios"
+      ]
+    },
+    {
+      "key": "managed_tiered_jit",
+      "labelKey": "optimization_tiered_jit",
+      "label": "Tiered JIT",
+      "defaultEnabled": false,
+      "hintKey": "optimization_tiered_jit_hint",
+      "nativeOption": 4,
+      "category": "cpu",
+      "platforms": [
+        "android",
+        "ios"
+      ]
+    },
+    {
+      "key": "managed_jit_trace_compilation",
+      "labelKey": "optimization_jit_trace_compilation",
+      "label": "JIT trace compilation",
+      "defaultEnabled": false,
+      "hintKey": "optimization_jit_trace_compilation_hint",
+      "nativeOption": 5,
+      "category": "cpu",
+      "platforms": [
+        "android",
+        "ios"
+      ],
+      "requires": "managed_tiered_jit"
+    },
+    {
+      "key": "managed_fast_guest_memory",
+      "labelKey": "optimization_fast_guest_memory",
+      "label": "Fast guest memory model",
+      "defaultEnabled": false,
+      "hintKey": "optimization_fast_guest_memory_hint",
+      "nativeOption": 13,
+      "category": "cpu",
+      "platforms": [
+        "android",
+        "ios"
+      ]
+    },
+    {
+      "key": "managed_guest_spin_wait_event",
+      "labelKey": "optimization_guest_spin_wait_event",
+      "label": "Event-driven guest spin waits",
+      "defaultEnabled": true,
+      "hintKey": "optimization_guest_spin_wait_event_hint",
+      "nativeOption": 19,
+      "category": "cpu",
+      "platforms": [
+        "android",
+        "ios"
+      ]
+    },
+    {
+      "key": "managed_relaxed_fp_fusion",
+      "labelKey": "optimization_relaxed_fp_fusion",
+      "label": "Relaxed scalar FMA fusion",
+      "defaultEnabled": false,
+      "hintKey": "optimization_relaxed_fp_fusion_hint",
+      "nativeOption": 14,
+      "category": "cpu",
+      "platforms": [
+        "android",
+        "ios"
+      ]
+    },
+    {
+      "key": "managed_android_performance_hint",
+      "labelKey": "optimization_android_performance_hint",
+      "label": "Android performance hints (ADPF)",
+      "defaultEnabled": true,
+      "hintKey": "optimization_android_performance_hint_hint",
+      "nativeOption": 15,
+      "category": "platform",
+      "platforms": [
+        "android"
+      ]
+    },
+    {
+      "key": "managed_oem_root_performance",
+      "labelKey": "optimization_oem_root_performance",
+      "label": "Maximum CPU/GPU clocks (root)",
+      "defaultEnabled": false,
+      "hintKey": "optimization_oem_root_performance_hint",
+      "nativeOption": null,
+      "category": "platform",
+      "platforms": [
+        "android"
+      ]
+    },
+    {
+      "key": "managed_host_flagm",
+      "labelKey": "optimization_host_flagm",
+      "label": "ARM FlagM/FlagM2 JIT lowering",
+      "defaultEnabled": true,
+      "hintKey": "optimization_host_flagm_hint",
+      "nativeOption": 16,
+      "category": "cpu",
+      "platforms": [
+        "android",
+        "ios"
+      ]
+    },
+    {
+      "key": "managed_host_sve2",
+      "labelKey": "optimization_host_sve2",
+      "label": "ARM SVE2 JIT lowering",
+      "defaultEnabled": true,
+      "hintKey": "optimization_host_sve2_hint",
+      "nativeOption": 17,
+      "category": "cpu",
+      "platforms": [
+        "android",
+        "ios"
+      ]
+    },
+    {
+      "key": "managed_host_rcpc",
+      "labelKey": "optimization_host_rcpc",
+      "label": "ARM RCpc host acquires",
+      "defaultEnabled": true,
+      "hintKey": "optimization_host_rcpc_hint",
+      "nativeOption": 18,
+      "category": "cpu",
+      "platforms": [
+        "android",
+        "ios"
+      ]
+    },
+    {
+      "key": "managed_readback_batching",
+      "labelKey": "optimization_readback_batching",
+      "label": "Submit-scoped GPU readback batching",
+      "defaultEnabled": true,
+      "hintKey": "optimization_readback_batching_hint",
+      "nativeOption": 7,
+      "category": "graphics",
+      "platforms": [
+        "android",
+        "ios"
+      ]
+    },
+    {
+      "key": "managed_vulkan_driver_calls",
+      "labelKey": "optimization_vulkan_driver_calls",
+      "label": "Reduce Vulkan driver calls",
+      "defaultEnabled": true,
+      "hintKey": "optimization_vulkan_driver_calls_hint",
+      "nativeOption": 8,
+      "category": "graphics",
+      "platforms": [
+        "android",
+        "ios"
+      ]
+    },
+    {
+      "key": "managed_async_pipeline",
+      "labelKey": "optimization_async_pipeline",
+      "label": "Asynchronous shaders and pipelines",
+      "defaultEnabled": true,
+      "hintKey": "optimization_async_pipeline_hint",
+      "nativeOption": 9,
+      "category": "graphics",
+      "platforms": [
+        "android",
+        "ios"
+      ]
+    },
+    {
+      "key": "managed_adaptive_mobile_gpu",
+      "labelKey": "optimization_adaptive_mobile_gpu",
+      "label": "Adaptive mobile GPU policy",
+      "defaultEnabled": true,
+      "hintKey": "optimization_adaptive_mobile_gpu_hint",
+      "nativeOption": 10,
+      "category": "graphics",
+      "platforms": [
+        "android",
+        "ios"
+      ]
+    },
+    {
+      "key": "managed_audio_simd",
+      "labelKey": "optimization_audio_simd",
+      "label": "SIMD audio mixer",
+      "defaultEnabled": true,
+      "hintKey": "optimization_audio_simd_hint",
+      "nativeOption": 11,
+      "category": "audio",
+      "platforms": [
+        "android",
+        "ios"
+      ]
+    },
+    {
+      "key": "managed_fsr",
+      "labelKey": "optimization_fsr",
+      "label": "FSR",
+      "defaultEnabled": true,
+      "hintKey": "optimization_fsr_hint",
+      "nativeOption": 20,
+      "category": "graphics",
+      "platforms": [
+        "ios"
+      ],
+      "listedOn": [
+        "ios"
+      ]
+    },
+    {
+      "key": "managed_rcas",
+      "labelKey": "optimization_rcas",
+      "label": "RCAS",
+      "defaultEnabled": true,
+      "hintKey": "optimization_rcas_hint",
+      "nativeOption": 21,
+      "category": "graphics",
+      "platforms": [
+        "ios"
+      ],
+      "listedOn": [
+        "ios"
+      ]
+    }
+  ],
+  "choices": [
+    {
+      "key": "managed_anisotropy_mode",
+      "labelKey": "optimization_anisotropy_mode",
+      "label": "Texture filtering",
+      "hintKey": "optimization_limit_anisotropy_2x_hint",
+      "category": "graphics",
+      "default": 0,
+      "legacy": {
+        "key": "managed_limit_anisotropy_2x",
+        "whenTrue": 2
+      },
+      "values": [
+        {
+          "value": 0,
+          "labelKey": "optimization_anisotropy_guest",
+          "label": "Game default"
+        },
+        {
+          "value": 1,
+          "label": "1×"
+        },
+        {
+          "value": 2,
+          "label": "2×"
+        }
+      ],
+      "platforms": [
+        "android",
+        "ios"
+      ]
+    }
+  ]
+}

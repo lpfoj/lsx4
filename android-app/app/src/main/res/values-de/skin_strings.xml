@@ -1,0 +1,14 @@
+<resources>
+    <string name="skin_classic98">Klassisch 98</string>
+    <string name="skin_terminal">Phosphor-Terminal</string>
+    <string name="skin_orbital">Orbitalstation</string>
+    <string name="skin_blueprint">Bauplan</string>
+    <string name="skin_pocket">Taschenpixel</string>
+    <string name="skin_archive">Archivar</string>
+    <string name="skin_tokyo">Tokio bei Nacht</string>
+    <string name="skin_ink">Tinte &amp; Panels</string>
+    <string name="skin_garden">Solarpunk-Garten</string>
+    <string name="skin_analog">Analogstudio</string>
+    <string name="skin_effects">Dekorative Effekte</string>
+    <string name="skin_applied">Angewendet</string>
+</resources>

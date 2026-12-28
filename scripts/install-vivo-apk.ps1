@@ -6,14 +6,34 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$DeviceId,
 
+    [ValidateSet('app.lsx4.android', 'com.jetcalls.lsx4', 'com.jetcalls.lsx4.gold')]
+    [string]$PackageName = 'app.lsx4.android',
+
+    [string]$Aapt2Path,
+
+                                                                                   
+    [ValidatePattern('^(?:\d{1,3}\.){3}\d{1,3}:\d{1,5}$')]
+    [string]$VivoTcpTarget,
+
     [ValidateRange(15, 600)]
-    [int]$TimeoutSeconds = 180
+    [int]$TimeoutSeconds = 180,
+
+                                                                           
+                                                                              
+    [switch]$LocalOnly,
+
+    [string]$DiagnosticsDirectory,
+
+    [switch]$NoStreaming,
+
+                                                                        
+    [switch]$SharedFileInstall
 )
 
 $ErrorActionPreference = 'Stop'
 
 $expectedDeviceId = '10AG263F1B001HM'
-$expectedPackage = 'app.lsx4.android'
+$expectedPackage = $PackageName
 $installerPackage = 'com.android.packageinstaller'
 if ($DeviceId -cne $expectedDeviceId) {
     throw "This installer helper is restricted to the dedicated Vivo $expectedDeviceId"
@@ -27,7 +47,8 @@ $adbTarget = if ([string]::IsNullOrWhiteSpace($env:ADB_SERIAL)) {
     $env:ADB_SERIAL
 }
 if ($adbTarget -cne $expectedDeviceId -and
-    $adbTarget -cnotmatch $wirelessAdbSerialPattern) {
+    $adbTarget -cnotmatch $wirelessAdbSerialPattern -and
+    ([string]::IsNullOrWhiteSpace($VivoTcpTarget) -or $adbTarget -cne $VivoTcpTarget)) {
     throw "ADB_SERIAL is not an approved transport for the dedicated Vivo $expectedDeviceId"
 }
 
@@ -35,7 +56,7 @@ $adb = (Get-Command adb -ErrorAction Stop).Source
 $python = (Get-Command python -ErrorAction Stop).Source
 $workspaceRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $agentchat = Join-Path $workspaceRoot 'agentchat\agentchat.py'
-if (-not (Test-Path -LiteralPath $agentchat -PathType Leaf)) {
+if (-not $LocalOnly -and -not (Test-Path -LiteralPath $agentchat -PathType Leaf)) {
     throw "AgentChat helper not found: $agentchat"
 }
 $agentRoom = 'увеличить fps'
@@ -43,13 +64,41 @@ $agentTarget = 'device:vivo'
 $agentAdbTarget = "adb:$expectedDeviceId"
 $deviceActionSequence = 0
 $resolvedApk = (Resolve-Path -LiteralPath $ApkPath -ErrorAction Stop).Path
+if ([string]::IsNullOrWhiteSpace($Aapt2Path)) {
+    $sdkBuildTools = Join-Path (Split-Path (Split-Path $adb -Parent) -Parent) 'build-tools'
+    $aaptCandidates = @(Get-ChildItem -LiteralPath $sdkBuildTools -Directory -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } |
+        Sort-Object { [version]$_.Name } -Descending |
+        ForEach-Object { Join-Path $_.FullName 'aapt2.exe' } |
+        Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
+    if ($aaptCandidates.Count -eq 0) { throw 'APK package verification requires -Aapt2Path or SDK build-tools beside adb' }
+    $Aapt2Path = $aaptCandidates[0]
+}
+$Aapt2Path = (Resolve-Path -LiteralPath $Aapt2Path -ErrorAction Stop).Path
+$apkBadging = @(& $Aapt2Path dump badging $resolvedApk 2>&1)
+if ($LASTEXITCODE -ne 0) { throw 'Could not verify APK package identity; installation refused' }
+$apkPackageLines = @($apkBadging | Where-Object { "$_" -match "^package: name='([^']+)'" })
+if ($apkPackageLines.Count -ne 1 -or
+    "$($apkPackageLines[0])" -notmatch "^package: name='([^']+)'" -or
+    $matches[1] -cne $expectedPackage) {
+    throw "APK package does not match requested package $expectedPackage; installation refused"
+}
+Write-Output "APK package identity verified: $expectedPackage"
 $tempBase = Join-Path ([IO.Path]::GetTempPath()) ("lsx4-adb-install-" + [guid]::NewGuid())
 $stdoutPath = "$tempBase.out"
 $stderrPath = "$tempBase.err"
+$diagnosticSequence = 0
+if ($DiagnosticsDirectory) {
+    $DiagnosticsDirectory = (Resolve-Path -LiteralPath $DiagnosticsDirectory -ErrorAction Stop).Path
+    if (-not (Test-Path -LiteralPath $DiagnosticsDirectory -PathType Container)) {
+        throw 'DiagnosticsDirectory must be an existing directory'
+    }
+}
 
 function Assert-AgentChatDeviceLease {
     param([Parameter(Mandatory = $true)][string]$Action)
 
+    if ($LocalOnly) { return }
     $script:deviceActionSequence++
     & $python $agentchat event --agent codex --room $agentRoom `
         --action $Action --target $agentTarget `
@@ -99,7 +148,9 @@ if (-not (Test-Path -LiteralPath $performancePreflight -PathType Leaf)) {
     throw "Mandatory Vivo performance preflight not found: $performancePreflight"
 }
 Write-Output 'Running mandatory Vivo diagnostic cleanup before installation.'
-& $performancePreflight -DeviceId $DeviceId -AdbTarget $adbTarget -CleanupOnly
+$transportOptions = @{}
+if ($VivoTcpTarget) { $transportOptions.VivoTcpTarget = $VivoTcpTarget }
+& $performancePreflight -DeviceId $DeviceId -AdbTarget $adbTarget -CleanupOnly @transportOptions -LocalOnly:$LocalOnly
 
 function Get-NodeByResourceId {
     param(
@@ -151,21 +202,19 @@ function Get-InstallerConsentNode {
     param([string]$Xml)
 
     $knownIds = @(
-        'com.android.packageinstaller:id/checkbox_frame',
         'com.android.packageinstaller:id/deleted_file_state_cb',
         'com.android.packageinstaller:id/install_risk_checkbox',
         'com.android.packageinstaller:id/risk_checkbox',
         'com.android.packageinstaller:id/check_box',
         'com.android.packageinstaller:id/checkbox',
         'com.vivo.packageinstaller:id/deleted_file_state_cb',
-        'com.vivo.packageinstaller:id/install_risk_checkbox',
-        'com.vivo.packageinstaller:id/checkbox_frame'
+        'com.vivo.packageinstaller:id/install_risk_checkbox'
     )
     foreach ($resourceId in $knownIds) {
         $node = Get-NodeByResourceId $Xml $resourceId
         if ($node -and $node -match 'enabled="true"' -and
-            ($node -match 'checked="false"' -or
-             $node -notmatch 'checkable="true"')) {
+            $node -match 'checkable="true"' -and
+            $node -match 'checked="false"') {
             return $node
         }
     }
@@ -192,6 +241,14 @@ function Get-InstallerConsentNode {
 
 function Get-InstallerPositiveButtonNode {
     param([string]$Xml)
+
+                                                                               
+    $allowNow = Get-NodeByResourceId $Xml 'android:id/button1'
+    if ($allowNow -and $allowNow -match 'enabled="true"' -and
+        $allowNow -match 'clickable="true"' -and
+        $allowNow -match '(?:text|content-desc)="(?:Разрешить сейчас|Allow now)"') {
+        return $allowNow
+    }
 
     $knownIds = @(
         'android:id/button1',
@@ -260,11 +317,64 @@ function Invoke-TapNode {
     return $true
 }
 
+if ($SharedFileInstall) {
+    if ($NoStreaming) { throw 'SharedFileInstall and NoStreaming are mutually exclusive' }
+    $expectedHash = (Get-FileHash -LiteralPath $resolvedApk -Algorithm SHA256).Hash.ToLowerInvariant()
+    $sharedApk = "/sdcard/Download/lsx4-matrix-$expectedHash.apk"
+    Invoke-AdbDeviceAction -Action 'adb-stage-local-installer-apk' -Arguments @('push', $resolvedApk, $sharedApk) | Write-Output
+    $stagedDigest = ((Invoke-AdbDeviceAction -Action 'adb-verify-local-installer-apk' -Arguments @('shell','sha256sum',$sharedApk)) -join '').Split(' ')[0]
+    if ($stagedDigest -cne $expectedHash) { throw 'Shared APK SHA-256 mismatch; no installer opened' }
+    $launch = Invoke-AdbDeviceAction -Action 'adb-open-local-installer' -Arguments @('shell','am','start','-a','android.intent.action.VIEW','-d',"file://$sharedApk",'-t','application/vnd.android.package-archive')
+    if (($launch -join ' ') -match 'Error:|Exception') { throw ($launch -join ' ') }
+    $launch | Write-Output
+    $localDeadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+    while ([DateTime]::UtcNow -lt $localDeadline) {
+        $paths = @(Invoke-AdbDeviceAction -Action 'adb-check-local-install-package' -Arguments @('shell','pm','path',$expectedPackage) -AllowFailure)
+        if ($paths.Count -eq 1 -and $paths[0] -match '^package:(/data/app/[A-Za-z0-9_~./+=-]+\.apk)$') {
+            $installedApk = $Matches[1]
+            $digest = ((Invoke-AdbDeviceAction -Action 'adb-check-local-install-sha' -Arguments @('shell','sha256sum',$installedApk)) -join '').Split(' ')[0]
+            if ($digest -ceq $expectedHash) {
+                Write-Output 'Success'
+                Write-Output "Installed APK SHA-256 verified: $digest"
+                Write-Output 'Vivo package-installer confirmation completed automatically.'
+                Invoke-AdbDeviceAction -Action 'adb-set-installer-attribution' -Arguments @('shell','pm','set-installer',$expectedPackage,$installerPackage) | Out-Null
+                $state = (Invoke-AdbDeviceAction -Action 'adb-verify-installer-attribution' -Arguments @('shell','dumpsys','package',$expectedPackage)) -join "`n"
+                if ($state -notmatch ('installerPackageName=' + [regex]::Escape($installerPackage))) { throw 'Installer attribution verification failed' }
+                Write-Output "Vivo installer attribution verified: $installerPackage"
+                return
+            }
+        }
+        $dump = Invoke-AdbDeviceAction -Action 'adb-installer-ui-dump' -Arguments @('shell','uiautomator','dump','/sdcard/lsx4-install.xml') -AllowFailure
+        if (($dump -join ' ') -notmatch 'dumped') { Start-Sleep -Milliseconds 500; continue }
+        $xml = (Invoke-AdbDeviceAction -Action 'adb-installer-ui-read' -Arguments @('shell','cat','/sdcard/lsx4-install.xml')) -join ''
+        if (Test-IsPackageInstallerSurface $xml) {
+            if ($DiagnosticsDirectory) {
+                $diagnosticSequence++
+                $evidencePath = Join-Path $DiagnosticsDirectory ("installer-local-" + (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + "-$diagnosticSequence.xml")
+                $xml | Set-Content -LiteralPath $evidencePath -Encoding utf8
+            }
+            $failure = Get-NodeByResourceId $xml 'com.android.packageinstaller:id/tv_fail_reason'
+            if ($failure) { throw ("Local installer failure: " + (Get-NodeSemanticText $failure)) }
+            $node = Get-InstallerConsentNode $xml
+            if (-not $node) { $node = Get-InstallerPositiveButtonNode $xml }
+            if ($node) {
+                Write-Output ("Local installer action: " + $node)
+                Invoke-TapNode $node | Out-Null
+            }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    throw 'Local installer timed out; installed APK did not match requested SHA-256. Shared APK retained.'
+}
+
 $install = $null
 try {
     Assert-AgentChatDeviceLease -Action 'adb-install-apk'
+    $installArguments = @('-s', "`"$adbTarget`"", 'install', '-r')
+    if ($NoStreaming) { $installArguments += '--no-streaming' }
+    $installArguments += "`"$resolvedApk`""
     $install = Start-Process -FilePath $adb `
-        -ArgumentList @('-s', "`"$adbTarget`"", 'install', '-r', "`"$resolvedApk`"") `
+        -ArgumentList $installArguments `
         -PassThru -WindowStyle Hidden `
         -RedirectStandardOutput $stdoutPath -RedirectStandardError $stderrPath
 
@@ -283,15 +393,26 @@ try {
             break
         }
 
-        Invoke-AdbDeviceAction -Action 'adb-installer-ui-dump' `
+        $dumpResult = Invoke-AdbDeviceAction -Action 'adb-installer-ui-dump' `
             -Arguments @('shell', 'uiautomator', 'dump', '/sdcard/lsx4-install.xml') `
-            -AllowFailure | Out-Null
+            -AllowFailure
+        if (($dumpResult -join ' ') -notmatch 'dumped') {
+            Start-Sleep -Milliseconds 500
+            continue
+        }
         $xml = ((Invoke-AdbDeviceAction -Action 'adb-installer-ui-read' `
             -Arguments @('shell', 'cat', '/sdcard/lsx4-install.xml') `
             -AllowFailure) -join '')
         if (Test-IsPackageInstallerSurface $xml) {
+            if ($DiagnosticsDirectory) {
+                $diagnosticSequence++
+                $evidenceStem = Join-Path $DiagnosticsDirectory ("installer-" +
+                    (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + "-$diagnosticSequence")
+                $xml | Set-Content -LiteralPath "$evidenceStem.xml" -Encoding utf8
+            }
             $checkbox = Get-InstallerConsentNode $xml
             if ($checkbox) {
+                Write-Output ("Installer unchecked consent: " + $checkbox)
                 if (Invoke-TapNode $checkbox) {
                     $checkboxTapped = $true
                     Start-Sleep -Milliseconds 350
@@ -301,6 +422,7 @@ try {
 
             $positiveButton = Get-InstallerPositiveButtonNode $xml
             if ($positiveButton) {
+                Write-Output ("Installer positive action: " + $positiveButton)
                 $positiveButtonTapped = Invoke-TapNode $positiveButton
                 if ($positiveButtonTapped) {
                     Start-Sleep -Milliseconds 350
@@ -337,9 +459,9 @@ try {
         throw "adb install ended without reporting Success`n$stdout`n$stderr"
     }
     Write-Output $stdout.Trim()
-    # A repeated install may finish without presenting the OEM surface after
-    # the user-consent state has already been accepted.  In either case this
-    # helper, rather than a user, owns the complete confirmation phase.
+                                                                            
+                                                                            
+                                                                       
     $confirmationActions = @()
     if ($checkboxTapped) { $confirmationActions += 'checkbox' }
     if ($positiveButtonTapped) { $confirmationActions += 'continue/install' }
@@ -351,9 +473,9 @@ try {
     }
     Write-Output 'Vivo package-installer confirmation completed automatically.'
 
-    # Vivo's USB-install consent path rejects an adb session whose installer
-    # identity is overridden up front. Attribute the successful package update
-    # afterwards through PackageManager's supported set-installer command.
+                                                                            
+                                                                              
+                                                                          
     Invoke-AdbDeviceAction -Action 'adb-set-installer-attribution' `
         -Arguments @('shell', 'pm', 'set-installer', $expectedPackage,
             $installerPackage) | Out-Null

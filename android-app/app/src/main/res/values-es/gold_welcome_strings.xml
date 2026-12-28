@@ -1,0 +1,13 @@
+<resources>
+    <string name="gold_welcome_title">¡Gracias por apoyar al desarrollador!</string>
+    <string name="gold_welcome_message">Los temas adicionales están en la sección Temas. Recibirás las actualizaciones de la aplicación entre los primeros.\n\nSi quieres aparecer en Thanks, escribe el apodo que deseas usar.</string>
+    <string name="gold_welcome_nickname">Apodo (opcional)</string>
+    <string name="gold_welcome_hint">Tu apodo, hasta 40 caracteres</string>
+    <string name="gold_welcome_public_note">Tras la revisión, el apodo será público en Thanks en Android e iOS. No se envía nada hasta que pulses Enviar.</string>
+    <string name="gold_welcome_send">Enviar</string>
+    <string name="gold_welcome_close">Cerrar</string>
+    <string name="gold_welcome_sending">Enviando el apodo…</string>
+    <string name="gold_welcome_sent">Apodo enviado. Aparecerá en Thanks tras la revisión.</string>
+    <string name="gold_welcome_failed">No se pudo enviar el apodo. Comprueba la conexión e inténtalo de nuevo.</string>
+    <string name="gold_welcome_open">Añadir tu apodo a Thanks</string>
+</resources>

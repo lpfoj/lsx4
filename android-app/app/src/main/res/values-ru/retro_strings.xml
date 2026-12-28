@@ -1,0 +1,14 @@
+<resources>
+    <string name="retro_import_ps1">Импортировать игру PS1</string>
+    <string name="retro_import_psp">Импортировать игру PSP</string>
+    <string name="retro_import_bios">Импортировать BIOS PS1</string>
+    <string name="retro_import_hint">Выберите одну игру. Для CUE/BIN выберите CUE со всеми дорожками или папку с ними. Файлы будут скопированы в Gold. Используйте собственные файлы, полученные законным способом.</string>
+    <string name="retro_select_files">Выбрать файлы</string>
+    <string name="retro_select_folder">Выбрать папку</string>
+    <string name="retro_importing">Импорт файлов…</string>
+    <string name="retro_imported">Импорт завершён</string>
+    <string name="retro_import_failed">Не удалось импортировать. Проверьте формат, свободное место и наличие всех дорожек диска.</string>
+    <string name="retro_loading">Загрузка игры…</string>
+    <string name="retro_launch_failed">Не удалось запустить игру. Проверьте образ и дорожки диска. Некоторым играм PS1 нужен ваш BIOS PS1, его можно импортировать через меню библиотеки.</string>
+    <string name="retro_analog">Левый аналоговый стик</string>
+</resources>

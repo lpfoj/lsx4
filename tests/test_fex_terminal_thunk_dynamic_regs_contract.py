@@ -36,8 +36,14 @@ class FexTerminalThunkDynamicRegsContractTests(unittest.TestCase):
             nearby,
         )
         self.assertIn("preserve=%d elide=%d", nearby)
-        self.assertIn("scope=generic-safe-default", nearby)
+        self.assertIn("scope=title-scoped-opt-in", nearby)
         self.assertIn("abi-correctness-default", nearby)
+        selection = nearby.split(
+            "const bool terminal_thunk_dynamic_reg_elision_requested =", 1
+        )[1].split("const bool preserve_terminal_thunk_dynamic_regs", 1)[0]
+        self.assertIn('g_guest_cpu_backend_launch_title_id == "CUSA03173" &&', selection)
+        self.assertIn("Common::TitleScopedOptimizationMarkerEnabled(", selection)
+        self.assertNotIn("std::filesystem::is_regular_file", selection)
 
 
 if __name__ == "__main__":

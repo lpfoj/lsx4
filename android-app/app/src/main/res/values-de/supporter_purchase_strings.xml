@@ -1,0 +1,34 @@
+<resources>
+    <string name="supporter_purchase_title">App unterstützen</string>
+    <string name="supporter_offer_title">10 zusätzliche Designs freischalten</string>
+    <string name="supporter_purchase_body">Unterstütze die Entwicklung und erhalte alle 10 zusätzlichen Designs mit Musik und Animationen beim Spielstart. Die Grundfunktionen bleiben ohne diesen Kauf verfügbar.</string>
+    <string name="supporter_one_time">Einmaliger Kauf • Kein Abonnement</string>
+    <string name="supporter_name_label">Name in der Dankesliste (optional)</string>
+    <string name="supporter_name_hint">Name oder Spitzname</string>
+    <string name="supporter_name_description">Wenn du einen Namen angibst, erscheint er nach der Kaufprüfung öffentlich in Thanks. Lass das Feld leer, um anonym zu bleiben. Der Zugang zu den Designs hängt nicht davon ab. Gib keine privaten Informationen an.</string>
+    <string name="supporter_terms_accept">Ich akzeptiere die Regeln für öffentliche Namen</string>
+    <string name="supporter_terms_link">Regeln für öffentliche Namen</string>
+    <string name="supporter_terms_title">Regeln für öffentliche Namen</string>
+    <string name="supporter_terms_body">Verwende einen Namen oder Spitznamen, den du veröffentlichen darfst. Keine Hassbotschaften, sexuellen Inhalte, Drohungen, Belästigung, Identitätsvortäuschung, Links oder privaten Informationen. Namen können gemeldet, ausgeblendet oder entfernt werden. Der Zugang zu den Designs hängt nicht von der Veröffentlichung deines Namens ab.</string>
+    <string name="supporter_buy">Mit Google Play fortfahren</string>
+    <string name="supporter_price">%1$s • einmalige Zahlung</string>
+    <string name="supporter_price_loading">Preis wird von Google Play geladen…</string>
+    <string name="supporter_restore">Kauf wiederherstellen</string>
+    <string name="supporter_unavailable">Kauf derzeit nicht verfügbar</string>
+    <string name="supporter_processing">Wird verarbeitet…</string>
+    <string name="supporter_pending">Zahlung ausstehend. Die Designs werden nach Zahlung und Prüfung freigeschaltet.</string>
+    <string name="supporter_verifying">Kauf wird sicher überprüft…</string>
+    <string name="supporter_success">Vielen Dank! Zusätzliche Designs sind freigeschaltet.</string>
+    <string name="supporter_retry">Die Prüfung ist noch nicht möglich. Dein Kauf bleibt in Google Play gespeichert. Versuche erneut, den Kauf wiederherzustellen.</string>
+    <string name="supporter_canceled">Kauf abgebrochen. Es wurde nichts abgebucht.</string>
+    <string name="supporter_nothing_to_restore">Für dieses Google Play-Konto wurde kein abgeschlossener Design-Kauf gefunden.</string>
+    <string name="supporter_invalid_name">Bis zu 40 Buchstaben, Zahlen, Leerzeichen, Punkte, Bindestriche oder Unterstriche. Keine Links oder privaten Informationen.</string>
+    <string name="supporter_thanks_intro">Danke an alle, die Entwicklung, Tests und die Community unterstützen.</string>
+    <string name="supporter_thanks_action">App unterstützen und Designs freischalten</string>
+    <string name="supporter_owned">Zusätzliche Designs sind bereits freigeschaltet</string>
+    <string name="supporter_locked">Im Unterstützer-Designpaket enthalten</string>
+    <string name="supporter_report">Diesen Namen melden</string>
+    <string name="supporter_hide">Diesen Namen auf diesem Gerät ausblenden</string>
+    <string name="supporter_reported">Meldung gesendet. Vielen Dank.</string>
+    <string name="supporter_name_pending">Designs sind freigeschaltet. Dein Name wartet auf Prüfung.</string>
+</resources>

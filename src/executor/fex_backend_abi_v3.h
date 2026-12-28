@@ -494,6 +494,10 @@ enum {
     LSX4_FEX_GUEST_MEMORY_ACCESS_READ = UINT32_C(1) << 0,
     LSX4_FEX_GUEST_MEMORY_ACCESS_WRITE = UINT32_C(1) << 1,
     LSX4_FEX_GUEST_MEMORY_ACCESS_NO_HOST_REENTRY = UINT32_C(1) << 2,
+
+
+
+    LSX4_FEX_GUEST_MEMORY_ACCESS_NO_EXECUTABLE_REGISTRY_PIN = UINT32_C(1) << 3,
 };
 
 
@@ -575,6 +579,8 @@ enum {
     LSX4_FEX_CONFIG_PRESERVE_TYPED_TIME_COMMON_FRAME_AB = UINT32_C(1) << 7,
 
     LSX4_FEX_CONFIG_PRESERVE_ZERO_DEFERRED_PROMOTION_RMW_AB = UINT32_C(1) << 8,
+
+    LSX4_FEX_CONFIG_JIT_DIRTY_PAGES_AB = UINT32_C(1) << 9,
 };
 
 typedef struct Lsx4FexConfigureRequestV3 {
@@ -1137,6 +1143,6 @@ static_assert(std::is_trivially_copyable_v<Lsx4FexGuestCallbackResultV3>);
 #undef LSX4_FEX_ABI_ASSERT_OFFSET
 #undef LSX4_FEX_ABI_ASSERT_POD
 
-#endif
+#endif               
 
-#endif
+#endif                                      

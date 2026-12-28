@@ -22,7 +22,7 @@ void Require(const bool condition, const char *message) {
   }
 }
 
-} // namespace
+}
 
 int main() {
   std::array<std::uint8_t, Executor::Ps5Fex::HleGuestStubSize> guest_stub{};

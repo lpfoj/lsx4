@@ -1,0 +1,9 @@
+<resources>
+    <string name="ps5_implementation">PS5 implementation</string>
+    <string name="ps5_reference_note">Private full-stack comparison. The reference uses its own CPU/JIT, memory, graphics, System driver and separate save data. LSX4 settings are not changed. The CPU selector below applies only to LSX4.</string>
+    <string name="ps5_reference_resolution">Reference render scale</string>
+    <string name="ps5_reference_async">Reference asynchronous shaders</string>
+    <string name="ps5_reference_extracted">The reference requires a readable extracted game folder with eboot.bin. Import or extract the game first.</string>
+    <string name="ps5_reference_failed">The reference could not start. LSX4 was not started as a fallback.</string>
+    <string name="ps5_reference_exit">Exit the reference game?</string>
+</resources>

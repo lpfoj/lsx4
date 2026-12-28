@@ -122,10 +122,10 @@ inline Words WithLow(Words words, std::uint32_t low) {
 inline void InitializeProbeData(ProbeData& data) {
   data = {};
   data.mxcsr_values = {
-      UINT32_C(0x00001f80), // IEEE inputs and outputs.
-      UINT32_C(0x00001fc0), // DAZ.
-      UINT32_C(0x00009f80), // FTZ.
-      UINT32_C(0x00009fc0), // DAZ + FTZ.
+      UINT32_C(0x00001f80),
+      UINT32_C(0x00001fc0),
+      UINT32_C(0x00009f80),
+      UINT32_C(0x00009fc0),
   };
   data.restore_mxcsr = UINT32_C(0x00001f80);
 
@@ -192,9 +192,9 @@ inline void InitializeProbeData(ProbeData& data) {
   data.lhs[23] = data.lhs[20];
   data.rhs[23] = data.rhs[20];
 
-  // The separate product rounds to exactly 1.0, so adding -1.0 yields +0.
-  // A fused multiply-add retains the residual.  This pair is a direct test
-  // that ordinary VMULSS+VADDSS is not contracted by the translator.
+
+
+
   for (std::size_t index = 24; index <= 25; ++index) {
     data.lhs[index] = WithLow(kLhsUpper, UINT32_C(0x3f800001));
     data.rhs[index] = WithLow(kRhsUpper, UINT32_C(0x3f7fffff));
@@ -289,7 +289,7 @@ inline bool EmitProbeProgram(void* mapping, std::size_t mapping_size,
     }
     const auto vex2 = static_cast<std::uint8_t>(
         UINT8_C(0x80) | ((~source1 & UINT8_C(0x0f)) << 3U) |
-        UINT8_C(0x02)); // F3.0F, L=0.
+        UINT8_C(0x02));
     const auto modrm = static_cast<std::uint8_t>(
         UINT8_C(0xc0) | (destination << 3U) | source2);
     return writer.Byte(UINT8_C(0xc5)) && writer.Byte(vex2) &&
@@ -325,7 +325,7 @@ inline bool EmitProbeProgram(void* mapping, std::size_t mapping_size,
            writer.Byte(modrm);
   };
 
-  // MOV RDI, imm64.  Every following memory operand is [RDI + disp32].
+
   if (!writer.Byte(UINT8_C(0x48)) || !writer.Byte(UINT8_C(0xbf)) ||
       !writer.U64(reinterpret_cast<std::uint64_t>(data))) {
     return false;
@@ -513,4 +513,4 @@ inline Words ExpectedInsert(const Words& lhs, const Words& rhs,
   return result;
 }
 
-} // namespace Lsx4::FexSemanticsProbe
+}

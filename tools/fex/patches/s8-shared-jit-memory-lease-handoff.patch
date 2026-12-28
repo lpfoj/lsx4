@@ -1,0 +1,137 @@
+--- a/src/deferred_signal_protocol.h
++++ b/src/deferred_signal_protocol.h
+@@ -32,6 +32,22 @@
+ constexpr bool CanReleaseSharedJitPinBeforeResume(
+     bool pinned_shared_jit, bool fex_owns_interrupted_pc) noexcept {
+   return pinned_shared_jit && fex_owns_interrupted_pc;
++}
++
++/*
++ * During this landing the active, bound thread cannot compile/reenter guest
++ * code. Its strong CodeBuffer owner retains every segment in the generation:
++ * SharedCodeBufferManager prunes a retired generation only when ALL segment
++ * references belong exclusively to the manager. Thus the registry pin can
++ * be handed off before a potentially blocking host lease, while copied exact
++ * block metadata and its inline tail remain alive. Persistent-cache and
++ * unproven thread ownership retain their original pin.
++ */
++constexpr bool CanReleaseSharedJitPinBeforeLease(
++    bool pinned_shared_jit, bool fex_owns_interrupted_pc, bool record_active,
++    std::uint64_t bound_tid, std::uint64_t current_tid) noexcept {
++  return pinned_shared_jit && fex_owns_interrupted_pc && record_active &&
++         bound_tid != 0 && bound_tid == current_tid;
+ }
+ 
+ enum class DeferredLandingClaim : std::uint8_t {
+--- a/src/fex_context_bridge.cpp
++++ b/src/fex_context_bridge.cpp
+@@ -2196,10 +2196,14 @@
+ extern "C" char lsx4_fex2608_deferred_signal_resume_trap;
+ #endif
+ 
+-constexpr uint32_t DeferredAtomicLeaseAccessFlags(const bool writes) noexcept {
++constexpr uint32_t DeferredAtomicLeaseAccessFlags(
++    const bool writes, const bool independent_code_owner = false) noexcept {
+   return LSX4_FEX_GUEST_MEMORY_ACCESS_READ |
+          (writes ? LSX4_FEX_GUEST_MEMORY_ACCESS_WRITE : 0) |
+-         LSX4_FEX_GUEST_MEMORY_ACCESS_NO_HOST_REENTRY;
++         LSX4_FEX_GUEST_MEMORY_ACCESS_NO_HOST_REENTRY |
++         (independent_code_owner
++              ? LSX4_FEX_GUEST_MEMORY_ACCESS_NO_EXECUTABLE_REGISTRY_PIN
++              : 0);
+ }
+ 
+ static_assert(DeferredAtomicLeaseAccessFlags(false) ==
+@@ -2229,6 +2233,24 @@
+   const bool record_active = record->active.load(std::memory_order_acquire);
+   const uint64_t bound_tid = record->bound_tid.load(std::memory_order_acquire);
+   const uint64_t current_tid = CurrentTid();
++  const auto pinned_kind =
++      g_executable_registry_store.PinnedKind(deferred.pinned_block);
++  const bool fex_owns_interrupted_pc =
++      record->thread->CTX != nullptr &&
++      record->thread->CTX->IsAddressInCodeBuffer(
++          record->thread, deferred.original_host_pc);
++  const bool independent_code_owner =
++      lsx4::fex2608::CanReleaseSharedJitPinBeforeLease(
++          pinned_kind == lsx4::fex2608::ExecutableRangeKind::SharedJIT,
++          fex_owns_interrupted_pc, record_active, bound_tid, current_tid);
++  if (independent_code_owner) {
++    // Retain FEX's strong generation owner instead of a registry pin while
++    // acquiring memory. Invalidation/cache retirement can need that pin to
++    // drain before releasing the host mapping/publication mutex.
++    ReleaseDeferredPin(record);
++    record->deferred_pin_release_interrupt.store(false,
++                                                 std::memory_order_release);
++  }
+   bool self_leased_scratch = false;
+   if (record_active && bound_tid == current_tid) {
+     self_leased_scratch =
+@@ -2242,10 +2264,13 @@
+ 
+   uint64_t memory_lease{};
+   const uint32_t access_flags =
+-      DeferredAtomicLeaseAccessFlags(deferred.atomic_site.writes);
+-  const uint32_t permission_flags =
+-      access_flags &
+-      (LSX4_FEX_GUEST_MEMORY_ACCESS_READ | LSX4_FEX_GUEST_MEMORY_ACCESS_WRITE);
++      DeferredAtomicLeaseAccessFlags(deferred.atomic_site.writes,
++                                     independent_code_owner);
++  // An older ABI88 host may not know the optional pinless-admission flag.
++  // Keep NO_HOST_REENTRY on that retry: FEX's generation ownership cannot
++  // survive arbitrary guest reentry by the host callback.
++  const uint32_t compatibility_flags =
++      access_flags & ~LSX4_FEX_GUEST_MEMORY_ACCESS_NO_EXECUTABLE_REGISTRY_PIN;
+   if (!self_leased_scratch) {
+     if (record->host_callbacks == nullptr ||
+         record->host_callbacks->acquire_guest_memory_lease == nullptr ||
+@@ -2257,11 +2282,12 @@
+         record->host_callbacks->callback_context,
+         deferred.atomic_site.helper_begin, deferred.atomic_site.helper_size,
+         access_flags, &memory_lease);
+-    if (lease_status == LSX4_FEX_STATUS_INVALID_ARGUMENT && memory_lease == 0) {
++    if (lease_status == LSX4_FEX_STATUS_INVALID_ARGUMENT && memory_lease == 0 &&
++        compatibility_flags != access_flags) {
+       lease_status = record->host_callbacks->acquire_guest_memory_lease(
+           record->host_callbacks->callback_context,
+           deferred.atomic_site.helper_begin, deferred.atomic_site.helper_size,
+-          permission_flags, &memory_lease);
++          compatibility_flags, &memory_lease);
+     }
+     if (lease_status != LSX4_FEX_STATUS_OK || memory_lease == 0) {
+       uint64_t operand_lease{};
+@@ -2271,12 +2297,12 @@
+               deferred.atomic_site.address, deferred.atomic_site.operand_size,
+               access_flags, &operand_lease);
+       if (operand_lease_status == LSX4_FEX_STATUS_INVALID_ARGUMENT &&
+-          operand_lease == 0) {
++          operand_lease == 0 && compatibility_flags != access_flags) {
+         operand_lease_status =
+             record->host_callbacks->acquire_guest_memory_lease(
+                 record->host_callbacks->callback_context,
+                 deferred.atomic_site.address,
+-                deferred.atomic_site.operand_size, permission_flags,
++                deferred.atomic_site.operand_size, compatibility_flags,
+                 &operand_lease);
+       }
+       const bool operand_is_mapped =
+@@ -2366,8 +2392,6 @@
+     }
+   }
+ 
+-  const auto pinned_kind =
+-      g_executable_registry_store.PinnedKind(deferred.pinned_block);
+   const auto backpatch_policy =
+       pinned_kind == lsx4::fex2608::ExecutableRangeKind::SharedJIT
+           ? FEXCore::ArchHelpers::Arm64::JITBackpatchPolicy::Allow
+@@ -2394,10 +2418,6 @@
+   deferred.interrupted_context.pc = deferred.original_host_pc + *result;
+   deferred.phase.store(DeferredPhase(DeferredSignalPhase::ResumeOriginal),
+                        std::memory_order_release);
+-  const bool fex_owns_interrupted_pc =
+-      record->thread->CTX != nullptr &&
+-      record->thread->CTX->IsAddressInCodeBuffer(
+-          record->thread, deferred.original_host_pc);
+   if (lsx4::fex2608::CanReleaseSharedJitPinBeforeResume(
+           pinned_kind == lsx4::fex2608::ExecutableRangeKind::SharedJIT,
+           fex_owns_interrupted_pc)) {

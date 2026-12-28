@@ -190,7 +190,7 @@ int32_t HandleSignal(void *, int32_t, const void *, void *) {
 }
 int32_t ClassifySignalContextPc(void *, const void *) { return 0; }
 
-} // namespace
+}
 
 extern "C" int32_t lsx4_fex_backend_get_api_v3(const uint32_t requested_abi,
                                                const uint32_t output_size,

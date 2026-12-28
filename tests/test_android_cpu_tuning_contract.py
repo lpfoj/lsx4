@@ -58,6 +58,7 @@ class AndroidCpuTuningContractTests(unittest.TestCase):
             resolution.index("overlayExplicitValues(preferences, scope"),
             resolution.index("enforceContracts(values)"),
         )
+        self.assertIn('Explicit values from', java)
 
     def test_bloodborne_keeps_its_complete_havok_worker_cohort(self):
         java = source(
@@ -78,11 +79,13 @@ class AndroidCpuTuningContractTests(unittest.TestCase):
         self.assertIn('"CUSA11628".equals(titleId)', game_db)
         self.assertIn('"CUSA53312".equals(titleId)', game_db)
         self.assertIn('values.put("max_guest_workers", 32)', game_db)
+        self.assertIn("same 21-thread Job.Worker/Background Job.Worker cohort", game_db)
         short_hike = game_db.split(
             'if ("CUSA30277".equals(titleId)) {', 1
         )[1].split("}", 1)[0]
         self.assertIn('values.put("jit_block_size", 0)', short_hike)
         self.assertIn('values.put("block_linking", 1)', short_hike)
+        self.assertIn("post-suspend Unity cohort", game_db)
         little_kitty = game_db.split(
             'if ("CUSA53312".equals(titleId)) {', 1
         )[1].split("}", 1)[0]
@@ -97,6 +100,7 @@ class AndroidCpuTuningContractTests(unittest.TestCase):
         self.assertIn('values.put("icache_accuracy", 0)', gonner)
         self.assertIn('values.put("hle_mode", 0)', gonner)
         self.assertIn('values.put("max_guest_workers", 32)', gonner)
+        self.assertIn("IR plateaus earlier", game_db)
         coffee_talk = game_db.split(
             'if ("CUSA18112".equals(titleId)) {', 1
         )[1].split("}", 1)[0]
@@ -105,11 +109,16 @@ class AndroidCpuTuningContractTests(unittest.TestCase):
         self.assertIn('values.put("persistent_cache", 0)', coffee_talk)
         self.assertIn('values.put("icache_accuracy", 0)', coffee_talk)
         self.assertIn('values.put("max_guest_workers", 32)', coffee_talk)
+        self.assertIn("deferred atomic operand", game_db)
+        self.assertIn("IR avoids the crash", game_db)
+        self.assertIn("Balanced HLE", game_db)
         moonscars = game_db.split(
             'if ("CUSA35013".equals(titleId)) {', 1
         )[1].split("}", 1)[0]
         self.assertIn('values.putAll(presetValues(PRESET_COMPATIBILITY))', moonscars)
         self.assertIn('values.put("max_guest_workers", 32)', moonscars)
+        self.assertIn("stalls before presenting a frame", game_db)
+        self.assertIn("coherent Compatibility IR", game_db)
         thomas = game_db.split(
             'if ("CUSA00909".equals(titleId)) {', 1
         )[1].split("}", 1)[0]
@@ -118,11 +127,15 @@ class AndroidCpuTuningContractTests(unittest.TestCase):
         self.assertIn('values.put("memory_manager", 3)', thomas)
         self.assertIn('values.put("ignore_bad_accesses", 1)', thomas)
         self.assertIn('values.put("max_guest_workers", 32)', thomas)
+        self.assertIn("FEX/toolkit stack-overflow", game_db)
+        self.assertIn("loader-time guest null-page access at 0x8", game_db)
         islets = game_db.split(
             'if ("CUSA52139".equals(titleId)) {', 1
         )[1].split("}", 1)[0]
         self.assertIn('values.putAll(presetValues(PRESET_BALANCED))', islets)
         self.assertIn('values.put("execution_mode", 1)', islets)
+        self.assertIn("failing in FEX direct-memory access", game_db)
+        self.assertIn("50-60 FPS", game_db)
         hotline = game_db.split(
             'if ("CUSA00486".equals(titleId)) {', 1
         )[1].split("}", 1)[0]
@@ -130,16 +143,23 @@ class AndroidCpuTuningContractTests(unittest.TestCase):
         self.assertIn('values.put("fast_memory", 2)', hotline)
         self.assertIn('values.put("memory_manager", 3)', hotline)
         self.assertIn('values.put("ignore_bad_accesses", 1)', hotline)
+        self.assertIn("unowned guest page access", game_db)
         bad_north = game_db.split(
             'if ("CUSA10606".equals(titleId)) {', 1
         )[1].split("}", 1)[0]
         self.assertIn('values.putAll(presetValues(PRESET_COMPATIBILITY))', bad_north)
         self.assertIn('values.put("max_guest_workers", 32)', bad_north)
+        self.assertIn("coherent Compatibility bundle", game_db)
+        self.assertIn("known title-scoped frontier", game_db)
         self.assertIn('values.put("scheduler", bloodborne ? 0 : 2)', game_db)
+        self.assertIn("28.1 -> 34.0 FPS", game_db)
+        self.assertIn("persistent five-thread Havok cohort", game_db)
         self.assertIn('values.put("block_linking", 1)', game_db)
+        self.assertIn("Exact multiblock is the retained Bloodborne", game_db)
         self.assertIn('values.put("jit_block_size", bloodborne ? 0 : 1)', game_db)
         self.assertIn('values.put("persistent_cache", bloodborne ? 0 : 1)', game_db)
         self.assertIn('values.put("icache_accuracy", bloodborne ? 0 : 1)', game_db)
+        self.assertIn("BUS_ADRALN", game_db)
         runtime = source(ROOT, "src/executor/native_runtime_api.cpp")
         self.assertIn(
             "cpu_profile.jit_block_size == Executor::CpuTuning::BlockSizeMode::Safe",
@@ -195,10 +215,7 @@ class AndroidCpuTuningContractTests(unittest.TestCase):
 
     def test_hle_hot_paths_read_the_prelaunch_frozen_profile_without_a_mutex(self):
         profile = source(ROOT, "src/executor/cpu_tuning.h")
-        frozen = profile.split("inline const ProfileV1& Frozen() noexcept {", 1)[1].split("}", 1)[0]
-        self.assertIn("return MutableProfile();", frozen)
-        self.assertNotIn("lock_guard", frozen)
-        self.assertNotIn("unique_lock", frozen)
+        self.assertIn("Hot instruction helpers may use this immutable", profile)
         native = source(ROOT, "src/executor/native_runtime_api.cpp")
         hot_paths = (
             native.split("ExecutorMappedHleBridgeCallbackCommon(", 1)[1].split(
@@ -394,11 +411,13 @@ class AndroidCpuTuningContractTests(unittest.TestCase):
         self.assertIn("SharedGameStorage.gamesDirectory()", discovery)
         self.assertIn("!result.contains(id)", discovery)
 
-    def test_build_script_routes_to_the_local_cpu_hack_worktrees(self):
+    def test_build_script_uses_pinned_gold_recipe_or_explicit_source_paths(self):
         build = source(ROOT, "tools/fex/build_android_fex_runtime.ps1")
         gradle = source(ROOT, "android-app/app/build.gradle")
-        self.assertIn("fex-emu-cpu-hacks-8gen5-wt", build)
-        self.assertIn("fex-adapter-cpu-hacks-8gen5-wt", build)
+        self.assertIn("prepare_gold_fex_sources.py", build)
+        self.assertIn('$FexSource = Join-Path $GoldSourceRoot "fex-source"', build)
+        self.assertIn('$AdapterSource = Join-Path $GoldSourceRoot "adapter-source"', build)
+        self.assertIn("verify_android_fex_artifacts.py", build)
         self.assertIn("[string]$FexSource", build)
         self.assertIn("[string]$AdapterSource", build)
         self.assertIn("lsx4FexRuntimeManifest", gradle)

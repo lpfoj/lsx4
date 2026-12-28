@@ -160,6 +160,17 @@ struct DeferredWriteEpochCallbacks {
 
 [[nodiscard]] int TakeExactStoreWatchHit(ExactStoreWatchHit& hit) noexcept;
 
+
+constexpr std::uint32_t DirtyPagesEnableInstrumentation = 1u << 0;
+constexpr std::uint32_t DirtyPagesMarkStringOps = 1u << 1;
+constexpr std::uint32_t DirtyPagesSkipStack = 1u << 2;
+[[nodiscard]] bool ConfigureDirtyPages(std::uint8_t* table, std::uint32_t flags) noexcept;
+
+[[nodiscard]] bool ConfigureDirtyPagesV2(std::uint8_t* table, std::uint32_t flags,
+                                        std::uint32_t stride_shift) noexcept;
+[[nodiscard]] bool ConfigureDirtyPagesV3(std::uint8_t* tables, std::uint32_t flags,
+                                        std::uint32_t table_count) noexcept;
+
 [[nodiscard]] int TakeGuestStoreTraceHit(GuestStoreTraceHit& hit) noexcept;
 
 
@@ -173,5 +184,9 @@ struct DeferredWriteEpochCallbacks {
     const DeferredWriteEpochCallbacks& callbacks) noexcept;
 [[nodiscard]] int ArmDeferredWriteEpochCurrent(std::uint64_t token) noexcept;
 [[nodiscard]] int KickDeferredWriteEpochOwner(std::int64_t host_tid) noexcept;
+
+
+[[nodiscard]] bool ReadCurrentCallbackScratch(std::uint64_t address, void* destination,
+                                               std::uint64_t size) noexcept;
 
 }

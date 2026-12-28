@@ -1,0 +1,14 @@
+<resources>
+    <string name="retro_import_ps1">Importar juego de PS1</string>
+    <string name="retro_import_psp">Importar juego de PSP</string>
+    <string name="retro_import_bios">Importar BIOS de PS1</string>
+    <string name="retro_import_hint">Selecciona un juego. Para CUE/BIN, selecciona el CUE y todas sus pistas juntos o su carpeta. Los archivos se copiarán a Gold. Usa tus propios archivos obtenidos legalmente.</string>
+    <string name="retro_select_files">Seleccionar archivos</string>
+    <string name="retro_select_folder">Seleccionar carpeta</string>
+    <string name="retro_importing">Importando archivos…</string>
+    <string name="retro_imported">Importación completada</string>
+    <string name="retro_import_failed">No se pudo importar. Revisa el formato, el espacio libre y que hayas seleccionado todas las pistas.</string>
+    <string name="retro_loading">Cargando juego…</string>
+    <string name="retro_launch_failed">El juego no pudo iniciarse. Revisa la imagen y sus pistas. Algunos juegos de PS1 necesitan tu propia BIOS de PS1, que puedes importar desde el menú de la biblioteca.</string>
+    <string name="retro_analog">Palanca analógica izquierda</string>
+</resources>

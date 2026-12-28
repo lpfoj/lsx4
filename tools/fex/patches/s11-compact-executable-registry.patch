@@ -1,0 +1,767 @@
+--- a/src/executable_registry.h
++++ b/src/executable_registry.h
+@@ -5,6 +5,7 @@
+ #include <algorithm>
+ #include <array>
+ #include <atomic>
++#include <bit>
+ #include <cstddef>
+ #include <cstdint>
+ #include <limits>
+@@ -37,7 +38,7 @@
+   static_assert(MaximumRangeSize >= CodeGranule);
+   static_assert((CodeGranule & (CodeGranule - 1)) == 0);
+   static_assert(BlockSlotCount != 0 && BlockSlotCount <= UINT32_MAX - 1);
+-  // Legacy hash dimensions remain template-compatible; page heads are exact.
++  // Legacy hash dimensions remain template-compatible; interval heads are exact.
+   static_assert(BlockBucketCount != 0 &&
+                 (BlockBucketCount & (BlockBucketCount - 1)) == 0);
+   static_assert(MaximumBlockBucketDepth != 0);
+@@ -63,15 +64,22 @@
+     size_t host_page_size{};
+     std::atomic<uintptr_t> shared_published_end{};
+     std::array<std::atomic<uint64_t>, kBitmapWords> published_pages{};
+-    // The page offset within this mapping is an exact index. Unrelated
+-    // mappings/pages must never compete for a bounded hash collision chain.
++    // Each exact native extent occupies one immutable record, in the lowest
++    // common ancestor bucket of its first/last pages. Tree storage follows the
++    // actual mapping span; unrelated allocations never share collision chains.
++    size_t bucket_leaf_count{};
++    // Monotonic while Live. Publish the level bit before its first head;
++    // readers may ignore levels which have never held a block.
++    std::atomic<uint64_t> populated_levels{};
+     std::unique_ptr<std::atomic<uint32_t>[]> block_pages;
+   };
+ 
++  // Published records never change while a Reader is active. Range/pin
++  // handles copy bounds and mapping identity; they never retain this index.
+   struct BlockSlot {
+     uintptr_t begin{};
+     uintptr_t end{};
+-    uintptr_t page_address{};
++    size_t bucket_index{};
+     uint64_t mapping_generation{};
+     uint32_t next{};
+     uint32_t mapping_slot{};
+@@ -191,8 +199,14 @@
+     }
+ 
+     const size_t page_count = size / CodeGranule;
++    size_t leaves = 1;
++    while (leaves < page_count) {
++      if (leaves > SIZE_MAX / 2) return false;
++      leaves *= 2;
++    }
++    if (leaves > SIZE_MAX / (2 * sizeof(std::atomic<uint32_t>))) return false;
+     std::unique_ptr<std::atomic<uint32_t>[]> block_pages{
+-        new (std::nothrow) std::atomic<uint32_t>[page_count]{}};
++        new (std::nothrow) std::atomic<uint32_t>[2 * leaves]{}};
+     if (!block_pages) {
+       return false;
+     }
+@@ -230,6 +244,8 @@
+       slot.base = address;
+       slot.size = size;
+       slot.host_page_size = host_page_size;
++      slot.bucket_leaf_count = leaves;
++      slot.populated_levels.store(0, std::memory_order_relaxed);
+       slot.block_pages = std::move(block_pages);
+       slot.shared_published_end.store(address, std::memory_order_relaxed);
+       slot.pins.store(0, std::memory_order_relaxed);
+@@ -290,294 +306,128 @@
+     const uintptr_t begin = reinterpret_cast<uintptr_t>(block_begin);
+     uintptr_t end{};
+     const bool initially_poisoned = poisoned_.load(std::memory_order_acquire);
+-    if (initially_poisoned || (begin & 3) != 0 ||
+-        (block_size & 3) != 0 || !CheckedRange(begin, block_size, &end)) {
++    if (initially_poisoned || (begin & 3) != 0 || (block_size & 3) != 0 ||
++        !CheckedRange(begin, block_size, &end)) {
+       if (rejection != nullptr) {
+         std::lock_guard lock{writer_mutex_};
+-        SnapshotRejectionLocked(rejection,
+-            initially_poisoned
+-                ? PublishRejectReason::Poisoned
+-                : PublishRejectReason::MalformedRange,
+-            kind, begin, block_size);
+-      }
+-      return false;
+-    }
+-
+-    // The normal demand-JIT path remains allocation-free. Batch publication
+-    // stages its transaction separately; both paths use exact mapping pages.
++        SnapshotRejectionLocked(rejection, initially_poisoned ? PublishRejectReason::Poisoned
++            : PublishRejectReason::MalformedRange, kind, begin, block_size);
++      }
++      return false;
++    }
+     std::lock_guard lock{writer_mutex_};
+-    const auto reject = [&](PublishRejectReason reason,
+-                            uint32_t owner = UINT32_MAX,
++    const auto reject = [&](PublishRejectReason reason, uint32_t owner = UINT32_MAX,
+                             uint32_t bad_node = 0) noexcept {
+-      SnapshotRejectionLocked(rejection, reason, kind, begin, block_size,
+-                              owner, bad_node);
++      SnapshotRejectionLocked(rejection, reason, kind, begin, block_size, owner, bad_node);
+       return false;
+     };
+-    const uint64_t first_index =
+-        block_count_.load(std::memory_order_relaxed);
+-    if (first_index > BlockSlotCount) {
+-      Poison();
+-      return reject(PublishRejectReason::CorruptCount);
+-    }
+-
+-    uint64_t mapping_generation{};
+-    uint32_t mapping_slot{};
+-    bool found_mapping{};
+-    for (uint32_t slot_index = 0; slot_index < mappings_.size();
+-         ++slot_index) {
+-      const auto& mapping = mappings_[slot_index];
+-      if (mapping.state.load(std::memory_order_relaxed) !=
+-              static_cast<uint32_t>(SlotState::Live) ||
+-          mapping.kind != kind || begin < mapping.base ||
+-          end > mapping.base + mapping.size) {
+-        continue;
+-      }
+-      if (!PublishedByMapping(mapping, begin, end)) {
+-        return reject(PublishRejectReason::UnpublishedInterval, slot_index);
+-      }
+-      mapping_generation = mapping.generation;
+-      mapping_slot = slot_index;
+-      found_mapping = true;
+-      break;
+-    }
+-    if (!found_mapping) {
+-      return reject(PublishRejectReason::MissingLiveMapping);
+-    }
+-
+-    const auto& owner = mappings_[mapping_slot];
+-    uint32_t cursor = PageHead(owner, begin).load(std::memory_order_acquire);
+-    size_t depth{};
+-    while (cursor != 0 && depth < BlockSlotCount) {
+-      const size_t cursor_index = cursor - 1;
+-      if (cursor_index >= first_index || cursor_index >= BlockSlotCount) {
+-        Poison();
+-        return reject(PublishRejectReason::CorruptNode, mapping_slot, cursor);
+-      }
+-      const auto& existing = blocks_[cursor_index];
+-      if (existing.mapping_generation == mapping_generation &&
+-          existing.begin == begin && existing.end == end) {
+-        return true;
+-      }
+-      cursor = existing.next;
+-      ++depth;
+-    }
+-    if (cursor != 0) {
+-      return reject(PublishRejectReason::CyclicChain, mapping_slot, cursor);
+-    }
+-
+-    const size_t first_page = begin / CodeGranule;
+-    const size_t last_page = (end - 1) / CodeGranule;
+-    const uint64_t references = last_page - first_page + 1;
+-    if (references > MaximumBlockPages || first_index > BlockSlotCount ||
+-        references > BlockSlotCount - first_index) {
+-      return reject(references > MaximumBlockPages
+-                        ? PublishRejectReason::BlockPageLimit
+-                        : PublishRejectReason::ArenaCapacity,
+-                    mapping_slot);
+-    }
+-
+-    // Validate all existing page chains before exposing any new node. Total
+-    // arena capacity, not collisions with unrelated pages, bounds admission.
+-    for (uint64_t offset = 0; offset < references; ++offset) {
+-      if (!ValidPageChain(owner, mapping_slot,
+-                          (first_page + offset) * CodeGranule, first_index)) {
+-        Poison();
+-        return reject(PublishRejectReason::InvalidPageChain, mapping_slot,
+-                      PageHead(owner, (first_page + offset) * CodeGranule)
+-                          .load(std::memory_order_relaxed));
+-      }
+-    }
+-
+-    for (uint64_t offset = 0; offset < references; ++offset) {
+-      auto& block = blocks_[first_index + offset];
+-      const uintptr_t page_address =
+-          (first_page + offset) * CodeGranule;
+-      block.begin = begin;
+-      block.end = end;
+-      block.page_address = page_address;
+-      block.mapping_generation = mapping_generation;
+-      block.mapping_slot = mapping_slot;
+-      auto& bucket = PageHead(owner, page_address);
+-      block.next = bucket.load(std::memory_order_acquire);
+-      bucket.store(static_cast<uint32_t>(first_index + offset + 1),
+-                   std::memory_order_release);
+-    }
+-    block_count_.store(first_index + references, std::memory_order_release);
++    const uint64_t count = block_count_.load(std::memory_order_relaxed);
++    if (count > BlockSlotCount) {
++      Poison(); return reject(PublishRejectReason::CorruptCount);
++    }
++    uint32_t owner_index = UINT32_MAX;
++    for (uint32_t i = 0; i < mappings_.size(); ++i) {
++      const auto& mapping = mappings_[i];
++      if (mapping.state.load(std::memory_order_relaxed) != uint32_t(SlotState::Live) ||
++          mapping.kind != kind || begin < mapping.base || end > mapping.base + mapping.size) continue;
++      if (!PublishedByMapping(mapping, begin, end)) return reject(PublishRejectReason::UnpublishedInterval, i);
++      owner_index = i; break;
++    }
++    if (owner_index == UINT32_MAX) return reject(PublishRejectReason::MissingLiveMapping);
++    auto& owner = mappings_[owner_index];
++    const size_t bucket = BlockBucket(owner, begin, end);
++    uint32_t cursor = BucketHead(owner, bucket).load(std::memory_order_acquire);
++    while (cursor != 0) {
++      const size_t index = cursor - 1;
++      if (index >= count || index >= BlockSlotCount) {
++        Poison(); return reject(PublishRejectReason::CorruptNode, owner_index, cursor);
++      }
++      const auto& old = blocks_[index];
++      if (old.mapping_slot != owner_index || old.mapping_generation != owner.generation || old.bucket_index != bucket) {
++        Poison(); return reject(PublishRejectReason::InvalidPageChain, owner_index, cursor);
++      }
++      if (old.begin == begin && old.end == end) return true;
++      if (old.next >= cursor) return reject(PublishRejectReason::CyclicChain, owner_index, cursor);
++      cursor = old.next;
++    }
++    const size_t pages = (end - 1) / CodeGranule - begin / CodeGranule + 1;
++    if (pages > MaximumBlockPages) return reject(PublishRejectReason::BlockPageLimit, owner_index);
++    if (count == BlockSlotCount) return reject(PublishRejectReason::ArenaCapacity, owner_index);
++    auto& block = blocks_[count];
++    block = BlockSlot{begin, end, bucket, owner.generation,
++        BucketHead(owner, bucket).load(std::memory_order_relaxed), owner_index};
++    owner.populated_levels.fetch_or(BucketLevelBit(owner, bucket), std::memory_order_release);
++    BucketHead(owner, bucket).store(static_cast<uint32_t>(count + 1), std::memory_order_release);
++    block_count_.store(count + 1, std::memory_order_release);
+     published_block_count_.fetch_add(1, std::memory_order_release);
+     return true;
+   }
+ 
+-  bool PublishBlocks(ExecutableRangeKind kind,
+-                     const ExecutableBlockRange* ranges,
++  bool PublishBlocks(ExecutableRangeKind kind, const ExecutableBlockRange* ranges,
+                      size_t count) noexcept {
+-    struct StagedBlock {
+-      uintptr_t begin{};
++    if (count == 0) return true;
++    if (poisoned_.load(std::memory_order_acquire) || ranges == nullptr ||
++        count > BlockSlotCount || count > SIZE_MAX / sizeof(BlockSlot)) return false;
++    std::unique_ptr<BlockSlot[]> staged{new (std::nothrow) BlockSlot[count]};
++    if (!staged) return false;
++    std::lock_guard lock{writer_mutex_};
++    const uint64_t first = block_count_.load(std::memory_order_relaxed);
++    if (first > BlockSlotCount) { Poison(); return false; }
++    for (size_t r = 0; r < count; ++r) {
++      const uintptr_t begin = reinterpret_cast<uintptr_t>(ranges[r].begin);
+       uintptr_t end{};
+-      uint64_t mapping_generation{};
+-      uint32_t mapping_slot{};
+-    };
+-
+-    if (count == 0) {
+-      return true;
+-    }
+-    if (poisoned_.load(std::memory_order_acquire) || ranges == nullptr ||
+-        count > BlockSlotCount ||
+-        count > SIZE_MAX / sizeof(StagedBlock)) {
+-      return false;
+-    }
+-    std::unique_ptr<StagedBlock[]> staged{
+-        new (std::nothrow) StagedBlock[count]};
+-    if (!staged) {
+-      return false;
+-    }
+-
+-    std::lock_guard lock{writer_mutex_};
+-    const uint64_t first_index =
+-        block_count_.load(std::memory_order_relaxed);
+-    if (first_index > BlockSlotCount) {
+-      Poison();
+-      return false;
+-    }
+-
+-    for (size_t range_index = 0; range_index < count; ++range_index) {
+-      const uintptr_t begin =
+-          reinterpret_cast<uintptr_t>(ranges[range_index].begin);
+-      uintptr_t end{};
+-      if ((begin & 3) != 0 || (ranges[range_index].size & 3) != 0 ||
+-          !CheckedRange(begin, ranges[range_index].size, &end)) {
+-        return false;
+-      }
+-
++      if ((begin & 3) != 0 || (ranges[r].size & 3) != 0 || !CheckedRange(begin, ranges[r].size, &end)) return false;
+       bool found{};
+-      for (uint32_t slot_index = 0; slot_index < mappings_.size();
+-           ++slot_index) {
+-        const auto& mapping = mappings_[slot_index];
+-        if (mapping.state.load(std::memory_order_relaxed) !=
+-                static_cast<uint32_t>(SlotState::Live) ||
+-            mapping.kind != kind || begin < mapping.base ||
+-            end > mapping.base + mapping.size) {
+-          continue;
+-        }
+-        if (!PublishedByMapping(mapping, begin, end)) {
+-          return false;
+-        }
+-        staged[range_index] = StagedBlock{
+-            begin, end, mapping.generation, slot_index};
+-        found = true;
+-        break;
+-      }
+-      if (!found) {
+-        return false;
+-      }
+-    }
+-
+-    std::sort(staged.get(), staged.get() + count,
+-              [](const StagedBlock& lhs, const StagedBlock& rhs) {
+-                if (lhs.mapping_generation != rhs.mapping_generation) {
+-                  return lhs.mapping_generation < rhs.mapping_generation;
+-                }
+-                if (lhs.begin != rhs.begin) {
+-                  return lhs.begin < rhs.begin;
+-                }
+-                return lhs.end < rhs.end;
+-              });
+-
+-    size_t unique_count{};
+-    uint64_t total_references{};
+-    for (size_t range_index = 0; range_index < count; ++range_index) {
+-      const auto candidate = staged[range_index];
+-      if (unique_count != 0) {
+-        const auto& previous = staged[unique_count - 1];
+-        if (previous.mapping_generation == candidate.mapping_generation &&
+-            previous.begin == candidate.begin &&
+-            previous.end == candidate.end) {
+-          continue;
+-        }
+-      }
+-
+-      bool already_published{};
++      for (uint32_t m = 0; m < mappings_.size(); ++m) {
++        const auto& owner = mappings_[m];
++        if (owner.state.load(std::memory_order_relaxed) != uint32_t(SlotState::Live) ||
++            owner.kind != kind || begin < owner.base || end > owner.base + owner.size) continue;
++        if (!PublishedByMapping(owner, begin, end)) return false;
++        staged[r] = BlockSlot{begin, end, BlockBucket(owner, begin, end), owner.generation, 0, m};
++        found = true; break;
++      }
++      if (!found) return false;
++    }
++    std::sort(staged.get(), staged.get() + count, [](const BlockSlot& a, const BlockSlot& b) {
++      if (a.mapping_generation != b.mapping_generation) return a.mapping_generation < b.mapping_generation;
++      if (a.begin != b.begin) return a.begin < b.begin;
++      return a.end < b.end;
++    });
++    size_t unique{};
++    for (size_t r = 0; r < count; ++r) {
++      const auto candidate = staged[r];
++      if (unique != 0 && staged[unique - 1].mapping_generation == candidate.mapping_generation &&
++          staged[unique - 1].begin == candidate.begin && staged[unique - 1].end == candidate.end) continue;
+       const auto& owner = mappings_[candidate.mapping_slot];
+-      uint32_t cursor =
+-          PageHead(owner, candidate.begin).load(std::memory_order_acquire);
+-      size_t depth{};
+-      while (cursor != 0 && depth < BlockSlotCount) {
+-        const size_t cursor_index = cursor - 1;
+-        if (cursor_index >= first_index || cursor_index >= BlockSlotCount) {
+-          Poison();
+-          return false;
+-        }
+-        const auto& existing = blocks_[cursor_index];
+-        if (existing.mapping_generation == candidate.mapping_generation &&
+-            existing.begin == candidate.begin &&
+-            existing.end == candidate.end) {
+-          already_published = true;
+-          break;
+-        }
+-        cursor = existing.next;
+-        ++depth;
+-      }
+-      if (!already_published && cursor != 0) {
+-        return false;
+-      }
+-      if (already_published) {
+-        continue;
+-      }
+-
+-      const size_t first_page = candidate.begin / CodeGranule;
+-      const size_t last_page = (candidate.end - 1) / CodeGranule;
+-      const uint64_t references = last_page - first_page + 1;
+-      if (references > MaximumBlockPages ||
+-          total_references > BlockSlotCount - first_index ||
+-          references > BlockSlotCount - first_index - total_references) {
+-        return false;
+-      }
+-      for (uint64_t offset = 0; offset < references; ++offset) {
+-        if (!ValidPageChain(owner, candidate.mapping_slot,
+-                            (first_page + offset) * CodeGranule, first_index)) {
+-          Poison();
+-          return false;
+-        }
+-      }
+-      total_references += references;
+-      staged[unique_count++] = candidate;
+-    }
+-
+-    uint64_t next_index = first_index;
+-    for (size_t range_index = 0; range_index < unique_count;
+-         ++range_index) {
+-      const auto& candidate = staged[range_index];
+-      const size_t first_page = candidate.begin / CodeGranule;
+-      const size_t last_page = (candidate.end - 1) / CodeGranule;
+-      for (size_t page = first_page; page <= last_page; ++page) {
+-        auto& block = blocks_[next_index++];
+-        block.begin = candidate.begin;
+-        block.end = candidate.end;
+-        block.page_address = page * CodeGranule;
+-        block.mapping_generation = candidate.mapping_generation;
+-        block.mapping_slot = candidate.mapping_slot;
+-        block.next = 0;
+-      }
+-    }
+-
+-    next_index = first_index;
+-    for (size_t range_index = 0; range_index < unique_count;
+-         ++range_index) {
+-      const auto& candidate = staged[range_index];
+-      const size_t first_page = candidate.begin / CodeGranule;
+-      const size_t last_page = (candidate.end - 1) / CodeGranule;
+-      for (size_t page = first_page; page <= last_page; ++page) {
+-        auto& block = blocks_[next_index];
+-        auto& bucket = PageHead(mappings_[candidate.mapping_slot],
+-                                page * CodeGranule);
+-        block.next = bucket.load(std::memory_order_acquire);
+-        bucket.store(static_cast<uint32_t>(next_index + 1),
+-                     std::memory_order_release);
+-        ++next_index;
+-      }
+-    }
+-    block_count_.store(first_index + total_references,
+-                       std::memory_order_release);
+-    published_block_count_.fetch_add(unique_count, std::memory_order_release);
++      uint32_t cursor = BucketHead(owner, candidate.bucket_index).load(std::memory_order_acquire);
++      bool duplicate{};
++      while (cursor != 0) {
++        const size_t i = cursor - 1;
++        if (i >= first || i >= BlockSlotCount) { Poison(); return false; }
++        const auto& old = blocks_[i];
++        if (old.mapping_generation != candidate.mapping_generation || old.mapping_slot != candidate.mapping_slot ||
++            old.bucket_index != candidate.bucket_index || old.next >= cursor) { Poison(); return false; }
++        if (old.begin == candidate.begin && old.end == candidate.end) { duplicate = true; break; }
++        cursor = old.next;
++      }
++      if (duplicate) continue;
++      const size_t pages = (candidate.end - 1) / CodeGranule - candidate.begin / CodeGranule + 1;
++      if (pages > MaximumBlockPages || unique >= BlockSlotCount - first) return false;
++      staged[unique++] = candidate;
++    }
++    // Initialize every record before making the first record reachable. The
++    // release head stores serialize each immutable per-bucket linked list.
++    for (size_t r = 0; r < unique; ++r) blocks_[first + r] = staged[r];
++    for (size_t r = 0; r < unique; ++r) {
++      auto& block = blocks_[first + r];
++      auto& owner = mappings_[block.mapping_slot];
++      auto& head = BucketHead(owner, block.bucket_index);
++      block.next = head.load(std::memory_order_relaxed);
++      owner.populated_levels.fetch_or(BucketLevelBit(owner, block.bucket_index), std::memory_order_release);
++      head.store(static_cast<uint32_t>(first + r + 1), std::memory_order_release);
++    }
++    block_count_.store(first + unique, std::memory_order_release);
++    published_block_count_.fetch_add(unique, std::memory_order_release);
+     return true;
+   }
+ 
+@@ -597,7 +447,8 @@
+           target->pins.load(std::memory_order_seq_cst) == 0) {
+         for (auto& mapping : mappings_) {
+           if (mapping.block_pages) {
+-            for (size_t page = 0; page < mapping.size / CodeGranule; ++page) {
++            mapping.populated_levels.store(0, std::memory_order_relaxed);
++            for (size_t page = 0; page < 2 * mapping.bucket_leaf_count; ++page) {
+               mapping.block_pages[page].store(0, std::memory_order_relaxed);
+             }
+           }
+@@ -612,9 +463,11 @@
+           }
+           auto& replacement = blocks_[new_count];
+           replacement = old;
+-          auto& bucket = PageHead(mappings_[replacement.mapping_slot],
+-                                  replacement.page_address);
++          auto& bucket = BucketHead(mappings_[replacement.mapping_slot],
++                                    replacement.bucket_index);
+           replacement.next = bucket.load(std::memory_order_relaxed);
++          auto& owner = mappings_[replacement.mapping_slot];
++          owner.populated_levels.fetch_or(BucketLevelBit(owner, replacement.bucket_index), std::memory_order_relaxed);
+           bucket.store(static_cast<uint32_t>(new_count + 1),
+                        std::memory_order_relaxed);
+           ++new_count;
+@@ -654,41 +507,36 @@
+     return false;
+   }
+ 
+-  std::optional<PublishedBlock> Find(const Reader& reader,
+-                                      uintptr_t host_pc) const noexcept {
+-    if (!reader.active()) {
+-      return std::nullopt;
+-    }
+-    for (uint32_t slot_index = 0; slot_index < mappings_.size(); ++slot_index) {
+-      const auto& mapping = mappings_[slot_index];
+-      // Reader and the SC retirement gate keep fields and page storage alive
+-      // after observing Live. Test containment before forming the page index.
+-      if (mapping.state.load(std::memory_order_seq_cst) !=
+-              static_cast<uint32_t>(SlotState::Live) ||
+-          host_pc < mapping.base || host_pc - mapping.base >= mapping.size) {
+-        continue;
+-      }
+-      uint32_t reference =
+-          PageHead(mapping, host_pc).load(std::memory_order_acquire);
+-      size_t traversed{};
+-      while (reference != 0 && traversed < BlockSlotCount) {
+-        const size_t index = reference - 1;
+-        if (index >= BlockSlotCount) {
+-          return std::nullopt;
++  std::optional<PublishedBlock> Find(const Reader& reader, uintptr_t host_pc) const noexcept {
++    if (!reader.active()) return std::nullopt;
++    for (uint32_t m = 0; m < mappings_.size(); ++m) {
++      const auto& mapping = mappings_[m];
++      if (mapping.state.load(std::memory_order_seq_cst) != uint32_t(SlotState::Live) ||
++          host_pc < mapping.base || host_pc - mapping.base >= mapping.size) continue;
++      // A block containing this PC must be in one ancestor bucket. Choose the
++      // latest surviving publication across all ancestors, not the first hit.
++      uint32_t best{};
++      const size_t leaf = mapping.bucket_leaf_count + (host_pc - mapping.base) / CodeGranule;
++      uint64_t levels = mapping.populated_levels.load(std::memory_order_acquire);
++      while (levels != 0) {
++        const size_t bucket = leaf >> std::countr_zero(levels);
++        levels &= levels - 1;
++        uint32_t ref = BucketHead(mapping, bucket).load(std::memory_order_acquire);
++        while (ref > best) {
++          const size_t index = ref - 1;
++          if (index >= BlockSlotCount) return std::nullopt;
++          const auto& block = blocks_[index];
++          if (block.mapping_slot != m || block.mapping_generation != mapping.generation ||
++              block.bucket_index != bucket || block.next >= ref) return std::nullopt;
++          if (host_pc >= block.begin && host_pc < block.end) { best = ref; break; }
++          ref = block.next;
+         }
+-        const auto& block = blocks_[index];
+-        if (block.mapping_slot != slot_index ||
+-            block.mapping_generation != mapping.generation) {
+-          return std::nullopt;
+-        }
+-        if (host_pc >= block.begin && host_pc < block.end) {
+-          RangeLease lease{&mapping, mapping.generation};
+-          if (PublishedInterval(lease, block.begin, block.end - block.begin)) {
+-            return PublishedBlock{block.begin, block.end, lease};
+-          }
+-        }
+-        reference = block.next;
+-        ++traversed;
++      }
++      if (best != 0) {
++        const auto& block = blocks_[best - 1];
++        RangeLease lease{&mapping, mapping.generation};
++        if (PublishedInterval(lease, block.begin, block.end - block.begin))
++          return PublishedBlock{block.begin, block.end, lease};
+       }
+       return std::nullopt;
+     }
+@@ -880,31 +728,19 @@
+     return true;
+   }
+ 
+-  static std::atomic<uint32_t>& PageHead(const MappingSlot& mapping,
+-                                         uintptr_t address) noexcept {
+-    return mapping.block_pages[(address - mapping.base) / CodeGranule];
+-  }
+-
+-  bool ValidPageChain(const MappingSlot& mapping, uint32_t mapping_slot,
+-                      uintptr_t page_address, uint64_t count) const noexcept {
+-    uint32_t reference =
+-        PageHead(mapping, page_address).load(std::memory_order_acquire);
+-    size_t traversed{};
+-    while (reference != 0 && traversed < count) {
+-      const size_t index = reference - 1;
+-      if (index >= count || index >= BlockSlotCount) {
+-        return false;
+-      }
+-      const auto& block = blocks_[index];
+-      if (block.mapping_slot != mapping_slot ||
+-          block.mapping_generation != mapping.generation ||
+-          block.page_address != page_address) {
+-        return false;
+-      }
+-      reference = block.next;
+-      ++traversed;
+-    }
+-    return reference == 0;
++  static std::atomic<uint32_t>& BucketHead(const MappingSlot& mapping, size_t bucket) noexcept {
++    return mapping.block_pages[bucket];
++  }
++
++  static uint64_t BucketLevelBit(const MappingSlot& mapping, size_t bucket) noexcept {
++    return uint64_t{1} << (std::bit_width(mapping.bucket_leaf_count) - std::bit_width(bucket));
++  }
++
++  static size_t BlockBucket(const MappingSlot& mapping, uintptr_t begin, uintptr_t end) noexcept {
++    size_t first = mapping.bucket_leaf_count + (begin - mapping.base) / CodeGranule;
++    size_t last = mapping.bucket_leaf_count + (end - 1 - mapping.base) / CodeGranule;
++    while (first != last) { first >>= 1; last >>= 1; }
++    return first;
+   }
+ 
+   bool PublishedByMapping(const MappingSlot& mapping, uintptr_t begin,
+--- a/tests/executable_registry_tests.cpp
++++ b/tests/executable_registry_tests.cpp
+@@ -5,6 +5,9 @@
+ #include <atomic>
+ #include <cstdlib>
+ #include <iostream>
++#include <cstdio>
++#include <random>
++#include <vector>
+ #include <thread>
+ 
+ namespace {
+@@ -473,7 +476,141 @@
+ 
+ }  // namespace
+ 
++namespace CompactIndexTests {
++#define CHECK(x) do{if(!(x)){std::fprintf(stderr,"FAIL %d: %s\n",__LINE__,#x);std::abort();}}while(0)
++using K=lsx4::fex2608::ExecutableRangeKind;
++constexpr uintptr_t BASE=0x5000000000ULL;
++constexpr size_t PAGE=4096;
++using R=lsx4::fex2608::ExecutableRegistry<4,128*1024*1024,PAGE,15,4096,8,8,4096>;
++
++void CapturedExtents() {
++ struct Fixture{uintptr_t base,begin,end;size_t bytes,pages;};
++ const Fixture fixtures[]={
++  {0x5ff6699000ULL,0x5ffa6373a0ULL,0x5ffa647b68ULL,67528,17},
++  {0x5bbee30000ULL,0x5bc18d87a0ULL,0x5bc19061d8ULL,186936,47}};
++ // Eight slots suffice even for the observed 47-page block: capacity is in
++ // native extents, not multiplied by the number of covered granules.
++ using Tiny=lsx4::fex2608::ExecutableRegistry<2,128*1024*1024,PAGE,15,8,8,8,4096>;
++ for(auto f:fixtures){
++  auto r=std::make_unique<Tiny>();
++  CHECK(f.begin+f.bytes==f.end);
++  CHECK((f.end-1)/PAGE-f.begin/PAGE+1==f.pages);
++  CHECK(r->Reserve(K::SharedJIT,(void*)f.base,128*1024*1024,PAGE));
++  CHECK(r->PublishRange(K::SharedJIT,(void*)f.base,f.end-f.base));
++  CHECK(r->PublishBlock(K::SharedJIT,(void*)f.begin,f.bytes));
++  CHECK(r->block_count_for_testing()==1);
++  CHECK(r->PublishBlock(K::SharedJIT,(void*)f.begin,f.bytes));
++  CHECK(r->block_count_for_testing()==1);
++  Tiny::Reader reader{*r};
++  for(uintptr_t pc=f.begin;pc<f.end;pc+=4){auto b=r->Find(reader,pc);CHECK(b&&b->begin==f.begin&&b->end==f.end);}
++  CHECK(!r->Find(reader,f.begin-4));CHECK(!r->Find(reader,f.end));
++ }
++ std::puts("captured Orc17/Buildest47 pages each consumes one immutable extent PASS");
++}
++
++void CompactWithSurvivingPin() {
++ auto r=std::make_unique<R>();const uintptr_t b=BASE+32*PAGE;const size_t span=13*PAGE;
++ for(auto base:{BASE,b}){
++  CHECK(r->Reserve(K::PersistentCache,(void*)base,span,PAGE));
++  CHECK(r->PublishRange(K::PersistentCache,(void*)base,span));
++ }
++ CHECK(r->PublishBlock(K::PersistentCache,(void*)BASE,PAGE));
++ std::vector<std::pair<uintptr_t,size_t>> ranges={
++  {b,span},{b+4*PAGE-4,8},{b+3*PAGE,6*PAGE},{b+4*PAGE-4,16},
++  {b+2*PAGE,2*PAGE},{b+span-4,4}};
++ for(auto [begin,size]:ranges)CHECK(r->PublishBlock(K::PersistentCache,(void*)begin,size));
++ R::PinnedBlock pin;uint64_t generation{};
++ {R::Reader reader{*r};auto f=r->Find(reader,b+4*PAGE);CHECK(f);
++  auto p=r->TryPin(reader,*f);CHECK(p);pin=*p;generation=pin.lease.generation;}
++ const auto count=r->block_count_for_testing();
++ CHECK(r->BeginRetire(K::PersistentCache,(void*)BASE,span));
++ CHECK(r->FinishRetire(K::PersistentCache,(void*)BASE,span,true));
++ CHECK(r->block_count_for_testing()==count-1);
++ CHECK(r->PinnedKind(pin)==K::PersistentCache);
++ CHECK(r->PublishedInterval(pin.lease,pin.begin,pin.end-pin.begin));
++ for(uintptr_t pc=b;pc<b+span;pc+=4){
++  R::Reader reader{*r};auto f=r->Find(reader,pc);CHECK(f);
++  for(auto it=ranges.rbegin();it!=ranges.rend();++it){
++   if(pc>=it->first&&pc-it->first<it->second){CHECK(f->begin==it->first&&f->end==it->first+it->second);break;}
++  }
++ }
++ auto stale=pin.lease;r->ReleasePin(&pin);
++ CHECK(r->BeginRetire(K::PersistentCache,(void*)b,span));
++ CHECK(r->FinishRetire(K::PersistentCache,(void*)b,span,true));
++ CHECK(r->Reserve(K::PersistentCache,(void*)b,span,PAGE));
++ CHECK(r->PublishRange(K::PersistentCache,(void*)b,span));
++ CHECK(r->PublishBlock(K::PersistentCache,(void*)b,span));
++ {R::Reader reader{*r};auto f=r->Find(reader,b);CHECK(f&&f->lease.generation!=generation);
++  CHECK(!r->PublishedInterval(stale,b,span));}
++ std::puts("newest cross-level overlaps survive compaction; copied pin/generation handles remain safe PASS");
++}
++
++void ConcurrentPopulatedLevels() {
++ auto r=std::make_unique<R>();const size_t span=1024*PAGE;
++ CHECK(r->Reserve(K::PersistentCache,(void*)BASE,span,PAGE));
++ CHECK(r->PublishRange(K::PersistentCache,(void*)BASE,span));
++ std::atomic<unsigned> visible{};std::atomic<bool> finish{};std::atomic<unsigned> reads{};
++ std::thread thread([&]{
++  while(!finish.load(std::memory_order_acquire)){
++   unsigned n=visible.load(std::memory_order_acquire);if(!n)continue;
++   R::Reader reader{*r};auto f=r->Find(reader,BASE+((size_t{1}<<(n-1))*PAGE)-4);
++   CHECK(f);CHECK(f->begin<=BASE&&f->end>=BASE+((size_t{1}<<(n-1))*PAGE));++reads;
++  }
++ });
++ for(unsigned level=0;level<=10;++level){
++  CHECK(r->PublishBlock(K::PersistentCache,(void*)BASE,(size_t{1}<<level)*PAGE));
++  visible.store(level+1,std::memory_order_release);
++  const unsigned before=reads.load();while(reads.load()==before)std::this_thread::yield();
++ }
++ finish.store(true,std::memory_order_release);thread.join();CHECK(reads>0);
++ std::puts("concurrent first publication at every level is reader-visible after publication PASS");
++}
++
++void IntervalOracle() {
++ using Small=lsx4::fex2608::ExecutableRegistry<4,128*1024,4096,15,4096,8,8,32,4096>;
++ auto r=std::make_unique<Small>();constexpr size_t span=13*4096;
++ CHECK(!r->Reserve(K::PersistentCache,(void*)(BASE+1),span,4096));
++ CHECK(!r->Reserve(K::PersistentCache,(void*)BASE,span+1,4096));
++ CHECK(!r->Reserve(K::PersistentCache,(void*)BASE,256*1024,4096));
++ CHECK(!r->Reserve(K::PersistentCache,(void*)(UINTPTR_MAX-4095),8192,4096));
++ CHECK(r->Reserve(K::PersistentCache,(void*)BASE,span,4096));
++ CHECK(r->PublishRange(K::PersistentCache,(void*)BASE,span));
++ std::vector<std::pair<uintptr_t,size_t>> history;
++ auto add=[&](size_t off,size_t bytes){
++   CHECK(r->PublishBlock(K::PersistentCache,(void*)(BASE+off),bytes));
++   const auto item=std::pair<uintptr_t,size_t>{BASE+off,bytes};
++   for(auto p:history)if(p==item)return;
++   history.push_back(item);
++ };
++ add(0,span);add(4096-4,8);add(8192-4,8192+8);add(0,4096);add(span-4096,4096);
++ std::mt19937 random(11);
++ for(size_t i=0;i<600;++i){size_t start=(random()%(span/4))*4;size_t n=(1+random()%((span-start)/4))*4;add(start,n);}
++ auto count=r->block_count_for_testing();for(auto [b,n]:history)CHECK(r->PublishBlock(K::PersistentCache,(void*)b,n));
++ CHECK(r->block_count_for_testing()==count);
++ for(uintptr_t pc=BASE;pc<BASE+span+4;pc+=4){
++   Small::Reader reader{*r};auto f=r->Find(reader,pc);bool expected=false;
++   for(auto it=history.rbegin();it!=history.rend();++it)if(pc>=it->first&&pc-it->first<it->second){
++     CHECK(f&&f->begin==it->first&&f->end==it->first+it->second);expected=true;break;
++   }
++   CHECK(bool(f)==expected);
++ }
++ CHECK(r->BeginRetire(K::PersistentCache,(void*)BASE,span));CHECK(r->FinishRetire(K::PersistentCache,(void*)BASE,span,true));
++ CHECK(r->Reserve(K::PersistentCache,(void*)BASE,span,4096));CHECK(r->PublishRange(K::PersistentCache,(void*)BASE,span));
++ {Small::Reader reader{*r};CHECK(!r->Find(reader,BASE+4096));}
++ CHECK(r->PublishBlock(K::PersistentCache,(void*)BASE,span));
++ {Small::Reader reader{*r};auto f=r->Find(reader,BASE+span-1);CHECK(f&&f->begin==BASE&&f->end==BASE+span);}
++ std::printf("oracle nonpower13pages nested/newest/dedup/boundaries/generation reuse PASS\n");
++}
++
++#undef CHECK
++
++}  // namespace CompactIndexTests
++
+ int main() {
++  CompactIndexTests::CapturedExtents();
++  CompactIndexTests::CompactWithSurvivingPin();
++  CompactIndexTests::ConcurrentPopulatedLevels();
++  CompactIndexTests::IntervalOracle();
+   TestFailureSnapshots();
+   TestLocalRejectionDoesNotPoison();
+   TestCapacityFailureIsAtomic();

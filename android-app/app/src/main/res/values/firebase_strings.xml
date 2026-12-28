@@ -1,0 +1,10 @@
+<resources>
+    <string name="firebase_title">Error reports</string>
+    <string name="server_data_title">Data sharing</string>
+    <string name="firebase_diagnostics">Send error reports to Firebase Crashlytics</string>
+    <string name="firebase_diagnostics_hint">Helps diagnose launch and graphics errors.</string>
+    <string name="firebase_consent">Firebase Crashlytics error reporting is enabled by default unless you previously disabled it. Reports include game title ID, launch stage, device, GPU, driver, memory, safe error stacks and Firebase installation/session identifiers. Game files, screenshots, file paths and account details are not sent. You can disable reporting here or in Settings > Data sharing. See the privacy policy for Google Firebase processing.</string>
+    <string name="firebase_save">Continue</string>
+    <string name="firebase_not_now">Turn off</string>
+    <string name="firebase_privacy">Privacy policy</string>
+</resources>

@@ -15,11 +15,17 @@ def _read(relative: str) -> str:
     return (ROOT / relative).read_text(encoding="utf-8")
 
 
-def test_preflight_is_hard_bound_to_dedicated_vivo_and_sm8650_transports():
+def test_preflight_is_hard_bound_to_dedicated_vivo_sm8650_and_tecno_transports():
     assert "$DeviceId = '10AG263F1B001HM'" in PREFLIGHT
     assert "$dedicatedVivoDeviceId = '10AG263F1B001HM'" in PREFLIGHT
     assert "$dedicatedSm8650DeviceId = '65d16af6'" in PREFLIGHT
     assert "$isSm8650Transport = $AdbTarget -ceq $dedicatedSm8650DeviceId" in PREFLIGHT
+    assert "$dedicatedTecnoDeviceId = '106272537B100263'" in PREFLIGHT
+    assert "$isTecnoTransport = $AdbTarget -ceq $dedicatedTecnoDeviceId" in PREFLIGHT
+    tecno_branch = PREFLIGHT.split('if ($isTecnoTransport) {', 1)[1].split('} elseif', 1)[0]
+    assert '$expectedDeviceId = $dedicatedTecnoDeviceId' in tecno_branch
+    assert '$secondaryCpuPolicy = 7' in tecno_branch
+    assert 'Invoke-Adb' not in tecno_branch
     assert "$PSBoundParameters.ContainsKey('DeviceId')" in PREFLIGHT
     assert "$DeviceId -cne $expectedDeviceId" in PREFLIGHT
     assert "$reportedSerial -cne $expectedDeviceId" in PREFLIGHT
@@ -180,6 +186,16 @@ def test_installer_and_live_capture_use_cleanup_only():
     assert "$startProcessDeviceId" in capture
     assert "if ($DeviceId -match '\\s')" in capture
     assert "'-s', $startProcessDeviceId, 'exec-out', 'screencap'" in capture
+
+
+def test_installer_explicit_tcp_transport_keeps_physical_identity_gate():
+    assert '[string]$VivoTcpTarget' in INSTALLER
+    assert '$adbTarget -cne $VivoTcpTarget' in INSTALLER
+    assert '[string]::IsNullOrWhiteSpace($VivoTcpTarget)' in INSTALLER
+    assert '$transportOptions.VivoTcpTarget = $VivoTcpTarget' in INSTALLER
+    assert '$reportedSerial -cne $expectedDeviceId' in INSTALLER
+    assert INSTALLER.index('$reportedSerial -cne $expectedDeviceId') < INSTALLER.index('if ($SharedFileInstall)')
+    assert '-CleanupOnly @transportOptions' in INSTALLER
 
 
 def test_bloodborne_pmu_runs_full_before_launch_and_cleanup_before_measurement():

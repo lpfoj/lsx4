@@ -1,0 +1,16 @@
+<resources>
+    <string name="menu_render_cache">Games render cache</string>
+    <string name="cache_browser_back">Back</string>
+    <string name="cache_browser_summary">%1$d games · %2$s</string>
+    <string name="cache_browser_select">Select a game to see its cache</string>
+    <style name="GlassMenuTheme" parent="android:style/Theme.Material.Dialog.NoActionBar"><item name="android:windowIsTranslucent">true</item><item name="android:windowIsFloating">true</item><item name="android:windowNoTitle">true</item><item name="android:backgroundDimEnabled">false</item><item name="android:windowBackground">@android:color/transparent</item><item name="android:windowMinWidthMajor">0dp</item><item name="android:windowMinWidthMinor">0dp</item><item name="android:colorAccent">#9FCAFF</item></style>
+    <string name="menu_theme_preview">Preview: %1$s</string>
+    <string name="menu_fps_reading">FPS: %1$s · %2$s</string>
+    <string name="import_archive_extracting">Extracting %1$s…</string>
+    <string name="import_archive_success">Imported %1$s (%2$s), %3$d files, %4$s extracted from %5$s</string>
+    <string name="import_pkg_extracting">Extracting PKG/PFS…</string>
+    <string name="import_pkg_extracting_size">Extracting PKG/PFS %1$s…</string>
+    <string name="menu_themes_card">Themes</string>
+    <string name="report_game_settings">Game settings</string>
+    <string name="report_action">Submit result</string>
+</resources>

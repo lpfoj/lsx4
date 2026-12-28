@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="graphics_fsr_output_resolution">@string/graphics_upscaled_output_resolution</string>
+    <string name="game_preset_item">%1$s: %2$s</string>
+    <string name="game_preset_cpu">CPU · %1$s</string>
+</resources>

@@ -59,7 +59,6 @@ struct BackendKey {
 struct Ps5AudioBackend {
     BackendKey key{};
     AAudioStream* stream{};
-    std::mutex stream_mutex;
 
     ~Ps5AudioBackend() {
         if (stream != nullptr) {
@@ -190,38 +189,6 @@ public:
         Stop();
     }
 
-    void SetPaused(const bool paused) noexcept {
-
-        std::scoped_lock backend_lock{backend_mutex_};
-        if (paused_.load(std::memory_order_acquire) == paused) {
-            return;
-        }
-        if (paused) {
-            std::scoped_lock queue_lock{queue_mutex_};
-            paused_.store(true, std::memory_order_release);
-        }
-        for (const auto& weak : backends_) {
-            if (const auto backend = weak.lock()) {
-                std::scoped_lock stream_lock{backend->stream_mutex};
-                if (backend->stream) {
-                    const auto result = paused ? AAudioStream_requestPause(backend->stream)
-                                               : AAudioStream_requestStart(backend->stream);
-                    if (result != AAUDIO_OK) {
-                        std::fprintf(stderr, "PS5_AUDIO_PAUSE paused=%d error=%s\n",
-                                     paused ? 1 : 0, AAudio_convertResultToText(result));
-                    }
-                }
-            }
-        }
-        if (!paused) {
-            {
-                std::scoped_lock queue_lock{queue_mutex_};
-                paused_.store(false, std::memory_order_release);
-            }
-            queue_cv_.notify_all();
-        }
-    }
-
     [[nodiscard]] Ps5AudioPortHandle OpenPort(
         const Ps5AudioPortConfig& config) {
         if (config.buffer_frames == 0u ||
@@ -289,9 +256,6 @@ public:
                     return {};
                 }
                 backends_.push_back(backend);
-                if (paused_.load(std::memory_order_acquire)) {
-                    (void)AAudioStream_requestPause(backend->stream);
-                }
             }
         }
 
@@ -513,7 +477,7 @@ private:
         return mixed_ports;
     }
 
-    [[nodiscard]] std::int32_t OutputBatch(
+    [[nodiscard]] static std::int32_t OutputBatch(
         const std::span<BatchItem> batch,
         std::uint64_t& write_finished_ns) {
         if (batch.empty() ||
@@ -523,25 +487,6 @@ private:
             return AAUDIO_ERROR_INVALID_STATE;
         }
         auto& backend = *batch.front().port->backend;
-        std::unique_lock stream_lock{backend.stream_mutex, std::defer_lock};
-        for (;;) {
-            if (paused_.load(std::memory_order_acquire)) {
-                std::unique_lock queue_lock{queue_mutex_};
-                queue_cv_.wait(queue_lock, [this] {
-                    return !paused_.load(std::memory_order_acquire) ||
-                           stopping_.load(std::memory_order_acquire);
-                });
-            }
-            if (stopping_.load(std::memory_order_acquire)) {
-                write_finished_ns = AudioMonotonicNanoseconds();
-                return 0;
-            }
-            stream_lock.lock();
-            if (!paused_.load(std::memory_order_acquire)) {
-                break;
-            }
-            stream_lock.unlock();
-        }
         const auto frames =
             batch.front().port->config.buffer_frames;
         const auto xrun_before = std::max<std::int32_t>(
@@ -603,8 +548,7 @@ private:
                 std::unique_lock queue_lock{queue_mutex_};
                 queue_cv_.wait(
                     queue_lock, stop, [this] {
-                        return !paused_.load(std::memory_order_acquire) &&
-                               !ready_ports_.empty();
+                        return !ready_ports_.empty();
                     });
             }
             if (stop.stop_requested()) {
@@ -710,10 +654,6 @@ private:
                 return;
             }
             worker_.request_stop();
-            {
-                std::scoped_lock queue_lock{queue_mutex_};
-                stopping_.store(true, std::memory_order_release);
-            }
             queue_cv_.notify_all();
             worker = std::move(worker_);
         }
@@ -728,8 +668,6 @@ private:
     std::mutex backend_mutex_;
     std::vector<std::weak_ptr<Ps5AudioBackend>> backends_;
     std::atomic<std::uint64_t> output_batches_{};
-    std::atomic_bool paused_{};
-    std::atomic_bool stopping_{};
 };
 
 Ps5AudioScheduler& AudioScheduler() {
@@ -737,10 +675,6 @@ Ps5AudioScheduler& AudioScheduler() {
     return scheduler;
 }
 
-}
-
-void SetPs5AudioSessionPaused(const bool paused) noexcept {
-    AudioScheduler().SetPaused(paused);
 }
 
 Ps5AudioPortHandle OpenPs5AudioPort(
@@ -764,8 +698,6 @@ bool QueuePs5AudioBuffer(
 #else
 
 struct Ps5AudioPort {};
-
-void SetPs5AudioSessionPaused(bool) noexcept {}
 
 Ps5AudioPortHandle OpenPs5AudioPort(
     const Ps5AudioPortConfig&) {

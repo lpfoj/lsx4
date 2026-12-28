@@ -1,0 +1,15 @@
+<resources>
+    <string name="bloggers_title">Блогеры и дополнительная информация</string>
+    <string name="bloggers_intro">Здесь можно найти дополнительный опыт взаимодействия с эмулятором, чем сэкономите время на тестировании части игр, а также ознакомиться с другими сообществами эмуляторов/тематическими блогерами. Распознавание упоминаний в интернете происходит автоматически, любой может обратиться с удалением из серверного списка</string>
+    <string name="bloggers_empty">Пока список пуст</string>
+    <string name="bloggers_ios_note">Этот список также дублируется в iOS-версии эмулятора.</string>
+    <string name="thanks_title">Спасибо</string>
+    <string name="thanks_intro">Поддержка, тестирование и другая помощь проекту. ko-fi.com/lsx</string>
+    <string name="thanks_empty">Пока никого</string>
+    <string name="thanks_refresh_failed">Не удалось обновить список. Попробуйте ещё раз.</string>
+    <string name="thanks_retry">Повторить</string>
+    <string name="thanks_ios_note">Список поддержавших также включён в iOS-версию эмулятора.</string>
+    <string name="thanks_crown_note">Пользователи с отметкой поддержки имеют корону в публичном профиле и отображаются первыми в списке пользователей.</string>
+    <string name="recognition_refreshing">Обновление списка</string>
+    <string name="game_launch_animation">Запуск игры</string>
+</resources>

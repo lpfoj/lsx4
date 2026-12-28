@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gold_promo_row">Поддержать разработчика</string>
+    <string name="gold_promo_title">Поддержать разработчика. Получить Gold версию</string>
+    <string name="gold_promo_thanks">По желанию укажите свой ник в Gold, чтобы после проверки попасть в общий раздел Thanks приложений Android и iOS.</string>
+    <string name="gold_promo_updates">Получение обновлений приложения одним из первых.</string>
+    <plurals name="gold_promo_themes">
+        <item quantity="one">%d дополнительная тема.</item>
+        <item quantity="few">%d дополнительные темы.</item>
+        <item quantity="many">%d дополнительных тем.</item>
+        <item quantity="other">%d дополнительной темы.</item>
+    </plurals>
+    <string name="gold_promo_platforms">Новые платформы.</string>
+    <string name="gold_promo_get">Получить Gold</string>
+</resources>

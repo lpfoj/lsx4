@@ -68,8 +68,9 @@ final class RemoteDiagnostics {
     }
 
     static boolean isConfigured() {
-        return BuildConfig.LSX4_DIAGNOSTICS_URL.startsWith("https://")
-                && !BuildConfig.LSX4_DIAGNOSTICS_UPLOAD_TOKEN.isEmpty();
+        return RemoteDiagnosticsPolicy.configured(BuildConfig.LSX4_LOCAL_DIAGNOSTICS,
+                BuildConfig.LSX4_DIAGNOSTICS_AUTO_UPLOAD, BuildConfig.LSX4_DIAGNOSTICS_URL,
+                BuildConfig.LSX4_DIAGNOSTICS_UPLOAD_TOKEN);
     }
 
     static boolean isEnabled(Context context) {
@@ -109,6 +110,7 @@ final class RemoteDiagnostics {
     static void setGameContext(String gamePath, String gamePlatform) {
         platform = gamePlatform == null ? "" : safe(gamePlatform, 16);
         titleId = findTitleId(gamePath);
+        LocalCrashDiagnostics.gameContext(titleId, platform);
     }
 
     static void requestImmediateUpload(Context context, Callback callback) {
@@ -491,6 +493,18 @@ final class RemoteDiagnostics {
         }
 
         UploadResult upload(File bundle, String reason) {
+            return uploadBundle(context, bundle, reason, installId, processName, sessionId);
+        }
+    }
+
+    static boolean uploadLocalBundle(Context context, File bundle, String reason) {
+        if (!BuildConfig.LSX4_DIAGNOSTICS_AUTO_UPLOAD || !isConfigured()) return false;
+        return uploadBundle(context, bundle, reason, installId(context),
+                currentProcessName(context), "local-crash-stream").success;
+    }
+
+    private static UploadResult uploadBundle(Context context, File bundle, String reason,
+            String installId, String processName, String sessionId) {
             if (!bundle.isFile() || bundle.length() <= 0) {
                 return new UploadResult(false, "Diagnostics bundle is empty");
             }
@@ -500,6 +514,7 @@ final class RemoteDiagnostics {
                         BuildConfig.LSX4_DIAGNOSTICS_URL).openConnection();
                 connection.setConnectTimeout(15_000);
                 connection.setReadTimeout(30_000);
+                connection.setInstanceFollowRedirects(false);
                 connection.setRequestMethod("POST");
                 connection.setDoOutput(true);
                 connection.setFixedLengthStreamingMode(bundle.length());
@@ -539,8 +554,6 @@ final class RemoteDiagnostics {
                 }
             }
         }
-    }
-
     private static JSONObject settingsJson(Context context) throws Exception {
         JSONObject output = new JSONObject();
         for (Map.Entry<String, ?> entry : SettingsActivity.prefs(context).getAll().entrySet()) {

@@ -1,0 +1,9 @@
+<resources>
+    <string name="ps5_implementation">PS5 实现</string>
+    <string name="ps5_reference_note">完整运行栈的内部对比。参考实现使用独立的 CPU/JIT、内存、图形、系统驱动和存档。不会修改 LSX4 设置。下方 CPU 选项仅适用于 LSX4。</string>
+    <string name="ps5_reference_resolution">参考实现渲染比例</string>
+    <string name="ps5_reference_async">参考实现异步着色器</string>
+    <string name="ps5_reference_extracted">参考实现需要包含 eboot.bin 的可读已解压游戏文件夹。请先导入或解压游戏。</string>
+    <string name="ps5_reference_failed">无法启动参考实现。未自动改用 LSX4。</string>
+    <string name="ps5_reference_exit">退出参考实现游戏？</string>
+</resources>

@@ -1,0 +1,34 @@
+<resources>
+    <string name="supporter_purchase_title">Soutenir l\'application</string>
+    <string name="supporter_offer_title">Débloquer 10 thèmes supplémentaires</string>
+    <string name="supporter_purchase_body">Soutenez le développement et obtenez les 10 thèmes supplémentaires, avec leur musique et leurs animations de lancement. Les fonctions principales restent disponibles sans cet achat.</string>
+    <string name="supporter_one_time">Achat unique • Sans abonnement</string>
+    <string name="supporter_name_label">Nom dans Thanks (facultatif)</string>
+    <string name="supporter_name_hint">Nom ou pseudonyme</string>
+    <string name="supporter_name_description">Si vous indiquez un nom, il apparaîtra publiquement dans Thanks après vérification de l\'achat. Laissez ce champ vide pour rester anonyme. Cela ne change pas l\'accès aux thèmes. Ne saisissez aucune information privée.</string>
+    <string name="supporter_terms_accept">J\'accepte les règles des noms publics</string>
+    <string name="supporter_terms_link">Règles des noms publics</string>
+    <string name="supporter_terms_title">Règles des noms publics</string>
+    <string name="supporter_terms_body">Utilisez un nom ou pseudonyme que vous avez le droit de publier. Les noms haineux, sexuels, menaçants ou harcelants, l\'usurpation d\'identité, les liens et les informations privées sont interdits. Les noms peuvent être signalés, masqués ou supprimés. L\'accès aux thèmes ne dépend pas de la publication de votre nom.</string>
+    <string name="supporter_buy">Continuer avec Google Play</string>
+    <string name="supporter_price">%1$s • paiement unique</string>
+    <string name="supporter_price_loading">Chargement du prix depuis Google Play…</string>
+    <string name="supporter_restore">Restaurer l\'achat</string>
+    <string name="supporter_unavailable">Achat indisponible pour le moment</string>
+    <string name="supporter_processing">Traitement…</string>
+    <string name="supporter_pending">Paiement en attente. Les thèmes seront débloqués après paiement et vérification.</string>
+    <string name="supporter_verifying">Vérification sécurisée de votre achat…</string>
+    <string name="supporter_success">Merci ! Les thèmes supplémentaires sont débloqués.</string>
+    <string name="supporter_retry">Vérification impossible pour le moment. Votre achat est conservé dans Google Play. Réessayez de restaurer l\'achat.</string>
+    <string name="supporter_canceled">Achat annulé. Aucun montant ne vous a été facturé.</string>
+    <string name="supporter_nothing_to_restore">Aucun achat de thèmes finalisé trouvé pour ce compte Google Play.</string>
+    <string name="supporter_invalid_name">40 lettres, chiffres, espaces, points, traits d\'union ou tirets bas au maximum. Aucun lien ni information privée.</string>
+    <string name="supporter_thanks_intro">Merci à toutes les personnes qui soutiennent le développement, les tests et la communauté.</string>
+    <string name="supporter_thanks_action">Soutenir l\'application et débloquer les thèmes</string>
+    <string name="supporter_owned">Les thèmes supplémentaires sont déjà débloqués</string>
+    <string name="supporter_locked">Inclus dans le pack de thèmes de soutien</string>
+    <string name="supporter_report">Signaler ce nom</string>
+    <string name="supporter_hide">Masquer ce nom sur cet appareil</string>
+    <string name="supporter_reported">Signalement envoyé. Merci.</string>
+    <string name="supporter_name_pending">Les thèmes sont débloqués. Votre nom est en attente de vérification.</string>
+</resources>

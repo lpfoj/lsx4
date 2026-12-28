@@ -104,8 +104,8 @@ printf 'FEX_TITLE_SMOKE_LAUNCHED title=%s wait=%s secondButton=%s\n' \
     "$title" "$warning_wait" "$second_button"
 
 sleep 2
-# Shader-heavy titles can wrap Android's log buffers long before the final
-# sample. Preserve activation/lifecycle evidence while it is still present.
+                                                                          
+                                                                           
 adb_device logcat -b all -d -v threadtime > "$output/logcat-boot.txt"
 sleep "$warning_wait"
 adb_device exec-out screencap -p > "$output/before-input.png"
@@ -117,9 +117,9 @@ case "$second_button" in
         adb_device shell 'input swipe 2903 1231 2903 1231 300' >/dev/null
         ;;
     circle)
-        # CUSA00368's first-boot city-skyline intro ignores Cross/Options.
-        # Circle is the title's native cutscene-skip control.  A long hold
-        # remains one edge-triggered press while spanning several guest polls.
+                                                                          
+                                                                          
+                                                                              
         adb_device shell 'input swipe 3050 1095 3050 1095 900' >/dev/null
         ;;
 esac

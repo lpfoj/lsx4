@@ -1,11 +1,26 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(lsx_runtime_bridge LANGUAGES CXX)
+project(lsx_runtime_bridge LANGUAGES C CXX)
 
+# Menu-only read-only diagnostics; never linked into either guest renderer/runtime.
 add_library(lsx_device_info SHARED device_info_probe.cpp)
 target_compile_features(lsx_device_info PRIVATE cxx_std_17)
 target_link_libraries(lsx_device_info PRIVATE EGL GLESv3 vulkan)
 
 include(FetchContent)
+
+FetchContent_Declare(lzma_sdk
+    URL https://github.com/ip7z/7zip/archive/refs/tags/26.05.tar.gz
+    URL_HASH SHA256=989c658cef4c13124ed1f4ff7330a6ce5ab22cefdbbc9daae9b2c110dde9a63b)
+FetchContent_MakeAvailable(lzma_sdk)
+set(DRIVER_SEVENZ_SOURCES
+    7zArcIn.c 7zBuf.c 7zBuf2.c 7zCrc.c 7zCrcOpt.c 7zDec.c 7zFile.c 7zStream.c
+    Bcj2.c Bra.c Bra86.c BraIA64.c CpuArch.c Delta.c Lzma2Dec.c LzmaDec.c Ppmd7.c Ppmd7Dec.c)
+list(TRANSFORM DRIVER_SEVENZ_SOURCES PREPEND "${lzma_sdk_SOURCE_DIR}/C/")
+add_library(lsx_driver_sevenz STATIC ${DRIVER_SEVENZ_SOURCES})
+set_target_properties(lsx_driver_sevenz PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_compile_definitions(lsx_driver_sevenz PRIVATE Z7_PPMD_SUPPORT)
+target_compile_options(lsx_driver_sevenz PRIVATE -fvisibility=hidden)
+target_include_directories(lsx_driver_sevenz PUBLIC "${lzma_sdk_SOURCE_DIR}/C")
 
 find_program(CARGO_EXECUTABLE cargo REQUIRED)
 get_filename_component(
@@ -86,10 +101,19 @@ add_library(
     SHARED
     runtime_bridge.cpp
     archive_bridge.cpp
+    driver_sevenz_bridge.cpp
     pkg_bridge.cpp
     ${UNRAR_SOURCES}
 )
 add_dependencies(lsx_runtime_bridge lsx4_pkg_extractor_rust_build)
+
+# Misaligned acquire/release accesses of FEX-translated guest code (UnalignedAccessGuard.java).
+add_library(
+    lsx4_unaligned_guard
+    SHARED
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../src/executor/android_unaligned_ordered_access.cpp
+)
+target_compile_features(lsx4_unaligned_guard PRIVATE cxx_std_17)
 target_compile_features(lsx_runtime_bridge PRIVATE cxx_std_17)
 target_compile_definitions(
     lsx_runtime_bridge
@@ -108,4 +132,4 @@ target_compile_options(
     -Wno-dangling-else
 )
 target_include_directories(lsx_runtime_bridge PRIVATE "${UNRAR_SOURCE_DIR}")
-target_link_libraries(lsx_runtime_bridge PRIVATE lsx4_pkg_extractor_rust android log dl m)
+target_link_libraries(lsx_runtime_bridge PRIVATE lsx4_pkg_extractor_rust lsx_driver_sevenz android log dl m)

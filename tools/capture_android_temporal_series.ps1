@@ -36,8 +36,8 @@ $performancePreflight = if ($DeviceProfile -eq 'PocoF7Pro') {
 if (-not (Test-Path -LiteralPath $performancePreflight -PathType Leaf)) {
     throw "Mandatory $DeviceProfile performance preflight not found: $performancePreflight"
 }
-# The capture target is intentionally already running. Remove/reject profilers
-# immediately before the series without treating LSX4's own load as pollution.
+                                                                              
+                                                                              
 if ($DeviceProfile -eq 'PocoF7Pro') {
     & $performancePreflight -AdbTarget $DeviceId -CleanupOnly
 } else {

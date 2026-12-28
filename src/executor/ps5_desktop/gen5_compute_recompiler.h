@@ -2,9 +2,15 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
+#include "gen5_vertex_fetch.h"
+#if defined(LSX4_PS5_DESKTOP_PATH)
+#include <memory>
+#include "gen5_shader_read_epoch.h"
+#endif
 
 namespace Lsx4::Ps5Desktop {
 
@@ -25,8 +31,10 @@ struct Gen5ComputeCompileRequest {
     std::array<std::uint32_t, 3> dispatch_threads{};
     std::uint32_t compute_thread_ids_num{};
     std::uint32_t compute_workgroup_register{};
+    std::uint32_t compute_lds_dwords{};
     bool compute_tg_size_en{};
     bool dispatch_thread_dimensions{};
+    std::optional<bool> shader_trap_enabled;
     std::array<std::uint32_t, 32> pixel_interpolator_settings{};
     std::array<std::uint8_t, 8> pixel_target_output_mode{};
     std::array<std::uint8_t, 8> pixel_target_export_mapping{
@@ -41,6 +49,8 @@ struct Gen5ComputeCompileRequest {
     bool pixel_sample_mask_export_enable{};
     bool pixel_early_z{};
     bool pixel_execute_on_noop{};
+    bool pixel_dual_source_blending{};
+    std::uint32_t pixel_alpha_blend_source{};
     std::uint32_t wave_size{64u};
     std::uint32_t user_data_base{};
     std::uint32_t user_data_count{64u};
@@ -48,6 +58,30 @@ struct Gen5ComputeCompileRequest {
     Gen5ShaderStage stage{Gen5ShaderStage::Compute};
     Gen5ReadMemory read_memory{};
     void* read_memory_context{};
+    Gen5VertexFetchInfo vertex_fetch;
+
+    std::vector<std::uint32_t>* rejected_loop_spirv{};
+
+    bool disable_shader_reuse{};
+#if defined(LSX4_PS5_DESKTOP_PATH)
+
+    bool optimize_spirv{};
+
+
+    bool sparse_shader_lookup{};
+
+    bool audit_shader_reuse{};
+
+    bool certified_vertex_program_identity{};
+
+
+
+    std::shared_ptr<const std::vector<std::uint32_t>>* immutable_spirv_output{};
+    std::shared_ptr<const std::vector<std::uint32_t>>* immutable_code_output{};
+    void* shader_read_epoch_context{};
+    Gen5ShaderReadEpochBegin begin_shader_read_epoch{};
+    Gen5ShaderReadEpochEnd end_shader_read_epoch{};
+#endif
 };
 
 struct Gen5BufferBinding {
@@ -72,6 +106,7 @@ struct Gen5ImageBinding {
     std::array<std::uint32_t, 8> descriptor{};
     std::uint32_t descriptor_dword_count{};
     std::uint32_t resource_kind{};
+    bool depth_compare{};
     bool read{};
     bool written{};
     bool atomic{};
@@ -80,6 +115,7 @@ struct Gen5ImageBinding {
 struct Gen5SamplerBinding {
     std::array<std::uint32_t, 8> descriptor{};
     std::uint32_t descriptor_dword_count{};
+    bool depth_compare{};
 };
 
 struct Gen5AddressBinding {
@@ -98,6 +134,12 @@ struct Gen5DescriptorBinding {
 };
 
 struct Gen5ComputeProgramInfo {
+    bool reused_compilation{};
+#if defined(LSX4_PS5_DESKTOP_PATH)
+    bool optimized_spirv{};
+#endif
+    std::uint32_t compute_lds_bytes{};
+    Gen5VertexFetchInfo vertex_fetch;
     std::vector<Gen5BufferBinding> buffers;
     std::vector<Gen5ImageBinding> images;
     std::vector<Gen5SamplerBinding> samplers;
@@ -112,8 +154,11 @@ struct Gen5ComputeProgramInfo {
     std::uint32_t parameter_input_mask{};
     std::uint32_t parameter_output_mask{};
     std::uint32_t mrt_output_mask{};
+    bool dual_source_blending{};
+    std::uint32_t alpha_blend_source{};
     std::size_t address_count{};
     bool uses_fragment_coordinates{};
+    std::uint32_t per_vertex_input_mask{};
     bool simple_buffer_copy{};
     std::uint32_t copy_source_user_data{UINT32_MAX};
     std::uint32_t copy_destination_user_data{UINT32_MAX};

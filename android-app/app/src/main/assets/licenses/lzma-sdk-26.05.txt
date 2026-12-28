@@ -1,0 +1,7 @@
+LZMA SDK 26.05, Igor Pavlov, public domain.
+https://www.7-zip.org/sdk.html
+Source: https://github.com/ip7z/7zip/tree/b88c6bc09339de32f7d18bbab900686b244f42ba/C
+Source archive SHA-256: 989c658cef4c13124ed1f4ff7330a6ce5ab22cefdbbc9daae9b2c110dde9a63b
+
+The bounded driver archive importer uses the public-domain ANSI-C 7z decoder,
+including ARM64 BCJ filters. It is not linked into the PS4 or PS5 game cores.

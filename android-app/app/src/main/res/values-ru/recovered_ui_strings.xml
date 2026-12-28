@@ -1,0 +1,15 @@
+<resources>
+    <string name="menu_render_cache">Кэш рендеринга игр</string>
+    <string name="cache_browser_back">Назад</string>
+    <string name="cache_browser_summary">%1$d игр · %2$s</string>
+    <string name="cache_browser_select">Выберите игру, чтобы посмотреть её кэш</string>
+    <string name="menu_theme_preview">Предпросмотр: %1$s</string>
+    <string name="menu_fps_reading">FPS: %1$s · %2$s</string>
+    <string name="import_archive_extracting">Распаковка %1$s…</string>
+    <string name="import_archive_success">Импортирована %1$s (%2$s), %3$d файлов, %4$s распаковано из %5$s</string>
+    <string name="import_pkg_extracting">Распаковка PKG/PFS…</string>
+    <string name="import_pkg_extracting_size">Распаковка PKG/PFS %1$s…</string>
+    <string name="menu_themes_card">Темы</string>
+    <string name="report_game_settings">Настройки игры</string>
+    <string name="report_action">Отправить результат</string>
+</resources>

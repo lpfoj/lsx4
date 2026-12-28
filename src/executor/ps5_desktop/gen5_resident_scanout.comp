@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#version 450
+layout(local_size_x=128) in;
+layout(set=0,binding=0,std430) readonly buffer Source { uint words[]; } src;
+layout(set=0,binding=1,std430) writeonly buffer Destination { uint words[]; } dst;
+layout(push_constant) uniform Params {
+    uint width;uint height;uint macro_columns;uint table_word;uint format;
+} p;
+void main() {
+    uint x=gl_GlobalInvocationID.x,y=gl_WorkGroupID.y;
+    if(x>=p.width)return;
+    // CopyImageToBuffer produced tightly packed RAW native texels on this queue.
+    // No tiled guest snapshot, CPU readback, sampled conversion or sRGB decode.
+    uint pixel=src.words[y*p.width+x];
+    uint rgba;
+    if((p.format&2u)==0u) {
+        rgba=(p.format&1u)!=0u?pixel:
+            (pixel&0xff00ff00u)|((pixel&255u)<<16u)|((pixel>>16u)&255u);
+    } else {
+        uint lo=((pixel&1023u)*255u+511u)/1023u;
+        uint green=(((pixel>>10u)&1023u)*255u+511u)/1023u;
+        uint hi=(((pixel>>20u)&1023u)*255u+511u)/1023u;
+        rgba=((p.format&1u)!=0u?lo:hi)|(green<<8u)|
+            (((p.format&1u)!=0u?hi:lo)<<16u)|((pixel>>30u)*85u<<24u);
+    }
+    dst.words[y*p.width+x]=rgba;
+}

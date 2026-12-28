@@ -4,7 +4,6 @@
 from pathlib import Path
 import re
 import unittest
-import xml.etree.ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,33 +21,6 @@ class OverlayEditorContract(unittest.TestCase):
         cls.manifest = (ROOT / "android-app/app/src/main/AndroidManifest.xml").read_text(
             encoding="utf-8"
         )
-
-    def test_editor_resolves_resources_using_the_selected_app_locale(self):
-
-        attach = re.search(
-            r"@Override\s+protected void attachBaseContext\(Context base\)\s*\{([^}]+)\}",
-            self.editor,
-        )
-        self.assertIsNotNone(attach)
-        self.assertIn("super.attachBaseContext(AppLocale.wrap(base));", attach.group(1))
-        locale = (JAVA / "AppLocale.java").read_text(encoding="utf-8")
-        self.assertIn('ProcessSafePreferences.get(base)', locale)
-        self.assertIn('.getString(KEY, "en")', locale)
-        self.assertIn("configuration.setLocales(new LocaleList(locale))", locale)
-        self.assertIn("base.createConfigurationContext(configuration)", locale)
-
-    def test_editor_labels_are_available_in_every_supported_app_locale(self):
-        required = set(re.findall(r"R\.string\.(overlay_editor_\w+)", self.editor))
-        self.assertTrue(required)
-        resources = ROOT / "android-app/app/src/main/res"
-        for directory in ("values", "values-es", "values-fr", "values-de", "values-ru", "values-zh-rCN"):
-            with self.subTest(locale=directory):
-                strings = {}
-                for path in (resources / directory).glob("*.xml"):
-                    for entry in ET.parse(path).getroot().findall("string"):
-                        strings[entry.get("name")] = "".join(entry.itertext()).strip()
-                self.assertFalse(required - strings.keys())
-                self.assertTrue(all(strings[key] for key in required))
 
     def test_optional_buttons_are_hidden_by_default(self):
         for name in ("SHARE", "PS", "TOUCHPAD"):

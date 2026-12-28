@@ -1,0 +1,15 @@
+<resources>
+    <string name="bloggers_title">Blogueurs et informations complémentaires</string>
+    <string name="bloggers_intro">Vous trouverez ici d’autres retours d’utilisation de l’émulateur pour gagner du temps lors des tests de certains jeux, ainsi que d’autres communautés d’émulation et des créateurs spécialisés. Les mentions sur Internet sont détectées automatiquement. Toute personne peut demander son retrait de la liste du serveur.</string>
+    <string name="bloggers_empty">La liste est vide pour le moment</string>
+    <string name="bloggers_ios_note">Cette liste figure aussi dans la version iOS de l’émulateur.</string>
+    <string name="thanks_title">Merci</string>
+    <string name="thanks_intro">Soutiens, testeurs et contributeurs. ko-fi.com/lsx</string>
+    <string name="thanks_empty">Personne pour le moment</string>
+    <string name="thanks_refresh_failed">Impossible de mettre à jour la liste. Veuillez réessayer.</string>
+    <string name="thanks_retry">Réessayer</string>
+    <string name="thanks_ios_note">La liste des soutiens figure également dans la version iOS de l’émulateur.</string>
+    <string name="thanks_crown_note">Les utilisateurs marqués comme soutiens ont une couronne sur leur profil public et apparaissent en premier dans la liste des utilisateurs.</string>
+    <string name="recognition_refreshing">Mise à jour de la liste</string>
+    <string name="game_launch_animation">Lancement du jeu</string>
+</resources>

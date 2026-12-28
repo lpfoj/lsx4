@@ -30,6 +30,7 @@ public final class RuntimeBridge {
 
     static {
         System.loadLibrary("lsx_runtime_bridge");
+        UnalignedAccessGuard.ensure();
     }
 
     private RuntimeBridge() {
@@ -54,6 +55,12 @@ public final class RuntimeBridge {
 
     public static native int extractRarArchive(
             String archivePath, String destinationPath, long maximumBytes, int maximumFiles);
+    public static native int extractDriverRarArchive(
+            String archivePath, String destinationPath, long maximumBytes, int maximumFiles,
+            int dictionaryLimitKiB);
+    public static native int extractDriverSevenZipArchive(
+            String archivePath, String destinationPath, long maximumBytes, int maximumFiles,
+            int memoryLimitKiB);
     public static native String extractPs4Pkg(String packagePath, String destinationPath);
     public static native String extractPs4PkgFd(int packageFd, String destinationPath);
     public static native int initializePs5(String rootDir, String userId);
@@ -121,6 +128,9 @@ public final class RuntimeBridge {
 
     public static native int setRenderScalePercent(int percent);
     public static native long[] runtimeHudStats();
+
+
+    public static native long[] runtimeGameFrameStats();
     public static native long[] hostPmuStats();
     public static native String jitSelfTest();
     public static native int scanGame(String path);

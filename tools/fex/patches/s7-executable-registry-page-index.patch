@@ -1,0 +1,533 @@
+--- a/src/executable_registry.h
++++ b/src/executable_registry.h
+@@ -13,6 +13,7 @@
+ #include <new>
+ #include <optional>
+ #include <thread>
++#include <utility>
+ 
+ namespace lsx4::fex2608 {
+ 
+@@ -36,6 +37,7 @@
+   static_assert(MaximumRangeSize >= CodeGranule);
+   static_assert((CodeGranule & (CodeGranule - 1)) == 0);
+   static_assert(BlockSlotCount != 0 && BlockSlotCount <= UINT32_MAX - 1);
++  // Legacy hash dimensions remain template-compatible; page heads are exact.
+   static_assert(BlockBucketCount != 0 &&
+                 (BlockBucketCount & (BlockBucketCount - 1)) == 0);
+   static_assert(MaximumBlockBucketDepth != 0);
+@@ -61,6 +63,9 @@
+     size_t host_page_size{};
+     std::atomic<uintptr_t> shared_published_end{};
+     std::array<std::atomic<uint64_t>, kBitmapWords> published_pages{};
++    // The page offset within this mapping is an exact index. Unrelated
++    // mappings/pages must never compete for a bounded hash collision chain.
++    std::unique_ptr<std::atomic<uint32_t>[]> block_pages;
+   };
+ 
+   struct BlockSlot {
+@@ -73,6 +78,12 @@
+   };
+ 
+  public:
++  ExecutableRegistry() noexcept {
++    // Keep the large zero-filled arena in BSS. An atomic runtime store avoids
++    // constant-initializing the whole registry into a file-backed data segment.
++    next_generation_.store(1, std::memory_order_relaxed);
++  }
++
+   struct RangeLease {
+     const MappingSlot* slot{};
+     uint64_t generation{};
+@@ -139,6 +150,13 @@
+       return false;
+     }
+ 
++    const size_t page_count = size / CodeGranule;
++    std::unique_ptr<std::atomic<uint32_t>[]> block_pages{
++        new (std::nothrow) std::atomic<uint32_t>[page_count]{}};
++    if (!block_pages) {
++      return false;
++    }
++
+     std::lock_guard lock{writer_mutex_};
+     for (const auto& slot : mappings_) {
+       const auto state = static_cast<SlotState>(
+@@ -172,6 +190,7 @@
+       slot.base = address;
+       slot.size = size;
+       slot.host_page_size = host_page_size;
++      slot.block_pages = std::move(block_pages);
+       slot.shared_published_end.store(address, std::memory_order_relaxed);
+       slot.pins.store(0, std::memory_order_relaxed);
+       for (auto& word : slot.published_pages) {
+@@ -234,10 +253,8 @@
+       return false;
+     }
+ 
+-    // This is the normal demand-JIT path.  Do not route it through the batch
+-    // transaction below: the batch implementation allocates and zeroes a
+-    // BlockBucketCount-sized scratch array, which is roughly 1 MiB in the
+-    // production registry, for every compiled guest block.
++    // The normal demand-JIT path remains allocation-free. Batch publication
++    // stages its transaction separately; both paths use exact mapping pages.
+     std::lock_guard lock{writer_mutex_};
+     const uint64_t first_index =
+         block_count_.load(std::memory_order_relaxed);
+@@ -270,9 +287,10 @@
+       return false;
+     }
+ 
+-    uint32_t cursor = buckets_[Bucket(begin)].load(std::memory_order_acquire);
++    const auto& owner = mappings_[mapping_slot];
++    uint32_t cursor = PageHead(owner, begin).load(std::memory_order_acquire);
+     size_t depth{};
+-    while (cursor != 0 && depth < MaximumBlockBucketDepth) {
++    while (cursor != 0 && depth < BlockSlotCount) {
+       const size_t cursor_index = cursor - 1;
+       if (cursor_index >= first_index || cursor_index >= BlockSlotCount) {
+         Poison();
+@@ -298,34 +316,12 @@
+       return false;
+     }
+ 
+-    // Validate every target bucket before publishing anything.  Repeated
+-    // hashes are counted by rescanning the pages already considered.  Native
+-    // JIT blocks normally touch one page, so this stays allocation-free and
+-    // constant-time on the hot path while preserving all-or-nothing commits
+-    // for the rare multi-page block.
++    // Validate all existing page chains before exposing any new node. Total
++    // arena capacity, not collisions with unrelated pages, bounds admission.
+     for (uint64_t offset = 0; offset < references; ++offset) {
+-      const size_t bucket = Bucket((first_page + offset) * CodeGranule);
+-      size_t pending_for_bucket{};
+-      for (uint64_t previous = 0; previous < offset; ++previous) {
+-        if (Bucket((first_page + previous) * CodeGranule) == bucket) {
+-          ++pending_for_bucket;
+-        }
+-      }
+-      uint32_t bucket_cursor =
+-          buckets_[bucket].load(std::memory_order_acquire);
+-      size_t bucket_depth{};
+-      while (bucket_cursor != 0 &&
+-             bucket_depth < MaximumBlockBucketDepth) {
+-        const size_t cursor_index = bucket_cursor - 1;
+-        if (cursor_index >= first_index || cursor_index >= BlockSlotCount) {
+-          Poison();
+-          return false;
+-        }
+-        bucket_cursor = blocks_[cursor_index].next;
+-        ++bucket_depth;
+-      }
+-      if (bucket_cursor != 0 ||
+-          pending_for_bucket >= MaximumBlockBucketDepth - bucket_depth) {
++      if (!ValidPageChain(owner, mapping_slot,
++                          (first_page + offset) * CodeGranule, first_index)) {
++        Poison();
+         return false;
+       }
+     }
+@@ -339,7 +335,7 @@
+       block.page_address = page_address;
+       block.mapping_generation = mapping_generation;
+       block.mapping_slot = mapping_slot;
+-      auto& bucket = buckets_[Bucket(page_address)];
++      auto& bucket = PageHead(owner, page_address);
+       block.next = bucket.load(std::memory_order_acquire);
+       bucket.store(static_cast<uint32_t>(first_index + offset + 1),
+                    std::memory_order_release);
+@@ -369,9 +365,7 @@
+     }
+     std::unique_ptr<StagedBlock[]> staged{
+         new (std::nothrow) StagedBlock[count]};
+-    std::unique_ptr<uint32_t[]> bucket_additions{
+-        new (std::nothrow) uint32_t[BlockBucketCount]{}};
+-    if (!staged || !bucket_additions) {
++    if (!staged) {
+       return false;
+     }
+ 
+@@ -440,10 +434,11 @@
+       }
+ 
+       bool already_published{};
++      const auto& owner = mappings_[candidate.mapping_slot];
+       uint32_t cursor =
+-          buckets_[Bucket(candidate.begin)].load(std::memory_order_acquire);
++          PageHead(owner, candidate.begin).load(std::memory_order_acquire);
+       size_t depth{};
+-      while (cursor != 0 && depth < MaximumBlockBucketDepth) {
++      while (cursor != 0 && depth < BlockSlotCount) {
+         const size_t cursor_index = cursor - 1;
+         if (cursor_index >= first_index || cursor_index >= BlockSlotCount) {
+           Poison();
+@@ -475,40 +470,14 @@
+         return false;
+       }
+       for (uint64_t offset = 0; offset < references; ++offset) {
+-        const size_t bucket =
+-            Bucket((first_page + offset) * CodeGranule);
+-        if (bucket_additions[bucket] == UINT32_MAX) {
++        if (!ValidPageChain(owner, candidate.mapping_slot,
++                            (first_page + offset) * CodeGranule, first_index)) {
+           Poison();
+           return false;
+         }
+-        ++bucket_additions[bucket];
+       }
+       total_references += references;
+       staged[unique_count++] = candidate;
+-    }
+-
+-    for (size_t bucket_index = 0; bucket_index < BlockBucketCount;
+-         ++bucket_index) {
+-      if (bucket_additions[bucket_index] == 0) {
+-        continue;
+-      }
+-      uint32_t cursor =
+-          buckets_[bucket_index].load(std::memory_order_acquire);
+-      size_t depth{};
+-      while (cursor != 0 && depth < MaximumBlockBucketDepth) {
+-        const size_t cursor_index = cursor - 1;
+-        if (cursor_index >= first_index || cursor_index >= BlockSlotCount) {
+-          Poison();
+-          return false;
+-        }
+-        cursor = blocks_[cursor_index].next;
+-        ++depth;
+-      }
+-      if (cursor != 0 ||
+-          bucket_additions[bucket_index] >
+-              MaximumBlockBucketDepth - depth) {
+-        return false;
+-      }
+     }
+ 
+     uint64_t next_index = first_index;
+@@ -536,7 +505,8 @@
+       const size_t last_page = (candidate.end - 1) / CodeGranule;
+       for (size_t page = first_page; page <= last_page; ++page) {
+         auto& block = blocks_[next_index];
+-        auto& bucket = buckets_[Bucket(page * CodeGranule)];
++        auto& bucket = PageHead(mappings_[candidate.mapping_slot],
++                                page * CodeGranule);
+         block.next = bucket.load(std::memory_order_acquire);
+         bucket.store(static_cast<uint32_t>(next_index + 1),
+                      std::memory_order_release);
+@@ -563,8 +533,12 @@
+     for (;;) {
+       if (readers_.load(std::memory_order_seq_cst) == 0 &&
+           target->pins.load(std::memory_order_seq_cst) == 0) {
+-        for (auto& bucket : buckets_) {
+-          bucket.store(0, std::memory_order_relaxed);
++        for (auto& mapping : mappings_) {
++          if (mapping.block_pages) {
++            for (size_t page = 0; page < mapping.size / CodeGranule; ++page) {
++              mapping.block_pages[page].store(0, std::memory_order_relaxed);
++            }
++          }
+         }
+         const uint64_t old_count = std::min<uint64_t>(
+             block_count_.load(std::memory_order_relaxed), BlockSlotCount);
+@@ -576,7 +550,8 @@
+           }
+           auto& replacement = blocks_[new_count];
+           replacement = old;
+-          auto& bucket = buckets_[Bucket(replacement.page_address)];
++          auto& bucket = PageHead(mappings_[replacement.mapping_slot],
++                                  replacement.page_address);
+           replacement.next = bucket.load(std::memory_order_relaxed);
+           bucket.store(static_cast<uint32_t>(new_count + 1),
+                        std::memory_order_relaxed);
+@@ -601,6 +576,9 @@
+         continue;
+       }
+       if (unmapped) {
++        // BeginRetire drained readers/pins before removing this generation's
++        // nodes. New readers skip Retiring and cannot reach this allocation.
++        slot.block_pages.reset();
+         slot.state.store(static_cast<uint32_t>(SlotState::Empty),
+                          std::memory_order_release);
+         return true;
+@@ -615,36 +593,42 @@
+   }
+ 
+   std::optional<PublishedBlock> Find(const Reader& reader,
+-                                     uintptr_t host_pc) const noexcept {
++                                      uintptr_t host_pc) const noexcept {
+     if (!reader.active()) {
+       return std::nullopt;
+     }
+-    uint32_t reference =
+-        buckets_[Bucket(host_pc)].load(std::memory_order_acquire);
+-    size_t traversed{};
+-    while (reference != 0 && traversed < MaximumBlockBucketDepth) {
+-      const size_t index = reference - 1;
+-      if (index >= BlockSlotCount) {
+-        return std::nullopt;
+-      }
+-      const auto& block = blocks_[index];
+-      if (host_pc >= block.begin && host_pc < block.end) {
+-        if (block.mapping_slot >= mappings_.size()) {
++    for (uint32_t slot_index = 0; slot_index < mappings_.size(); ++slot_index) {
++      const auto& mapping = mappings_[slot_index];
++      // Reader and the SC retirement gate keep fields and page storage alive
++      // after observing Live. Test containment before forming the page index.
++      if (mapping.state.load(std::memory_order_seq_cst) !=
++              static_cast<uint32_t>(SlotState::Live) ||
++          host_pc < mapping.base || host_pc - mapping.base >= mapping.size) {
++        continue;
++      }
++      uint32_t reference =
++          PageHead(mapping, host_pc).load(std::memory_order_acquire);
++      size_t traversed{};
++      while (reference != 0 && traversed < BlockSlotCount) {
++        const size_t index = reference - 1;
++        if (index >= BlockSlotCount) {
+           return std::nullopt;
+         }
+-        const auto& mapping = mappings_[block.mapping_slot];
+-        if (mapping.state.load(std::memory_order_seq_cst) ==
+-                static_cast<uint32_t>(SlotState::Live) &&
+-            mapping.generation == block.mapping_generation) {
++        const auto& block = blocks_[index];
++        if (block.mapping_slot != slot_index ||
++            block.mapping_generation != mapping.generation) {
++          return std::nullopt;
++        }
++        if (host_pc >= block.begin && host_pc < block.end) {
+           RangeLease lease{&mapping, mapping.generation};
+-          if (PublishedInterval(lease, block.begin,
+-                                block.end - block.begin)) {
++          if (PublishedInterval(lease, block.begin, block.end - block.begin)) {
+             return PublishedBlock{block.begin, block.end, lease};
+           }
+         }
+-      }
+-      reference = block.next;
+-      ++traversed;
++        reference = block.next;
++        ++traversed;
++      }
++      return std::nullopt;
+     }
+     return std::nullopt;
+   }
+@@ -763,12 +747,31 @@
+     return true;
+   }
+ 
+-  static size_t Bucket(uintptr_t address) noexcept {
+-    uint64_t page = address / CodeGranule;
+-    page ^= page >> 33;
+-    page *= UINT64_C(0xff51afd7ed558ccd);
+-    page ^= page >> 33;
+-    return static_cast<size_t>(page) & (BlockBucketCount - 1);
++  static std::atomic<uint32_t>& PageHead(const MappingSlot& mapping,
++                                         uintptr_t address) noexcept {
++    return mapping.block_pages[(address - mapping.base) / CodeGranule];
++  }
++
++  bool ValidPageChain(const MappingSlot& mapping, uint32_t mapping_slot,
++                      uintptr_t page_address, uint64_t count) const noexcept {
++    uint32_t reference =
++        PageHead(mapping, page_address).load(std::memory_order_acquire);
++    size_t traversed{};
++    while (reference != 0 && traversed < count) {
++      const size_t index = reference - 1;
++      if (index >= count || index >= BlockSlotCount) {
++        return false;
++      }
++      const auto& block = blocks_[index];
++      if (block.mapping_slot != mapping_slot ||
++          block.mapping_generation != mapping.generation ||
++          block.page_address != page_address) {
++        return false;
++      }
++      reference = block.next;
++      ++traversed;
++    }
++    return reference == 0;
+   }
+ 
+   bool PublishedByMapping(const MappingSlot& mapping, uintptr_t begin,
+@@ -810,10 +813,10 @@
+   mutable std::mutex writer_mutex_{};
+   std::atomic<uint64_t> readers_{};
+   std::atomic<bool> compacting_{};
+-  std::atomic<uint64_t> next_generation_{1};
++  std::atomic<uint64_t> next_generation_{};
+   std::atomic<bool> poisoned_{};
+   std::array<BlockSlot, BlockSlotCount> blocks_{};
+-  std::array<std::atomic<uint32_t>, BlockBucketCount> buckets_{};
++
+   std::atomic<uint64_t> block_count_{};
+   std::atomic<uint64_t> published_block_count_{};
+ };
+--- a/tests/executable_registry_tests.cpp
++++ b/tests/executable_registry_tests.cpp
+@@ -19,8 +19,6 @@
+     4, 16 * kPage, kPage, 15, 32, 8, 8, 16, 1000000>;
+ using CapacityRegistry = lsx4::fex2608::ExecutableRegistry<
+     2, 8 * kPage, kPage, 15, 2, 8, 8, 8, 1000000>;
+-using DepthRegistry = lsx4::fex2608::ExecutableRegistry<
+-    2, 8 * kPage, kPage, 15, 16, 1, 3, 8, 1000000>;
+ 
+ [[noreturn]] void Fail(const char* message) {
+   std::cerr << "executable_registry_tests: " << message << '\n';
+@@ -127,38 +125,116 @@
+         "existing duplicate changed translation counter");
+ }
+ 
+-void TestBucketDepthFailureAndRecovery() {
+-  auto registry = std::make_unique<DepthRegistry>();
++void TestIndependentPagesAndDenseOverlaps() {
++  using DenseRegistry = lsx4::fex2608::ExecutableRegistry<
++      4, 16 * kPage, kPage, 15, 1024, 1, 3, 16, 1000000>;
++  auto registry = std::make_unique<DenseRegistry>();
+   PreparePersistent(registry.get(), kBase, 8 * kPage);
+-  for (size_t index = 0; index < 3; ++index) {
+-    Check(registry->PublishBlock(
+-              ExecutableRangeKind::PersistentCache,
+-              reinterpret_cast<void*>(kBase + index * kPage + 0x100), 0x40),
+-          "depth setup publish failed");
+-  }
+-  Check(!registry->PublishBlock(
+-            ExecutableRangeKind::PersistentCache,
+-            reinterpret_cast<void*>(kBase + 3 * kPage + 0x100), 0x40),
+-        "over-depth block accepted");
+-  Check(!registry->poisoned(), "depth admission poisoned registry");
+-  Check(registry->block_count_for_testing() == 3,
+-        "depth rejection partially committed");
+-  Check(HasBlock(registry.get(), kBase + 0x110, kBase + 0x100,
+-                 kBase + 0x140),
+-        "depth rejection damaged prior view");
++  // The old hash dimensions intentionally force every page into one bucket.
++  // Unrelated pages no longer consume each other's admission/lookup budget.
++  for (size_t index = 0; index < 8; ++index) {
++    Check(registry->PublishBlock(ExecutableRangeKind::PersistentCache,
++          reinterpret_cast<void*>(kBase + index * kPage + 0x100), 0x40),
++          "unrelated page rejected by legacy collision limit");
++  }
++  // Existing API permits distinct overlapping extents. Keep them all visible,
++  // including a chain longer than the former production 128-entry limit.
++  for (size_t index = 0; index < 160; ++index) {
++    Check(registry->PublishBlock(ExecutableRangeKind::PersistentCache,
++          reinterpret_cast<void*>(kBase + 0x800 + index * 4), 0x80),
++          "valid dense overlap rejected");
++  }
++  Check(HasBlock(registry.get(), kBase + 0x801, kBase + 0x800,
++                 kBase + 0x880), "oldest dense block not reachable");
++  Check(HasBlock(registry.get(), kBase + 0x800 + 159 * 4,
++                 kBase + 0x800 + 159 * 4, kBase + 0x880 + 159 * 4),
++        "newest overlapping extent missing");
++  const auto count = registry->block_count_for_testing();
++  const ExecutableBlockRange malformed_tail[] = {
++      {reinterpret_cast<void*>(kBase + 2 * kPage + 0x800), 0x80},
++      {reinterpret_cast<void*>(kBase + 8 * kPage), 0x80}};
++  Check(!registry->PublishBlocks(ExecutableRangeKind::PersistentCache,
++                                malformed_tail, 2),
++        "unmapped batch tail accepted");
++  Check(registry->block_count_for_testing() == count,
++        "unmapped batch tail partially committed");
++  Check(!HasBlock(registry.get(), kBase + 2 * kPage + 0x804,
++                 kBase + 2 * kPage + 0x800, kBase + 2 * kPage + 0x880),
++        "failed batch exposed valid prefix");
++  const ExecutableBlockRange duplicate[] = {
++      {reinterpret_cast<void*>(kBase + 0x800), 0x80},
++      {reinterpret_cast<void*>(kBase + 0x800), 0x80}};
++  Check(registry->PublishBlocks(ExecutableRangeKind::PersistentCache,
++                               duplicate, 2), "deep duplicate batch rejected");
++  Check(registry->block_count_for_testing() == count,
++        "deep duplicate consumed additional metadata");
++  {
++    DenseRegistry::Reader reader{*registry};
++    Check(!registry->Find(reader, kBase - 1), "underflow address accepted");
++    Check(!registry->Find(reader, kBase + 8 * kPage), "end address accepted");
++    Check(!registry->Find(reader, UINTPTR_MAX), "overflow address accepted");
++  }
+   Check(registry->BeginRetire(ExecutableRangeKind::PersistentCache,
+-                              reinterpret_cast<void*>(kBase), 8 * kPage),
+-        "retire after depth rejection failed");
++                               reinterpret_cast<void*>(kBase), 8 * kPage),
++        "dense mapping retirement failed");
+   Check(registry->FinishRetire(ExecutableRangeKind::PersistentCache,
+-                               reinterpret_cast<void*>(kBase), 8 * kPage,
+-                               true),
+-        "finish retire after depth rejection failed");
+-  PreparePersistent(registry.get(), kBase, 8 * kPage);
+-  Check(registry->PublishBlock(ExecutableRangeKind::PersistentCache,
+-                               reinterpret_cast<void*>(kBase + 0x100), 0x40),
+-        "valid publish after depth recovery failed");
+-  Check(registry->published_block_count() == 4,
+-        "translation counter did not stay monotonic across retirement");
++                               reinterpret_cast<void*>(kBase), 8 * kPage, true),
++        "dense mapping finish retirement failed");
++  Check(registry->block_count_for_testing() == 0,
++        "dense metadata survived retirement");
++  PreparePersistent(registry.get(), kBase, kPage);
++  Check(!HasBlock(registry.get(), kBase + 0x801, kBase + 0x800, kBase + 0x880),
++        "same-address new generation inherited old page head");
++  Check(registry->PublishBlock(ExecutableRangeKind::PersistentCache,
++                               reinterpret_cast<void*>(kBase + 0x800), 0x40),
++        "same-address new generation publish failed");
++}
++
++void TestProductionCollision129() {
++  using ProductionRegistry = lsx4::fex2608::ExecutableRegistry<
++      256, size_t{128} * 1024 * 1024, kPage, 15,
++      1048576, 262144, 128, 4096, 4096>;
++  auto registry = std::make_unique<ProductionRegistry>();
++  const uintptr_t pages[] = {UINT64_C(0x50000d7000),
++                            UINT64_C(0x5000245000),
++                            UINT64_C(0x5001f5c000)};
++  for (const auto page : pages) {
++    Check(registry->Reserve(ExecutableRangeKind::SharedJIT,
++                            reinterpret_cast<void*>(page), kPage, kPage),
++          "production mapping reserve failed");
++    for (size_t offset = 0; offset < kPage; offset += 64) {
++      Check(registry->PublishRange(ExecutableRangeKind::SharedJIT,
++                                   reinterpret_cast<void*>(page + offset), 64),
++            "production range publish failed");
++      Check(registry->PublishBlock(ExecutableRangeKind::SharedJIT,
++                                   reinterpret_cast<void*>(page + offset), 64),
++            "production valid collision block rejected");
++    }
++  }
++  Check(registry->published_block_count() == 192,
++        "production collision block count differs");
++  for (const auto page : pages) {
++    for (size_t offset = 0; offset < kPage; offset += 64) {
++      Check(HasBlock(registry.get(), page + offset + 4,
++                     page + offset, page + offset + 64),
++            "production collision lookup lost exact block");
++    }
++  }
++  Check(registry->BeginRetire(ExecutableRangeKind::SharedJIT,
++                               reinterpret_cast<void*>(pages[1]), kPage),
++        "production collision retire failed");
++  Check(registry->FinishRetire(ExecutableRangeKind::SharedJIT,
++                               reinterpret_cast<void*>(pages[1]), kPage, true),
++        "production collision unmap failed");
++  Check(registry->block_count_for_testing() == 128,
++        "compaction removed live unrelated page references");
++  Check(HasBlock(registry.get(), pages[2] + 4, pages[2], pages[2] + 64),
++        "compaction lost surviving generation/page");
++  Check(registry->Reserve(ExecutableRangeKind::SharedJIT,
++                          reinterpret_cast<void*>(pages[1]), kPage, kPage),
++        "production same-address reuse reserve failed");
++  Check(!HasBlock(registry.get(), pages[1] + 4, pages[1], pages[1] + 64),
++        "production same-address reuse exposed stale generation");
+ }
+ 
+ void TestPublishVsReader() {
+@@ -367,7 +443,8 @@
+   TestLocalRejectionDoesNotPoison();
+   TestCapacityFailureIsAtomic();
+   TestDuplicates();
+-  TestBucketDepthFailureAndRecovery();
++  TestIndependentPagesAndDenseOverlaps();
++  TestProductionCollision129();
+   TestPublishVsReader();
+   TestRetireVsReaderAndGenerationReuse();
+   TestRetireWaitsForDeferredPin();

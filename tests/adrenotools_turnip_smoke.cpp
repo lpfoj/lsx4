@@ -19,7 +19,7 @@ bool HasExtension(const std::vector<VkExtensionProperties>& extensions, const ch
     return false;
 }
 
-} // namespace
+}
 
 int main(int argc, char** argv) {
     if (argc != 4) {

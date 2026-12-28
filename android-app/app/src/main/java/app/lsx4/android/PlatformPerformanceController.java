@@ -107,7 +107,8 @@ final class PlatformPerformanceController {
     }
 
     static void start(Context context, boolean gameSurface) {
-        start(context, gameSurface, ProcessSafePreferences.get(context));
+        start(context, gameSurface, context.getSharedPreferences(
+                SettingsActivity.PREFS, Context.MODE_PRIVATE));
     }
 
     static void start(Context context, boolean gameSurface,

@@ -29,6 +29,7 @@
 #include "core/libraries/pad/pad.h"
 #include "core/libraries/piglet/piglet_android.h"
 #include "core/libraries/sysmodule/sysmodule.h"
+#include "core/libraries/sysmodule/sysmodule_internal.h"
 #include "core/libraries/system/systemservice.h"
 #include "core/libraries/system/userservice.h"
 #include "core/libraries/libs.h"
@@ -46,6 +47,7 @@
 #include "executor/cpu_tuning.h"
 #include "executor/android_performance_hint.h"
 #include "executor/fex_backend_loader.h"
+#include "executor/fex_idle_pause_signature.h"
 #include "executor/fex_fiber_hle_bridge.h"
 #include "executor/fex_hle_frame_lease_abi.h"
 #include "executor/guest_context_snapshot_abi.h"
@@ -80,6 +82,7 @@
 #include <cctype>
 #include <cerrno>
 #include <csignal>
+#include <dirent.h>
 #include <cstdarg>
 #include <cmath>
 #include <condition_variable>
@@ -742,75 +745,7 @@ alignas(64) std::array<ExecutorBox64GuestRegsSnapshot, kJitGcRegisterRootSlots>
 std::array<std::atomic<std::uint32_t>, kJitGcRegisterRootSlots>
     g_jit_gc_register_root_tids{};
 
-#ifdef __ANDROID__
-
-
-
-
-
-class RuntimeStatusMutex final {
-public:
-    void lock() {
-        const sigset_t previous = BlockSleepSignal();
-        try {
-            mutex.lock();
-        } catch (...) {
-            RestoreSignalMask(previous);
-            throw;
-        }
-        previous_signal_mask = previous;
-    }
-
-    bool try_lock() {
-        const sigset_t previous = BlockSleepSignal();
-        try {
-            if (mutex.try_lock()) {
-                previous_signal_mask = previous;
-                return true;
-            }
-        } catch (...) {
-            RestoreSignalMask(previous);
-            throw;
-        }
-        RestoreSignalMask(previous);
-        return false;
-    }
-
-    void unlock() noexcept {
-        const sigset_t previous = previous_signal_mask;
-        mutex.unlock();
-
-
-        RestoreSignalMask(previous);
-    }
-
-private:
-    static sigset_t BlockSleepSignal() {
-        sigset_t requested{};
-        sigset_t previous{};
-        sigemptyset(&requested);
-        sigaddset(&requested, SIGSLEEP);
-        const int error = pthread_sigmask(SIG_BLOCK, &requested, &previous);
-        if (error != 0) {
-            throw std::system_error(error, std::generic_category(), "block runtime pause signal");
-        }
-        return previous;
-    }
-
-    static void RestoreSignalMask(const sigset_t& previous) noexcept {
-        if (pthread_sigmask(SIG_SETMASK, &previous, nullptr) != 0) {
-            std::terminate();
-        }
-    }
-
-    std::mutex mutex;
-    inline static thread_local sigset_t previous_signal_mask{};
-};
-#else
-using RuntimeStatusMutex = std::mutex;
-#endif
-
-RuntimeStatusMutex g_lock;
+std::mutex g_lock;
 std::string g_root;
 std::array<char, 16> g_active_title_id{"unknown"};
 std::string g_status = R"({"state":"created","core":"lsx4-native"})";
@@ -1039,6 +974,14 @@ bool RuntimeGuestJitRequestedOrActive() {
 extern "C" int executor_lsx4_android_runtime_jit_active() {
     return RuntimeGuestJitActive() ? 1 : 0;
 }
+
+#if !defined(LSX4_PS5_DESKTOP_PATH)
+
+
+extern "C" int executor_lsx4_android_runtime_fex_selected() {
+    return RuntimeGuestFexActive() ? 1 : 0;
+}
+#endif
 
 extern "C" int executor_lsx4_android_fault_signal_owner() {
     const FaultSignalOwner owner = g_fault_signal_owner.load(std::memory_order_acquire);
@@ -3736,7 +3679,11 @@ extern "C" bool ExecutorJitReadGuestBytes(const std::uint64_t address, void* dst
         return Lsx4::Translation::ReadProcessGuestMemory(
             host_address, reinterpret_cast<void*>(host_destination), size);
     }
-    return false;
+
+
+
+    return Executor::Fex::ReadCurrentCallbackScratch(
+        host_address, reinterpret_cast<void*>(host_destination), size);
 }
 
 extern "C" bool ExecutorJitReadGuestBytesStable(const std::uint64_t address, void* dst,
@@ -11263,6 +11210,75 @@ struct ExecutorFexGuestMemoryLease final {
     }
 };
 
+static int32_t ExecutorFexAcquireHostMmapLease(
+    Core::MemoryManager& memory, const VAddr address, const u64 size,
+    const std::uint32_t access_flags, std::uint64_t* const lease_token) {
+
+
+    if (!ExecutorFexLeaseAllowsDeferredWrite(access_flags)) {
+        return LSX4_FEX_STATUS_NOT_FOUND;
+    }
+    const bool read = (access_flags & LSX4_FEX_GUEST_MEMORY_ACCESS_READ) != 0;
+    const bool write = (access_flags & LSX4_FEX_GUEST_MEMORY_ACCESS_WRITE) != 0;
+    const bool deferred = VideoCore::PageManager::FexDeferredWriteEpochEnabled();
+    const bool may_wait =
+        (access_flags & LSX4_FEX_GUEST_MEMORY_ACCESS_NO_EXECUTABLE_REGISTRY_PIN) != 0;
+    constexpr std::uint32_t MaxAttempts = 64;
+    for (std::uint32_t attempt = 0; attempt < MaxAttempts; ++attempt) {
+        auto lease = std::make_unique<ExecutorFexGuestMemoryLease>(
+            memory.AcquireSnapshotReadGuard(), address, size);
+        bool contended = false;
+        lease->external_stack_guard = Libraries::Kernel::AcquireHostMmapLease(
+            address, size, read, write, &contended, may_wait);
+        if (!lease->external_stack_guard.owns_lock()) {
+            lease.reset();
+            if (!contended) {
+                return LSX4_FEX_STATUS_NOT_FOUND;
+            }
+            if (attempt + 1 != MaxAttempts) {
+                std::this_thread::yield();
+                continue;
+            }
+            return LSX4_FEX_STATUS_BACKEND_FAILURE;
+        }
+
+
+        if (memory.SnapshotGpuTrackingActive(*lease->guard)) {
+            if (deferred) {
+                const bool ready = write
+                    ? VideoCore::PageManager::TryBeginFexDeferredBulkGuestWrite(
+                          address, size, read && write)
+                    : VideoCore::PageManager::IsFexGuestMemoryReadReady(address, size);
+                if (!ready) {
+
+                    lease.reset();
+                    if (attempt + 1 != MaxAttempts) {
+                        std::this_thread::yield();
+                        continue;
+                    }
+                    return LSX4_FEX_STATUS_BACKEND_FAILURE;
+                }
+            } else {
+                if (read) {
+                    VideoCore::PageManager::PrepareBulkGuestRead(address, size);
+                }
+                if (write &&
+                    !VideoCore::PageManager::TryBeginFastBulkGuestWrite(address, size)) {
+                    VideoCore::PageManager::PrepareBulkGuestWrite(address, size);
+                    VideoCore::PageManager::EnterBulkGuestWrite(address, size);
+                }
+            }
+            if (write) {
+                VideoCore::BeginBulkGuestWrite(address, size);
+                lease->bulk_write_active = true;
+            }
+        }
+        *lease_token = reinterpret_cast<std::uint64_t>(lease.release());
+        return LSX4_FEX_STATUS_OK;
+    }
+    return LSX4_FEX_STATUS_BACKEND_FAILURE;
+}
+
 int32_t ExecutorFexAcquireGuestMemoryLease(
     void*, const std::uint64_t guest_address, const std::uint64_t size,
     const std::uint32_t access_flags, std::uint64_t* const lease_token) {
@@ -11275,10 +11291,13 @@ int32_t ExecutorFexAcquireGuestMemoryLease(
         LSX4_FEX_GUEST_MEMORY_ACCESS_WRITE;
     constexpr std::uint32_t valid_flags =
         permission_flags |
-        LSX4_FEX_GUEST_MEMORY_ACCESS_NO_HOST_REENTRY;
+        LSX4_FEX_GUEST_MEMORY_ACCESS_NO_HOST_REENTRY |
+        LSX4_FEX_GUEST_MEMORY_ACCESS_NO_EXECUTABLE_REGISTRY_PIN;
     if (size == 0 || guest_address > std::numeric_limits<VAddr>::max() - size ||
         (access_flags & ~valid_flags) != 0 ||
-        (access_flags & permission_flags) == 0) {
+        (access_flags & permission_flags) == 0 ||
+        ((access_flags & LSX4_FEX_GUEST_MEMORY_ACCESS_NO_EXECUTABLE_REGISTRY_PIN) != 0 &&
+         !ExecutorFexLeaseAllowsDeferredWrite(access_flags))) {
         return LSX4_FEX_STATUS_INVALID_ARGUMENT;
     }
     Core::MemoryManager* const memory = Core::Memory::Instance();
@@ -11415,6 +11434,20 @@ int32_t ExecutorFexAcquireGuestMemoryLease(
             *lease_token = reinterpret_cast<std::uint64_t>(lease.release());
             return LSX4_FEX_STATUS_OK;
         }
+    }
+
+
+
+
+
+    try {
+        const auto host_status = ExecutorFexAcquireHostMmapLease(
+            *memory, guest_address, size, access_flags, lease_token);
+        if (host_status != LSX4_FEX_STATUS_NOT_FOUND) {
+            return host_status;
+        }
+    } catch (...) {
+        return LSX4_FEX_STATUS_BACKEND_FAILURE;
     }
 
 
@@ -13288,6 +13321,7 @@ bool PrewarmFexHleManifests(std::string& error) {
                   piglet_dlsym_count, ExpectedPigletDlsymTargets);
         return false;
     }
+    Libraries::SysModule::PrewarmAndroidOptionalModuleHleTargets();
     std::vector<Core::AeroLib::AndroidX64TypedHleTarget> targets;
     if (!Core::AeroLib::SnapshotAndroidX64TypedHleTargets(&targets, &error)) {
         NativeLog(ANDROID_LOG_ERROR,
@@ -14489,7 +14523,7 @@ static int ExecutorInstallMonoNameCacheBypass(void* seg_host, std::size_t seg_si
     if (std::memcmp(bytes + kOff, kPro, 4) != 0) {
         NativeLog(ANDROID_LOG_WARN,
                   "[EXECUTOR_MONO_NAMECACHE_BYPASS] signature mismatch @+0xB3440 got=%s (classname "
-                  "probe conflict?) — do not combine with -MonoClassNameTrace",
+                  "probe conflict?) вЂ” do not combine with -MonoClassNameTrace",
                   GuestBytesHexBestEffortLocked(reinterpret_cast<std::uint64_t>(bytes) + kOff, 4)
                       .c_str());
         return -3;
@@ -24101,7 +24135,7 @@ int RegisterBox64ModuleSegments(void* module_ptr) {
     return rc;
 }
 
-bool ProcessPendingLoadExecLocked(std::unique_lock<RuntimeStatusMutex>& lock,
+bool ProcessPendingLoadExecLocked(std::unique_lock<std::mutex>& lock,
                                   std::string previous_mapped_entry_info) {
     LoadExecRequestSnapshot request = SnapshotLoadExecRequest();
     if (!request.requested) {
@@ -26363,13 +26397,7 @@ bool EnsureMappedEntryModulePreload(std::string& error) {
     return true;
 }
 
-enum class GnmDriverPhysicalPlacement : std::uint8_t {
-    FirstFit,
-    HighTail,
-};
-
-bool EnsureMappedEntryGnmDriverBootstrap(
-    std::string& error, const GnmDriverPhysicalPlacement placement) {
+bool EnsureMappedEntryGnmDriverBootstrap(std::string& error) {
     static std::mutex gnm_mutex;
     static bool gnm_done = false;
     const std::lock_guard gnm_lock(gnm_mutex);
@@ -26385,15 +26413,8 @@ bool EnsureMappedEntryGnmDriverBootstrap(
         error = "direct-memory arena is too small for SceGnmDriver";
         return false;
     }
-    const u64 search_start =
-        placement == GnmDriverPhysicalPlacement::HighTail
-            ? Common::AlignDown(total_direct_size - GnmDriverDmemSize,
-                                GnmDriverDmemAlignment)
-            : 0;
-    const u64 search_end =
-        placement == GnmDriverPhysicalPlacement::HighTail
-            ? search_start + GnmDriverDmemSize
-            : total_direct_size;
+    constexpr u64 search_start = 0;
+    const u64 search_end = total_direct_size;
 
     s64 phys_addr = 0;
     const s32 alloc_result = Libraries::Kernel::sceKernelAllocateDirectMemory(
@@ -26403,8 +26424,7 @@ bool EnsureMappedEntryGnmDriverBootstrap(
               "[EXECUTOR_MAPPED_ENTRY_BOOTSTRAP] gnm_driver_alloc result=%d "
               "placement=%s searchStart=0x%llx searchEnd=0x%llx phys=0x%llx",
               alloc_result,
-              placement == GnmDriverPhysicalPlacement::HighTail ? "high-tail"
-                                                                 : "first-fit",
+              "first-fit",
               static_cast<unsigned long long>(search_start),
               static_cast<unsigned long long>(search_end),
               static_cast<unsigned long long>(phys_addr));
@@ -26422,12 +26442,6 @@ bool EnsureMappedEntryGnmDriverBootstrap(
                   release_result,
                   static_cast<unsigned long long>(phys_addr));
     };
-    if (placement == GnmDriverPhysicalPlacement::HighTail &&
-        static_cast<u64>(phys_addr) != search_start) {
-        release_failed_gnm_allocation();
-        error = "SceGnmDriver allocation escaped the requested high-tail slot";
-        return false;
-    }
 
     constexpr std::uintptr_t GnmDriverVirtualAddress = 0xfe0000000ULL;
     void* addr = reinterpret_cast<void*>(GnmDriverVirtualAddress);
@@ -26473,16 +26487,12 @@ bool EnsureMappedEntryProcessBootstrap(std::string& error) {
 
 
 
-    const bool preserve_deferred_guest_libc_first_fit =
-        RuntimeGuestFexActive() &&
-        g_fault_signal_owner.load(std::memory_order_acquire) !=
-            FaultSignalOwner::Fex &&
-        Core::AeroLib::ExecutorUseRealLibcAlloc();
-    const auto gnm_placement =
-        preserve_deferred_guest_libc_first_fit
-            ? GnmDriverPhysicalPlacement::HighTail
-            : GnmDriverPhysicalPlacement::FirstFit;
-    if (!EnsureMappedEntryGnmDriverBootstrap(error, gnm_placement)) {
+    const auto lifecycle_phase =
+        g_fex_bootstrap_lifecycle_phase.load(std::memory_order_acquire);
+    const bool defer_gnm_bootstrap = RuntimeGuestFexActive() &&
+        (lifecycle_phase == FexBootstrapLifecyclePhase::Collecting ||
+         lifecycle_phase == FexBootstrapLifecyclePhase::Deferred);
+    if (!defer_gnm_bootstrap && !EnsureMappedEntryGnmDriverBootstrap(error)) {
         PauseFexBootstrapLifecycleCollection("gnm-driver-bootstrap-failed");
         return false;
     }
@@ -29994,6 +30004,114 @@ void StartFexExactStoreWatchPoller() {
     }).detach();
 }
 
+
+
+
+bool EnableFexEventStreamPollFromMarker() {
+
+
+    ::unsetenv("LSX4_EXPERIMENT_EVENT_SPIN_PC");
+    if (g_guest_cpu_backend_launch_title_id == "CUSA00556" &&
+        Common::TitleScopedOptimizationMarkerEnabled(
+            g_guest_cpu_backend_launch_title_id, "run-enable-event-stream-idle-pause-ab")) {
+        const bool verified = Executor::Fex::IdlePause::Verify(
+            [](std::uint64_t pc, std::uint8_t* bytes, std::size_t size) {
+                return ExecutorJitReadGuestBytes(pc, bytes, size);
+            });
+        const bool configured = verified &&
+            ::setenv("LSX4_EXPERIMENT_EVENT_SPIN_PC", "800aaca3c", 1) == 0;
+        NativeLog(configured ? ANDROID_LOG_INFO : ANDROID_LOG_WARN,
+                  "[EXECUTOR_TLOU_IDLE_PAUSE] marker=1 signature=%d configured=%d "
+                  "pc=0x%llx requiresEvtstrm=1 diagnosticOnly=1",
+                  verified ? 1 : 0, configured ? 1 : 0,
+                  static_cast<unsigned long long>(Executor::Fex::IdlePause::PausePc));
+        return configured;
+    }
+    if (g_guest_cpu_backend_launch_title_id != "CUSA03173" ||
+        !Common::TitleScopedOptimizationMarkerEnabled(
+            g_guest_cpu_backend_launch_title_id, "run-enable-event-stream-poll-ab")) {
+        return false;
+    }
+    constexpr VAddr pc = 0x8021b8890ULL;
+    constexpr std::array<u8, 18> expected{
+        0x45, 0x3b, 0x27, 0x0f, 0x8e, 0x97, 0x00, 0x00, 0x00,
+        0x80, 0x3d, 0x91, 0xe3, 0x4e, 0x03, 0x00, 0x74, 0xee};
+    std::array<u8, expected.size()> actual{};
+
+
+    const bool readable = ExecutorJitReadGuestBytes(pc, actual.data(), actual.size());
+    const bool verified = readable && actual == expected;
+    const bool configured = verified &&
+        ::setenv("LSX4_EXPERIMENT_EVENT_SPIN_PC", "8021b8890", 1) == 0;
+    NativeLog(configured ? ANDROID_LOG_INFO : ANDROID_LOG_WARN,
+              "[EXECUTOR_EVENT_STREAM_POLL] marker=1 readable=%d signature=%d configured=%d pc=0x%llx requiresEvtstrm=1 firstBytes=%02x%02x%02x",
+              readable ? 1 : 0, verified ? 1 : 0, configured ? 1 : 0,
+              static_cast<unsigned long long>(pc), actual[0], actual[1], actual[2]);
+    return configured;
+}
+
+bool EnableFexDirtyPagesFromMarker() {
+    if (::access("/data/data/app.lsx4.android/files/lsx4-home/run-enable-jit-dirty-pages-ab",
+                 F_OK) != 0) {
+        return false;
+    }
+
+
+    if (::access("/data/data/app.lsx4.android/files/lsx4-home/run-diag-dirty-pages-jit-off-ab",
+                 F_OK) == 0) {
+        NativeLog(ANDROID_LOG_INFO, "[EXECUTOR_JIT_DIRTY_PAGES] marker=1 jitOff=1 (flag only)");
+        return false;
+    }
+    const bool cache_line_flags = Common::TitleScopedOptimizationMarkerEnabled(
+        g_guest_cpu_backend_launch_title_id, "run-enable-dirty-pages-cache-lines-ab");
+    const bool private_tables = g_guest_cpu_backend_launch_title_id == "CUSA03173" &&
+        Common::TitleScopedOptimizationMarkerEnabled(
+            g_guest_cpu_backend_launch_title_id, "run-enable-dirty-pages-private-tables-ab");
+    if (private_tables && cache_line_flags) return false;
+    const unsigned table_count = private_tables ? 32 : 1;
+    const unsigned stride_shift = cache_line_flags ? 6 : 0;
+    const std::size_t kTableBytes = (std::size_t{1} << (28 + stride_shift)) * table_count;
+    void* const table = mmap(nullptr, kTableBytes, PROT_READ | PROT_WRITE,
+                             MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    if (table == MAP_FAILED) {
+        NativeLog(ANDROID_LOG_ERROR, "[EXECUTOR_JIT_DIRTY_PAGES] marker=1 mmap failed errno=%d",
+                  errno);
+        return false;
+    }
+    const bool no_string_ops =
+        ::access("/data/data/app.lsx4.android/files/lsx4-home/run-diag-dirty-pages-no-stringops-ab",
+                 F_OK) == 0;
+    const bool no_skip_stack =
+        ::access("/data/data/app.lsx4.android/files/lsx4-home/run-diag-dirty-pages-no-skip-stack-ab",
+                 F_OK) == 0;
+    const bool configured = private_tables
+        ? Executor::Fex::ConfigureDirtyPagesV3(static_cast<std::uint8_t*>(table),
+              Executor::Fex::DirtyPagesEnableInstrumentation | Executor::Fex::DirtyPagesMarkStringOps,
+              table_count)
+        : cache_line_flags
+        ? Executor::Fex::ConfigureDirtyPagesV2(
+              static_cast<std::uint8_t*>(table),
+              Executor::Fex::DirtyPagesEnableInstrumentation | Executor::Fex::DirtyPagesMarkStringOps,
+              stride_shift)
+        : Executor::Fex::ConfigureDirtyPages(
+        static_cast<std::uint8_t*>(table),
+        Executor::Fex::DirtyPagesEnableInstrumentation |
+            (no_string_ops ? 0u : Executor::Fex::DirtyPagesMarkStringOps) |
+            (no_skip_stack ? 0u : Executor::Fex::DirtyPagesSkipStack));
+    if (configured) {
+        VideoCore::SetGuestDirtyPageTable(static_cast<u8*>(table), stride_shift, table_count);
+    } else {
+        munmap(table, kTableBytes);
+    }
+    NativeLog(configured ? ANDROID_LOG_INFO : ANDROID_LOG_WARN,
+              "[EXECUTOR_JIT_DIRTY_PAGES] marker=1 configured=%d table=%p bytes=%zu audit=%d stringOps=%d skipStack=%d strideShift=%u tableCount=%u",
+              configured ? 1 : 0, table, kTableBytes,
+              VideoCore::GuestDirtyPagesAuditEnabled() ? 1 : 0,
+              private_tables || cache_line_flags || !no_string_ops ? 1 : 0,
+              private_tables || cache_line_flags || no_skip_stack ? 0 : 1, stride_shift, table_count);
+    return configured;
+}
+
 bool EnableFexExactStoreWatchFromMarker() {
     if (!FexExactStoreWatchMarkerExists()) {
         return false;
@@ -30453,13 +30571,38 @@ int SetGuestCpuBackend(const int requested_backend, const char* const adapter_pa
     const bool cpu_fast_atomics =
         cpu_profile.atomics == Executor::CpuTuning::AtomicMode::Fast &&
         cpu_profile.accurate_cache_line_stores == 0;
+    const bool relax_memcpyset_only_marker = std::filesystem::is_regular_file(
+        root / "run-relax-memcpyset-tso-only-ab");
+    const bool relax_vector_only_marker = std::filesystem::is_regular_file(
+        root / "run-relax-vector-tso-only-ab");
     if (cpu_fast_atomics) {
-        preflight.configure_flags |=
-            LSX4_FEX_CONFIG_RELAX_VECTOR_TSO_AB |
-            LSX4_FEX_CONFIG_RELAX_MEMCPY_SET_TSO_AB;
+        if (relax_memcpyset_only_marker) {
+            preflight.configure_flags |= LSX4_FEX_CONFIG_RELAX_MEMCPY_SET_TSO_AB;
+        } else if (relax_vector_only_marker) {
+            preflight.configure_flags |= LSX4_FEX_CONFIG_RELAX_VECTOR_TSO_AB;
+        } else {
+            preflight.configure_flags |=
+                LSX4_FEX_CONFIG_RELAX_VECTOR_TSO_AB |
+                LSX4_FEX_CONFIG_RELAX_MEMCPY_SET_TSO_AB;
+        }
+    }
+
+
+    const bool relax_vector_strong_marker = std::filesystem::is_regular_file(
+        root / "run-relax-vector-tso-strong-ab");
+    if (!cpu_fast_atomics && relax_vector_strong_marker) {
+        preflight.configure_flags |= LSX4_FEX_CONFIG_RELAX_VECTOR_TSO_AB;
+    }
+
+    if (std::filesystem::is_regular_file(root / "run-enable-jit-dirty-pages-ab")) {
+        preflight.configure_flags |= LSX4_FEX_CONFIG_JIT_DIRTY_PAGES_AB;
     }
     const char* const memory_model_ab_mode =
-        cpu_fast_atomics ? "cpu-profile-fast" : "cpu-profile-strong";
+        !cpu_fast_atomics ? (relax_vector_strong_marker ? "cpu-profile-strong-vector-relaxed"
+                                                        : "cpu-profile-strong")
+        : relax_memcpyset_only_marker ? "cpu-profile-fast-memcpyset-only"
+        : relax_vector_only_marker ? "cpu-profile-fast-vector-only"
+                                   : "cpu-profile-fast";
     NativeLog(ANDROID_LOG_INFO,
               "[EXECUTOR_FEX_MEMORY_MODEL_AB] mode=%s flags=0x%x "
               "strongExpected=%d exactSm8650=%d requestedStable=%d",
@@ -30520,11 +30663,16 @@ int SetGuestCpuBackend(const int requested_backend, const char* const adapter_pa
 
 
 
+
+    constexpr const char* TerminalThunkDynamicRegElisionMarker =
+        "run-enable-fex-terminal-thunk-dynamic-reg-elision";
     const auto enable_terminal_thunk_dynamic_reg_elision_marker =
-        root / "run-enable-fex-terminal-thunk-dynamic-reg-elision";
+        root / "title-markers" / g_guest_cpu_backend_launch_title_id /
+        TerminalThunkDynamicRegElisionMarker;
     const bool terminal_thunk_dynamic_reg_elision_requested =
-        std::filesystem::is_regular_file(
-            enable_terminal_thunk_dynamic_reg_elision_marker);
+        g_guest_cpu_backend_launch_title_id == "CUSA03173" &&
+        Common::TitleScopedOptimizationMarkerEnabled(
+            g_guest_cpu_backend_launch_title_id, TerminalThunkDynamicRegElisionMarker);
     const bool preserve_terminal_thunk_dynamic_regs =
         !terminal_thunk_dynamic_reg_elision_requested;
     if (preserve_terminal_thunk_dynamic_regs) {
@@ -30534,9 +30682,10 @@ int SetGuestCpuBackend(const int requested_backend, const char* const adapter_pa
     NativeLog(
         ANDROID_LOG_INFO,
         "[EXECUTOR_FEX_TERMINAL_THUNK_DYNAMIC_REGS] preserve=%d elide=%d "
-        "scope=generic-safe-default source=%s marker=%s",
+        "scope=title-scoped-opt-in title=%s source=%s marker=%s",
         preserve_terminal_thunk_dynamic_regs ? 1 : 0,
         preserve_terminal_thunk_dynamic_regs ? 0 : 1,
+        g_guest_cpu_backend_launch_title_id.c_str(),
         terminal_thunk_dynamic_reg_elision_requested
             ? "explicit-experimental-opt-in"
             : "abi-correctness-default",
@@ -30746,6 +30895,23 @@ int SetGuestCpuBackend(const int requested_backend, const char* const adapter_pa
         "-tune" +
         Hex64(Executor::CpuTuning::TranslationCacheIdentity(cpu_profile)) +
         (low_memory_cache ? "-lookup-lowmem" : "-lookup-throughput");
+    if (Common::TitleScopedOptimizationMarkerEnabled(
+            g_guest_cpu_backend_launch_title_id, "run-enable-dirty-pages-cache-lines-ab")) {
+        preflight.cache_namespace += "-dirty-v2-cl64-release-all";
+    }
+    if (Common::TitleScopedOptimizationMarkerEnabled(
+            g_guest_cpu_backend_launch_title_id, "run-enable-event-stream-poll-ab")) {
+        preflight.cache_namespace += "-event-stream-poll-v1";
+    }
+    if (g_guest_cpu_backend_launch_title_id == "CUSA00556" &&
+        Common::TitleScopedOptimizationMarkerEnabled(
+            g_guest_cpu_backend_launch_title_id, "run-enable-event-stream-idle-pause-ab")) {
+        preflight.cache_namespace += "-event-stream-idle-pause-v1";
+    }
+    if (Common::TitleScopedOptimizationMarkerEnabled(
+            g_guest_cpu_backend_launch_title_id, "run-enable-dirty-pages-private-tables-ab")) {
+        preflight.cache_namespace += "-dirty-v3-private32-release-all";
+    }
     if (!Executor::Fex::Preflight(preflight)) {
         const auto status = Executor::Fex::Status();
         if (status.state == Executor::Fex::LoaderState::ActivationStranded) {
@@ -31754,8 +31920,20 @@ extern "C" int executor_lsx4_runtime_initialize(const char* root_dir, const char
                   "[EXECUTOR_ALIGNED_SSBO_SCRATCH] source=sentinel path=%s status=enabled",
                   aligned_ssbo_scratch_sentinel.string().c_str());
     }
-    const auto gpu_content_probe_sentinel =
+    auto gpu_content_probe_sentinel =
         std::filesystem::path(g_root) / "run-gpu-content-probe";
+#if !defined(LSX4_PS5_DESKTOP_PATH)
+
+
+
+
+    if (Common::TitleScopedOptimizationMarkerEnabled(
+            g_guest_cpu_backend_launch_title_id, "run-gpu-content-probe")) {
+        gpu_content_probe_sentinel = std::filesystem::path(g_root) / "title-markers" /
+                                     g_guest_cpu_backend_launch_title_id /
+                                     "run-gpu-content-probe";
+    }
+#endif
     if (std::filesystem::exists(gpu_content_probe_sentinel)) {
         setenv("EXECUTOR_GPU_CONTENT_PROBE", "1", 1);
 
@@ -31790,6 +31968,9 @@ extern "C" int executor_lsx4_runtime_initialize(const char* root_dir, const char
                            1'000'000'000},
             ProbeConfigKey{"dispatchCount", "EXECUTOR_GPU_CONTENT_PROBE_DISPATCH_COUNT", 0,
                            1'000'000},
+            ProbeConfigKey{"dispatchHash", "EXECUTOR_GPU_CONTENT_PROBE_DISPATCH_HASH", 0,
+                           std::numeric_limits<std::uint64_t>::max()},
+            ProbeConfigKey{"dispatchInputs", "EXECUTOR_GPU_CONTENT_PROBE_DISPATCH_INPUTS", 0, 1},
         };
         constexpr std::uintmax_t MaxProbeConfigBytes = 4096;
         std::error_code probe_config_ec;
@@ -32936,13 +33117,7 @@ extern "C" int executor_lsx4_runtime_set_paused(const int enabled) {
                 (void)Core::Signals::Instance();
             }
         }
-        if (!ps1_active) {
-
-
-            Libraries::AudioOut::SetSessionPaused(true);
-        }
         if (!ps1_active && !DebugState.TryPauseGuestThreads()) {
-            Libraries::AudioOut::SetSessionPaused(false);
             ++g_runtime_pause_rejected;
             g_runtime_pause_last_result = -3;
             NativeLog(ANDROID_LOG_ERROR,
@@ -32952,16 +33127,18 @@ extern "C" int executor_lsx4_runtime_set_paused(const int enabled) {
                           g_runtime_guest_backend.load(std::memory_order_acquire)));
             return g_runtime_pause_last_result;
         }
+        if (!ps1_active) {
+            Libraries::AudioOut::SetSessionPaused(true);
+        }
         g_runtime_pause_requested = true;
         g_runtime_pause_effective = true;
         ++g_runtime_pause_transitions;
     } else {
-        // Wake guest lock owners before inline audio consumption can acquire
 
+        Libraries::AudioOut::SetSessionPaused(false);
         if (DebugState.IsGuestThreadsPaused()) {
             DebugState.ResumeGuestThreads();
         }
-        Libraries::AudioOut::SetSessionPaused(false);
         g_runtime_pause_requested = false;
         g_runtime_pause_effective = false;
         ++g_runtime_resume_transitions;
@@ -33919,11 +34096,230 @@ extern "C" int executor_jit_guest_range_selftest() {
 #endif
 }
 
+
+
+
+
+
+namespace {
+const int kGuestRipSampleSignal = SIGRTMIN + 6;
+constexpr std::size_t kGuestRipTableSize = 1u << 16;
+struct GuestRipSlot {
+    std::atomic<std::uint64_t> rip{0};
+    std::atomic<std::uint64_t> count{0};
+    std::atomic<std::uint32_t> tid{0};
+};
+GuestRipSlot g_guest_rip_table[kGuestRipTableSize];
+std::atomic<std::uint64_t> g_guest_rip_samples{0};
+std::atomic<std::uint64_t> g_guest_rip_host_samples{0};
+std::atomic<std::uint64_t> g_guest_rip_dropped{0};
+std::atomic<bool> g_guest_rip_sampler_started{false};
+
+void GuestRipSampleHandler(int, siginfo_t*, void* raw_context) {
+    const int saved_errno = errno;
+    const std::uint64_t rip = Executor::Fex::DecodeSignalContextGuestRip(raw_context);
+    if (rip == 0) {
+        g_guest_rip_host_samples.fetch_add(1, std::memory_order_relaxed);
+        errno = saved_errno;
+        return;
+    }
+    g_guest_rip_samples.fetch_add(1, std::memory_order_relaxed);
+    const std::uint32_t tid = static_cast<std::uint32_t>(syscall(__NR_gettid));
+    const std::uint64_t key = rip ^ (static_cast<std::uint64_t>(tid) << 44);
+    std::uint64_t h = key * 0x9E3779B97F4A7C15ull;
+    for (unsigned probe = 0; probe < 16; ++probe) {
+        auto& slot = g_guest_rip_table[(h >> 48) & (kGuestRipTableSize - 1)];
+        std::uint64_t expected = 0;
+        if (slot.rip.load(std::memory_order_relaxed) == key ||
+            slot.rip.compare_exchange_strong(expected, key, std::memory_order_acq_rel)) {
+            slot.tid.store(tid, std::memory_order_relaxed);
+            slot.count.fetch_add(1, std::memory_order_relaxed);
+            errno = saved_errno;
+            return;
+        }
+        h += 0x9E3779B97F4A7C15ull;
+    }
+    g_guest_rip_dropped.fetch_add(1, std::memory_order_relaxed);
+    errno = saved_errno;
+}
+
+void GuestRipSamplerReport() {
+    struct Entry {
+        std::uint64_t rip;
+        std::uint64_t count;
+        std::uint32_t tid;
+    };
+    std::vector<Entry> entries;
+    entries.reserve(4096);
+    std::unordered_map<std::uint64_t, std::uint64_t> pages;
+    std::unordered_map<std::uint32_t, std::uint64_t> per_tid;
+    for (auto& slot : g_guest_rip_table) {
+        const std::uint64_t key = slot.rip.load(std::memory_order_relaxed);
+        const std::uint64_t count = slot.count.load(std::memory_order_relaxed);
+        if (key == 0 || count == 0) {
+            continue;
+        }
+        const std::uint32_t tid = slot.tid.load(std::memory_order_relaxed);
+        const std::uint64_t rip = key ^ (static_cast<std::uint64_t>(tid) << 44);
+        entries.push_back({rip, count, tid});
+        pages[rip & ~0xfffull] += count;
+        per_tid[tid] += count;
+    }
+    {
+        std::vector<std::pair<std::uint32_t, std::uint64_t>> tids(per_tid.begin(), per_tid.end());
+        std::sort(tids.begin(), tids.end(),
+                  [](const auto& a, const auto& b) { return a.second > b.second; });
+        std::string tline;
+        for (std::size_t i = 0; i < tids.size() && i < 12; ++i) {
+            char path[64];
+            std::snprintf(path, sizeof(path), "/proc/self/task/%u/comm", tids[i].first);
+            char comm[32] = {};
+            if (FILE* f = std::fopen(path, "r")) {
+                (void)!std::fgets(comm, sizeof(comm), f);
+                std::fclose(f);
+            }
+            for (char* c = comm; *c; ++c) {
+                if (*c == '\n' || *c == ' ') {
+                    *c = '_';
+                }
+            }
+            char buf[96];
+            std::snprintf(buf, sizeof(buf), " %u/%s:%llu", tids[i].first, comm,
+                          static_cast<unsigned long long>(tids[i].second));
+            tline += buf;
+        }
+        NativeLog(ANDROID_LOG_INFO, "[EXECUTOR_GUEST_RIP_THREADS]%s", tline.c_str());
+    }
+    std::sort(entries.begin(), entries.end(),
+              [](const Entry& a, const Entry& b) { return a.count > b.count; });
+    const std::uint64_t total = g_guest_rip_samples.load(std::memory_order_relaxed);
+    std::uint64_t cum = 0;
+    std::size_t rips_for_80 = 0;
+    for (const Entry& e : entries) {
+        cum += e.count;
+        ++rips_for_80;
+        if (total != 0 && cum * 10 >= total * 8) {
+            break;
+        }
+    }
+    NativeLog(ANDROID_LOG_INFO,
+              "[EXECUTOR_GUEST_RIP_SAMPLES] samples=%llu host=%llu dropped=%llu distinct=%zu "
+              "ripsFor80pct=%zu pages=%zu",
+              static_cast<unsigned long long>(total),
+              static_cast<unsigned long long>(g_guest_rip_host_samples.load(std::memory_order_relaxed)),
+              static_cast<unsigned long long>(g_guest_rip_dropped.load(std::memory_order_relaxed)),
+              entries.size(), rips_for_80, pages.size());
+    std::string line;
+    for (std::size_t i = 0; i < entries.size() && i < 24; ++i) {
+        char buf[48];
+        std::snprintf(buf, sizeof(buf), " %u:0x%llx:%llu", entries[i].tid,
+                      static_cast<unsigned long long>(entries[i].rip),
+                      static_cast<unsigned long long>(entries[i].count));
+        line += buf;
+    }
+    NativeLog(ANDROID_LOG_INFO, "[EXECUTOR_GUEST_RIP_TOP]%s", line.c_str());
+    std::vector<std::pair<std::uint64_t, std::uint64_t>> page_list(pages.begin(), pages.end());
+    std::sort(page_list.begin(), page_list.end(),
+              [](const auto& a, const auto& b) { return a.second > b.second; });
+    line.clear();
+    for (std::size_t i = 0; i < page_list.size() && i < 16; ++i) {
+        char buf[48];
+        std::snprintf(buf, sizeof(buf), " 0x%llx:%llu",
+                      static_cast<unsigned long long>(page_list[i].first),
+                      static_cast<unsigned long long>(page_list[i].second));
+        line += buf;
+    }
+    NativeLog(ANDROID_LOG_INFO, "[EXECUTOR_GUEST_RIP_PAGES]%s", line.c_str());
+}
+
+void ExecutorStartGuestRipSamplerIfRequested() {
+    bool expected = false;
+    if (!g_guest_rip_sampler_started.compare_exchange_strong(expected, true)) {
+        return;
+    }
+    if (::access("/data/data/app.lsx4.android/files/lsx4-home/run-diag-guest-rip-sampler", F_OK) != 0) {
+        return;
+    }
+    struct sigaction action {};
+    action.sa_sigaction = GuestRipSampleHandler;
+    action.sa_flags = SA_SIGINFO | SA_RESTART;
+    sigemptyset(&action.sa_mask);
+    if (sigaction(kGuestRipSampleSignal, &action, nullptr) != 0) {
+        NativeLog(ANDROID_LOG_WARN, "[EXECUTOR_GUEST_RIP_SAMPLES] sigaction failed errno=%d", errno);
+        return;
+    }
+    std::thread([] {
+        NativeLog(ANDROID_LOG_INFO, "[EXECUTOR_GUEST_RIP_SAMPLES] sampler started signal=%d",
+                  kGuestRipSampleSignal);
+        const pid_t self = getpid();
+        auto last_report = std::chrono::steady_clock::now();
+        std::vector<pid_t> tids;
+        auto last_scan = std::chrono::steady_clock::time_point{};
+        for (;;) {
+            const auto now = std::chrono::steady_clock::now();
+            if (now - last_scan > std::chrono::seconds(2)) {
+                last_scan = now;
+                tids.clear();
+                if (DIR* dir = opendir("/proc/self/task")) {
+                    while (dirent* entry = readdir(dir)) {
+                        if (entry->d_name[0] < '0' || entry->d_name[0] > '9') {
+                            continue;
+                        }
+                        const pid_t tid = static_cast<pid_t>(std::atoi(entry->d_name));
+                        char path[64];
+                        std::snprintf(path, sizeof(path), "/proc/self/task/%d/comm", tid);
+                        char comm[32] = {};
+                        if (FILE* f = std::fopen(path, "r")) {
+                            (void)!std::fgets(comm, sizeof(comm), f);
+                            std::fclose(f);
+                        }
+                        if (std::strncmp(comm, "Game:Main", 9) == 0 ||
+                            std::strncmp(comm, "Thread", 6) == 0 ||
+                            std::strncmp(comm, "Havok", 5) == 0) {
+                            tids.push_back(tid);
+                        }
+                    }
+                    closedir(dir);
+                }
+            }
+            for (const pid_t tid : tids) {
+                (void)syscall(__NR_tgkill, self, tid, kGuestRipSampleSignal);
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            if (now - last_report > std::chrono::seconds(30)) {
+                last_report = now;
+                GuestRipSamplerReport();
+            }
+        }
+    }).detach();
+}
+}
+
+
+extern "C" int executor_lsx4_runtime_game_frame_stats(std::uint64_t* values,
+                                                      std::size_t value_count) {
+    constexpr std::size_t kValueCount = 3;
+    if (values == nullptr || value_count < kValueCount) {
+        return 0;
+    }
+    const bool classic = Executor::Ps1Classic::IsActive();
+    values[0] = 1;
+    values[1] = classic ? Executor::Ps1Classic::PresentCount() : Vulkan::ExecutorGetGameFrameCount();
+    values[2] = classic ? 0 : Vulkan::ExecutorExchangeGameFrameMaxIntervalNs();
+    return static_cast<int>(kValueCount);
+}
+
 extern "C" int executor_lsx4_runtime_hud_stats(std::uint64_t* values,
                                                    std::size_t value_count) {
+    ExecutorStartGuestRipSamplerIfRequested();
     constexpr std::size_t kValueCount = 166;
     if (values == nullptr || value_count < kValueCount) {
         return -1;
+    }
+
+    Executor::CpuTuning::ProfileV1 cpu_profile;
+    if (!Executor::CpuTuning::TryGet(cpu_profile)) {
+        return -2;
     }
 
     const auto cpu = Lsx4::Translation::ReadTranslationCounters();
@@ -34117,7 +34513,6 @@ extern "C" int executor_lsx4_runtime_hud_stats(std::uint64_t* values,
 #endif
 
 
-    const auto cpu_profile = Executor::CpuTuning::Get();
     values[114] = 1;
     values[115] = cpu_profile.identity;
     values[116] = static_cast<std::uint32_t>(cpu_profile.preset);
@@ -35877,6 +36272,8 @@ extern "C" int executor_lsx4_runtime_run_jit_mapped_entry() {
 
 
             (void)EnableFexExactStoreWatchFromMarker();
+            (void)EnableFexDirtyPagesFromMarker();
+            (void)EnableFexEventStreamPollFromMarker();
             if (FexGuestStoreTraceMarkerExists()) {
                 StartFexGuestStoreTracePoller();
             }
@@ -35917,7 +36314,8 @@ extern "C" int executor_lsx4_runtime_run_jit_mapped_entry() {
             std::string lifecycle_error;
             lock.unlock();
             const bool lifecycle_ok =
-                DrainDeferredFexBootstrapLifecycles(lifecycle_error);
+                DrainDeferredFexBootstrapLifecycles(lifecycle_error) &&
+                EnsureMappedEntryGnmDriverBootstrap(lifecycle_error);
             lock.lock();
             if (!lifecycle_ok) {
                 g_guest_cpu_backend_supported = false;

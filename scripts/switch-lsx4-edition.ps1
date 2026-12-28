@@ -42,8 +42,8 @@ Assert-SourceTreeClean -Repository $funnelRoot
 Invoke-Git -Repository $repoRoot -Arguments @('show-ref', '--verify', '--quiet', "refs/heads/$targetBranch") | Out-Null
 Invoke-Git -Repository $funnelRoot -Arguments @('show-ref', '--verify', '--quiet', "refs/heads/$targetBranch") | Out-Null
 
-# The parent is switched first. Git does not implicitly change the nested Funnel worktree,
-# so the second switch selects the matching edition without fetching or contacting a remote.
+                                                                                          
+                                                                                            
 Invoke-Git -Repository $repoRoot -Arguments @('switch', $targetBranch) | Out-Host
 Invoke-Git -Repository $funnelRoot -Arguments @('switch', $targetBranch) | Out-Host
 

@@ -1,0 +1,13 @@
+LibretroDroid native host, copied without source changes from Executor:
+D:/LProj/PetProj/Executor/app/src/main/cpp/libretrodroid
+Upstream: https://github.com/Swordfish90/LibretroDroid
+Copyright (C) 2019-2022 Filippo Scognamiglio and other contributors.
+LibretroDroid sources are GPL-3.0-or-later. Their original copyright headers
+are preserved. Oboe is Apache-2.0, its LICENSE is retained. libretro-common
+contains per-file licenses, also retained. Do not remove upstream notices.
+
+The LSX4 Java lifecycle adapter is separate from Executor's Kotlin UI.
+The host and the PS1/PSP cores run in :retro, never in the PS4/PS5 processes.
+All three native libraries are build-time bundled only in the exact package
+com.jetcalls.lsx4.gold. No executable code is downloaded by the application.
+The Gold payload includes the license texts and core source revision manifest.

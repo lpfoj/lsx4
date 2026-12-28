@@ -7,6 +7,12 @@ param(
     [string]$AndroidSdkRoot = "",
     [string]$NdkVersion = "29.0.14206865",
     [string]$CmakeVersion = "3.22.1",
+    [string]$CmakeExecutable = "",
+    [string]$GoldSourceRoot = "",
+    [string]$FexUpstreamSeed = "",
+    [switch]$PrepareGoldSources,
+    [switch]$FetchGoldSources,
+    [switch]$DisableRecipeGitFsync,
     [int]$AndroidApi = 26,
     [string]$ExpectedFexCommit = "3ab2f24c7a5371dcef2f950b3342a3c37b0d1627",
     [int]$Jobs = [Environment]::ProcessorCount,
@@ -87,18 +93,49 @@ if ([string]::IsNullOrWhiteSpace($AndroidSdkRoot)) {
 $AndroidSdkRoot = Resolve-ExistingPath $AndroidSdkRoot
 
 $ndkRoot = Resolve-ExistingPath (Join-Path $AndroidSdkRoot "ndk\$NdkVersion")
-$cmakeBin = Resolve-ExistingPath (Join-Path $AndroidSdkRoot "cmake\$CmakeVersion\bin\cmake.exe")
-$ctestBin = Resolve-ExistingPath (Join-Path $AndroidSdkRoot "cmake\$CmakeVersion\bin\ctest.exe")
+if ([string]::IsNullOrWhiteSpace($CmakeExecutable)) {
+    $cmakeBin = Resolve-ExistingPath (Join-Path $AndroidSdkRoot "cmake\$CmakeVersion\bin\cmake.exe")
+} else {
+    $cmakeBin = Resolve-ExistingPath $CmakeExecutable
+}
+$ctestBin = Resolve-ExistingPath (Join-Path (Split-Path $cmakeBin -Parent) "ctest.exe")
 $ninjaBin = Resolve-ExistingPath (Join-Path $AndroidSdkRoot "cmake\$CmakeVersion\bin\ninja.exe")
 $toolchainFile = Resolve-ExistingPath (Join-Path $ndkRoot "build\cmake\android.toolchain.cmake")
 $libcxxShared = Resolve-ExistingPath (Join-Path $ndkRoot "toolchains\llvm\prebuilt\windows-x86_64\sysroot\usr\lib\aarch64-linux-android\libc++_shared.so")
 $pythonBin = (Get-Command python -ErrorAction Stop).Source
 
-if ([string]::IsNullOrWhiteSpace($FexSource)) {
-    $FexSource = Join-Path $WorkspaceRoot "fex-emu-cpu-hacks-8gen5-wt"
-}
-if ([string]::IsNullOrWhiteSpace($AdapterSource)) {
-    $AdapterSource = Join-Path $WorkspaceRoot "fex-adapter-cpu-hacks-8gen5-wt"
+$usingGoldRecipe = [string]::IsNullOrWhiteSpace($FexSource) -and [string]::IsNullOrWhiteSpace($AdapterSource)
+if ($usingGoldRecipe) {
+    if ([string]::IsNullOrWhiteSpace($GoldSourceRoot)) {
+        $GoldSourceRoot = Join-Path $WorkspaceRoot "gold-fex-sources"
+    }
+    $recipeHelper = Resolve-ExistingPath (Join-Path $PSScriptRoot "prepare_gold_fex_sources.py")
+    $recipeManifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot "source-recipe\manifest.json") -Raw | ConvertFrom-Json
+    $prepareArguments = @($recipeHelper, "--output", $GoldSourceRoot)
+    if ($DisableRecipeGitFsync) { $prepareArguments += "--disable-git-fsync" }
+    if ($PrepareGoldSources) {
+        if ($VerifyExisting) { throw "VerifyExisting cannot prepare or mutate source trees" }
+        $prepareArguments += "--prepare"
+        if (-not [string]::IsNullOrWhiteSpace($FexUpstreamSeed)) {
+            $prepareArguments += @("--upstream-seed", (Resolve-ExistingPath $FexUpstreamSeed))
+        } elseif ($FetchGoldSources) {
+            $prepareArguments += "--fetch"
+        } else {
+            throw "PrepareGoldSources requires FexUpstreamSeed or explicit FetchGoldSources"
+        }
+    } elseif ($FetchGoldSources -or -not [string]::IsNullOrWhiteSpace($FexUpstreamSeed)) {
+        throw "Source fetch/seed options require PrepareGoldSources"
+    }
+    Invoke-Checked -Program $pythonBin -Arguments $prepareArguments
+    $FexSource = Join-Path $GoldSourceRoot "fex-source"
+    $AdapterSource = Join-Path $GoldSourceRoot "adapter-source"
+    if (-not $PSBoundParameters.ContainsKey("ExpectedFexCommit")) {
+        $ExpectedFexCommit = $recipeManifest.upstream.revision
+    }
+} elseif ([string]::IsNullOrWhiteSpace($FexSource) -or [string]::IsNullOrWhiteSpace($AdapterSource)) {
+    throw "Specify both FexSource and AdapterSource, or use the Gold source recipe"
+} elseif ($PrepareGoldSources -or $FetchGoldSources -or $DisableRecipeGitFsync -or -not [string]::IsNullOrWhiteSpace($FexUpstreamSeed) -or -not [string]::IsNullOrWhiteSpace($GoldSourceRoot)) {
+    throw "Recipe options cannot modify explicitly supplied source trees"
 }
 $fexSource = Resolve-ExistingPath $FexSource
 $adapterSource = Resolve-ExistingPath $AdapterSource
@@ -165,7 +202,26 @@ foreach ($requiredFexSubmodule in $requiredFexSubmoduleFiles.Keys) {
     }
 }
 
+foreach ($candidateBuild in @($fexBuild, $adapterBuild, $hostBuild)) {
+    $candidatePrefix = $candidateBuild.TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+    foreach ($sourceToProtect in @($fexSource, $adapterSource, $RepoRoot)) {
+        $resolvedSource = [IO.Path]::GetFullPath($sourceToProtect)
+        if ($resolvedSource.Equals($candidateBuild, [StringComparison]::OrdinalIgnoreCase) -or
+            $resolvedSource.StartsWith($candidatePrefix, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Build cleanup would contain protected source directory: $resolvedSource"
+        }
+    }
+    if ((Test-Path -LiteralPath $candidateBuild) -and
+        ((Get-Item -LiteralPath $candidateBuild).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw "Build directory must not be a reparse point: $candidateBuild"
+    }
+}
+
 if (-not $VerifyExisting) {
+    Invoke-Checked -Program $pythonBin -Arguments @(
+        (Join-Path $RepoRoot "tools/fex/test_jit_compile_retry.py"),
+        "--fex-source", $fexSource
+    )
     $snapshotArguments = @($verifier, "--write-source-snapshot", $sourceSnapshotPath) + $sourceArguments
     Invoke-Checked -Program $pythonBin -Arguments $snapshotArguments
 
@@ -298,6 +354,12 @@ if ($DiagnosticSkipFreshness) {
     $manifestVerifyArguments += "--skip-freshness"
 }
 Invoke-Checked -Program $pythonBin -Arguments $manifestVerifyArguments
+
+if ($usingGoldRecipe) {
+    $finalRecipeArguments = @($recipeHelper, "--output", $GoldSourceRoot)
+    if ($DisableRecipeGitFsync) { $finalRecipeArguments += "--disable-git-fsync" }
+    Invoke-Checked -Program $pythonBin -Arguments $finalRecipeArguments
+}
 
 Write-Output "FEX Android runtime build verified."
 Write-Output "Manifest: $manifestPath"

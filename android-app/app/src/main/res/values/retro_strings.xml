@@ -1,0 +1,14 @@
+<resources>
+    <string name="retro_import_ps1">Import PS1 game</string>
+    <string name="retro_import_psp">Import PSP game</string>
+    <string name="retro_import_bios">Import PS1 BIOS</string>
+    <string name="retro_import_hint">Select one game. For CUE/BIN, select the CUE and all its tracks together, or choose their folder. Files are copied to Gold. Use your own legally obtained files.</string>
+    <string name="retro_select_files">Select files</string>
+    <string name="retro_select_folder">Select folder</string>
+    <string name="retro_importing">Importing files…</string>
+    <string name="retro_imported">Import complete</string>
+    <string name="retro_import_failed">Import failed. Check the format, free storage and that all disc tracks were selected.</string>
+    <string name="retro_loading">Loading game…</string>
+    <string name="retro_launch_failed">The game could not start. Check the image and its disc tracks. Some PS1 games need your own PS1 BIOS, imported from the library menu.</string>
+    <string name="retro_analog">Left analog stick</string>
+</resources>

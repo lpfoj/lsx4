@@ -189,7 +189,7 @@ void CheckParser() {
     std::filesystem::remove_all(directory, error);
 }
 
-} // namespace
+}
 
 int main() {
     static_assert(sizeof(ProfileV1) == 176);

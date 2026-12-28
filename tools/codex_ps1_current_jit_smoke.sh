@@ -129,8 +129,8 @@ printf 'PS1_CURRENT_SMOKE_LAUNCHED title=%s backend=current-aarch64-jit\n' "$tit
 
 sleep 12
 adb_device exec-out screencap -p > "$output/boot.png"
-# Advance the native PS1 title far enough to prove that input and emulation
-# continue together rather than merely presenting a static boot frame.
+                                                                           
+                                                                      
 for _ in 1 2 3; do
     adb_device shell 'input swipe 2903 1231 2903 1231 120' >/dev/null
     sleep 1

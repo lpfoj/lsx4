@@ -181,9 +181,9 @@ dumpsys SurfaceFlinger --timestats -clear >/dev/null
         Replace('__SF__', $sfRemote).
         Replace('__SECONDS__', [string]$MeasureSeconds).
         Replace('__PERF_POLICY__', $performancePolicy)
-    # PowerShell materializes here-strings with CRLF on Windows. Android's
-    # mksh treats the retained carriage return as part of redirection targets
-    # and control-flow tokens (for example /dev/null\r and do\r).
+                                                                          
+                                                                             
+                                                                 
     $remoteMeasure = $remoteMeasure.Replace("`r`n", "`n").Replace("`r", "")
     Invoke-Adb -Arguments @('shell', $remoteMeasure) | Out-Null
     Invoke-Adb -Arguments @('pull', $metaRemote, $metaLocal) | Out-Null

@@ -1,15 +1,15 @@
 #!/bin/bash
-# Do two threads work at the same time, or do they take turns?
-#
-# Aggregate schedstat cannot answer this: "Game:Main blocked 49%, GpuComm blocked
-# 58%" is equally consistent with an honest shortage of work and with a strict
-# hand-off where each thread sleeps while the other runs. The two demand opposite
-# fixes, so the overlap has to be sampled directly - both threads at the same
-# instant, many times.
-#
-# usage: pairsample.sh <serial> [seconds] [nameA] [nameB]
-# Costs about one core on the device for the duration; the game uses ~3.2 of 8,
-# so the sampler competes for a spare core rather than the ones under test.
+                                                              
+ 
+                                                                                 
+                                                                              
+                                                                                 
+                                                                             
+                      
+ 
+                                                         
+                                                                               
+                                                                           
 
 set -u
 export MSYS2_ARG_CONV_EXCL='*'
@@ -24,7 +24,7 @@ a() { adb -s "$SERIAL" "$@"; }
 PID=$(a shell pidof "$PKG" 2>/dev/null | tr -d '\r' | awk '{print $1}')
 if [ -z "$PID" ]; then echo "NOT_RUNNING"; exit 1; fi
 
-# comm is truncated to 15 characters by the kernel, so match on a prefix.
+                                                                         
 find_tid() {
   a shell "for d in /proc/$PID/task/*; do n=\$(cat \$d/comm 2>/dev/null); case \"\$n\" in *$1*) echo \${d##*/} \$n;; esac; done" 2>/dev/null | tr -d '\r' | head -1
 }
@@ -36,9 +36,9 @@ if [ -z "$TA" ] || [ -z "$TB" ]; then
 fi
 echo "pid=$PID  A=$RA  B=$TB $(echo "$RB" | cut -d' ' -f2-)"
 
-# One shell loop reading both stat files back to back: the pair is as close to
-# simultaneous as /proc allows. State is the field after the last ')', because a
-# thread name may itself contain spaces or parentheses.
+                                                                              
+                                                                                
+                                                       
 RAW=$(a shell "
   end=\$((\$(date +%s) + $SECONDS_TO_RUN))
   while [ \$(date +%s) -lt \$end ]; do

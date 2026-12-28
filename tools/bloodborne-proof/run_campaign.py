@@ -2566,7 +2566,7 @@ class CampaignExecutor:
         )
 
 
-
+        # no cross-source per-frame ratio is derived from these artifacts.
         self.adb.run(["shell", "dumpsys", "SurfaceFlinger", "--timestats", "-clear"],
                      summary="clear only SurfaceFlinger measurement statistics")
         self.adb.run(["shell", "dumpsys", "SurfaceFlinger", "--latency-clear",

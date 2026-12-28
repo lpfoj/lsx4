@@ -54,7 +54,7 @@ function Invoke-Adb {
 }
 
 function Press-Cross {
-    # Vivo input coordinates are 3168x1440 even though captured frames may be scaled.
+                                                                                     
     Invoke-Adb shell input swipe 2850 1150 2850 1150 80 | Out-Null
 }
 
@@ -206,8 +206,8 @@ if ($DebugHud) {
 }
 Invoke-Adb -Arguments $launchArguments | Out-Null
 
-# Navigate by screen structure, never by cumulative sleeps.  Temporary frames
-# are overwritten and deleted; only Save-UnexpectedScreen persists one.
+                                                                             
+                                                                       
 $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
 $offlineSelected = $false
 $continueSent = $false
@@ -223,8 +223,8 @@ try {
         }
 
         if ($continueSent) {
-            # No input is ever emitted after Continue.  Exact cumulative runtime
-            # counters reject title/menu false positives without a screenshot.
+                                                                                
+                                                                              
             $drawRate = Get-RuntimeDrawRate
             if ($drawRate -ge $GameplayDrawCallsPerSecond) {
                 $usedCores = Get-GameAverageUsedCores -GamePid $gamePid
@@ -240,9 +240,9 @@ try {
                     return
                 }
             }
-            # Some title frames reject the first tap while the menu animation
-            # is settling.  Re-tap only after positively reclassifying the
-            # still-visible Continue menu; never infer it from low draw alone.
+                                                                             
+                                                                          
+                                                                              
             $screen = Get-ScreenState
             if ([string]$screen.state -eq 'continue-menu' -and
                 ([DateTime]::UtcNow - $lastPressAt).TotalSeconds -ge 3) {
@@ -260,13 +260,13 @@ try {
             $lastState = $state
         }
 
-        # The brightness-only classifier intentionally has no gameplay
-        # template.  On a bright scene it can therefore report
-        # startup-clickable even when autoload resumed directly into gameplay,
-        # without showing Offline/Continue.  Before every startup Cross, use
-        # the same exact draw/workload gates as the normal Continue path.  This
-        # prevents a gameplay Cross from opening a menu or activating a world
-        # prompt; no input is emitted by this recovery.
+                                                                      
+                                                              
+                                                                              
+                                                                            
+                                                                               
+                                                                             
+                                                       
         if ($state -eq 'startup-clickable') {
             $drawRate = Get-RuntimeDrawRate
             if ($drawRate -ge $GameplayDrawCallsPerSecond) {

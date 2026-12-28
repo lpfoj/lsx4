@@ -1,0 +1,9 @@
+<resources>
+    <string name="ps5_implementation">Реализация PS5</string>
+    <string name="ps5_reference_note">Тестовое сравнение полного стека. Референс использует собственные CPU/JIT, память, графику, системный драйвер и отдельные сохранения. Настройки LSX4 не меняются. Выбор CPU ниже относится только к LSX4.</string>
+    <string name="ps5_reference_resolution">Масштаб рендеринга референса</string>
+    <string name="ps5_reference_async">Асинхронные шейдеры референса</string>
+    <string name="ps5_reference_extracted">Референсу нужна доступная распакованная папка игры с eboot.bin. Сначала импортируйте или распакуйте игру.</string>
+    <string name="ps5_reference_failed">Референс не запустился. Автоматический запуск LSX4 не выполнялся.</string>
+    <string name="ps5_reference_exit">Выйти из игры референса?</string>
+</resources>

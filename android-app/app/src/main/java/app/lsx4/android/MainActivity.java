@@ -90,9 +90,12 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-public class MainActivity extends Activity {
+public class MainActivity extends UiActivity {
+    private GoldWelcomeDialog goldWelcomeDialog;
+    private AnnouncementController announcementController;
     private static final int CROSS_PROCESS_TASK_BASE_FLAGS =
             Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION;
+    private static final long PROCESS_HANDOFF_GRACE_MS = 1200L;
     private static final String TAG = "LSX4";
     private static final String BUILD_MARKER =
             "lsx4-2026-08-28-a840-pre8gen3-hud";
@@ -104,12 +107,15 @@ public class MainActivity extends Activity {
     private static final String DISABLE_ANTI_ALIASING_MARKER = "run-disable-anti-aliasing";
     private static final String DISABLE_CHROMATIC_ABERRATION_MARKER =
             "run-disable-chromatic-aberration";
+    private static final String K_DEBUG_GRAPHICS_PROFILE_RESTORE =
+            "debug_graphics_profile_restore";
     private static final String BUNDLED_PATCH_ASSET_DIRECTORY =
             "patches/lsx4-bundled";
     private static final String BUNDLED_PATCH_DIRECTORY =
             "native/patches/lsx4-bundled";
     private static final String[] BUNDLED_PATCH_FILES = {
-            "files.json", "Bloodborne.xml"
+            "files.json", "Bloodborne.xml", "TheLastOfUsRemastered.xml",
+            "GodOfWarIIIRemastered.xml"
     };
     private static final String EXTRA_PROFILE_GRAPHICS_OVERRIDE =
             "profile_graphics_override";
@@ -159,6 +165,7 @@ public class MainActivity extends Activity {
             "lsx4_cross_process_settings_generation";
     private static final String[] CROSS_PROCESS_SETTING_KEYS = {
             SettingsActivity.K_RES_MODE,
+            GameProfileSettings.K_AUTO_GRAPHICS,
             SettingsActivity.K_UPSCALED_OUTPUT_RES_MODE,
             SettingsActivity.K_DISPLAY_SCALING_MODE,
             SettingsActivity.K_FSR_ENABLED,
@@ -287,16 +294,8 @@ public class MainActivity extends Activity {
     private TextView gameMenuOpacityValue;
     private SeekBar gameMenuOpacitySlider;
     private GameDrawerController gameDrawerController;
-    private boolean gameExitRequested;
+    private volatile boolean gameExitRequested;
     private RuntimePauseController runtimePauseController;
-    private GameSessionConnection gameSession;
-    private GameAudioFocus gameAudioFocus;
-    private GameCaptureController gameCaptureController;
-    private GameCapturePanel gameCapturePanel;
-    private TextView gameMenuSubtitle;
-    private boolean liveSettingsDeferred;
-    private boolean launchSettingsInitialized;
-    private boolean renderSettingsEdited;
     private OnBackInvokedCallback gameBackCallback;
     private LinearLayout debugHudPanel;
     private TextView debugHudFps;
@@ -325,12 +324,15 @@ public class MainActivity extends Activity {
     private static final int HUD_TEMPORAL_NATIVE_INPUTS = 113;
     private static final int HUD_UPSCALER_PROOF_VALUE_COUNT = 114;
     private LinearLayout loadingProgressPanel;
+    private GameLaunchOverlay launchPresentation;
+    private FrameLayout loadingHost;
     private TextView loadingStatusText;
     private ThinSpinnerView loadingSpinner;
     private final LoadingProgressState loadingState = new LoadingProgressState();
     private TextView loadingBlocksText;
     private boolean launcherMode;
     private LauncherUi launcherUi;
+    private FlutterLauncherHost flutterLauncher;
     private int renderResolutionMode = SettingsActivity.DEFAULT_RES_MODE;
     private int upscaledOutputResolutionMode =
             SettingsActivity.DEFAULT_UPSCALED_OUTPUT_RES_MODE;
@@ -396,6 +398,9 @@ public class MainActivity extends Activity {
     private long runtimeHudLastSampleAtMs;
     private long[] runtimeHudLastStats;
     private long[] runtimeHudCurrentStats;
+    private long runtimeGameFramePrevious = -1;
+    private long runtimeGameFrameSampleNs;
+    private String runtimeGameFpsLabel;
     private long[] runtimeHudLastPmuStats;
     private long[] runtimeHudCurrentPmuStats;
     private long runtimeHudLastPmuReadAtMs;
@@ -451,10 +456,6 @@ public class MainActivity extends Activity {
                     || isFinishing() || isDestroyed()) {
                 return;
             }
-            if (runtimePauseController != null && runtimePauseController.shouldBePaused()) {
-                runtimeHudHandler.postDelayed(this, 1_000L);
-                return;
-            }
             long presents = readPresentCounter();
             long elapsed = SystemClock.elapsedRealtime() - vulkanDriverHealthStartedAtMs;
             if (presents >= vulkanDriverHealthInitialPresentCount + 1L
@@ -481,10 +482,6 @@ public class MainActivity extends Activity {
             if (!runtimeHudRunning || isFinishing() || isDestroyed()) {
                 return;
             }
-            if (runtimePauseController != null && runtimePauseController.shouldBePaused()) {
-                runtimeHudHandler.postDelayed(this, 500);
-                return;
-            }
             sampleRuntimeHudStats();
             renderLoadingProgress();
             renderRuntimeDebugHud();
@@ -495,7 +492,7 @@ public class MainActivity extends Activity {
                 runtimeHudRunning = false;
                 return;
             }
-            runtimeHudHandler.postDelayed(this, frameCaught ? 1000 : 500);
+            runtimeHudHandler.postDelayed(this, 500);
         }
     };
 
@@ -707,10 +704,6 @@ public class MainActivity extends Activity {
             if (!perfHintRunning || isFinishing() || isDestroyed()) {
                 return;
             }
-            if (runtimePauseController != null && runtimePauseController.shouldBePaused()) {
-                perfHintHandler.postDelayed(this, PERF_HINT_TICK_MS);
-                return;
-            }
             updatePerformanceHintSession();
 
 
@@ -727,7 +720,7 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             return false;
         }
-        boolean enabled = ProcessSafePreferences.get(this)
+        boolean enabled = getSharedPreferences(SettingsActivity.PREFS, MODE_PRIVATE)
                 .getBoolean(PERF_HINT_SETTING, true);
         Intent intent = getIntent();
         if (intent != null && intent.hasExtra(PERF_HINT_SETTING)) {
@@ -869,12 +862,8 @@ public class MainActivity extends Activity {
     }
 
     private long readPresentCounter() {
-        if (!runtimeLoaded) {
+        if (isTerminalPs5Exit() || !runtimeLoaded) {
             return -1L;
-        }
-        if (runtimePauseController != null && runtimePauseController.shouldBePaused()) {
-            return runtimeHudCurrentStats != null && runtimeHudCurrentStats.length > 10
-                    ? runtimeHudCurrentStats[10] : -1L;
         }
         try {
             long[] stats = RuntimeBridge.runtimeHudStats();
@@ -985,7 +974,7 @@ public class MainActivity extends Activity {
             return;
         }
         SharedPreferences current =
-                ProcessSafePreferences.get(this);
+                getSharedPreferences(SettingsActivity.PREFS, MODE_PRIVATE);
         SharedPreferences.Editor editor = current.edit();
         boolean changed = false;
         for (java.util.Map.Entry<String, ?> entry : legacy.getAll().entrySet()) {
@@ -1174,37 +1163,39 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        if (getClass() == MainActivity.class) {
-            try {
-                SharedGameStorage.requestAccessIfNeeded(this);
-            } catch (RuntimeException accessError) {
-                Log.w(TAG, "Could not open shared game storage settings", accessError);
-            }
+        if (BuildConfig.LSX4_DIAGNOSTICS_AUTO_UPLOAD && !wantsFullscreenRender()) {
+            Toast.makeText(this, "Diagnostic build: app logs and crash reports are sent automatically to the developer's server.", Toast.LENGTH_LONG).show();
         }
         Log.i(TAG, "EXECUTOR_UI_BUILD_MARKER=" + BUILD_MARKER);
-        ProcessSafePreferences.refresh(this);
         if (getClass() != MainActivity.class) {
-            runtimePauseController = new RuntimePauseController(this::applyNativeRuntimePaused);
-            runtimePauseController.setReason(RuntimePauseController.REASON_SURFACE_UNAVAILABLE, true);
-            gameSession = new GameSessionConnection(this, this::finishGameProcess);
+            applyCrossProcessSettingsSnapshot(getIntent(), "create");
         }
         migrateLegacyPrivateHome();
         migrateLegacyPreferences();
         TestModeManager.reconcileBuildScope(this);
 
         if (getClass() == MainActivity.class) {
-            launcherMode = true;
-            boolean foregroundExit = GameSessionProvider.consumeForegroundExit(this, getIntent());
-            if (foregroundExit || isLauncherHomeIntent(getIntent()) || !hasIntentAutomationExtras(getIntent())) {
-                if (!foregroundExit && GameSessionProvider.resumeExisting(this)) {
-                    retireProcessAfterTaskHandoff(this, "launcher-return-to-game");
-                    return;
-                }
+            if (isLauncherHomeIntent(getIntent()) || !hasIntentAutomationExtras(getIntent())) {
                 launcherMode = true;
                 synchronizeGameMenuPreferences(getIntent());
                 configurePortraitLauncherWindow();
                 launcherUi = new LauncherUi(this);
-                setContentView(launcherUi.createView());
+                View nativeLauncher = launcherUi.createView();
+                if (FlutterLauncherHost.enabled(this)) {
+                    flutterLauncher = new FlutterLauncherHost(this, launcherUi);
+                    setContentView(flutterLauncher.view());
+                } else {
+                    setContentView(nativeLauncher);
+                }
+                Telemetry.stage("library");
+                announcementController = new AnnouncementController(this);
+                goldWelcomeDialog = GoldWelcomeDialog.maybeShow(this,
+                        () -> announcementController.start(() -> Telemetry.prompt(this)));
+                if (SettingsActivity.prefs(this).getBoolean(AutomaticGraphicsSettings.KEY, false)
+                        && !VulkanDriverManager.hasProbedHardwareIdentity(this)) {
+                    VulkanDriverProbe.identifyHardware(this, result ->
+                            Log.i(TAG, "AUTO_GRAPHICS hardwareProbe=" + result.outcome));
+                }
                 return;
             }
             routeIntentToGameActivity(getIntent());
@@ -1213,15 +1204,8 @@ public class MainActivity extends Activity {
         }
 
         Log.i(TAG, "Lifecycle onCreate fullscreen=" + wantsFullscreenRender());
+        runtimePauseController = new RuntimePauseController(this::applyNativeRuntimePaused);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
-        gameAudioFocus = new GameAudioFocus(this, available -> {
-            setRuntimePauseReason(RuntimePauseController.REASON_AUDIO_FOCUS_LOST,
-                    !available, "audio-focus");
-            if (!available && !gameExitRequested) {
-                requestGameDrawerOpen("audio-interruption");
-                if (gameMenuSubtitle != null) gameMenuSubtitle.setText(R.string.game_menu_audio_focus);
-            }
-        });
         fullscreenRender = wantsFullscreenRender();
         ps5Runtime = PLATFORM_PS5.equalsIgnoreCase(
                 getIntent().getStringExtra(EXTRA_GAME_PLATFORM));
@@ -1234,17 +1218,19 @@ public class MainActivity extends Activity {
         configureLandscapeWindow();
 
         SharedPreferences appSettings = SettingsActivity.prefsForGame(
-                this, launchTitleId());
+                this, launchTitleId(), ps5Runtime);
         renderResolutionMode = resolveRenderResolutionMode(getIntent(), appSettings);
         upscaledOutputResolutionMode = resolveUpscaledOutputResolutionMode(
                 getIntent(), appSettings, renderResolutionMode);
         upscalerMode = resolveUpscalerMode(getIntent(), appSettings);
         displayScalingMode = resolveDisplayScalingMode(appSettings);
-        seedGraphicsDefaults(appSettings);
+        applyExtremePerformanceProfile(appSettings, renderResolutionMode);
         applyDebugGraphicsProfileOverride(getIntent(), appSettings);
         liveSettings = appSettings;
+        Telemetry.game(launchTitleId(), ps5Runtime ? "ps5" : "ps4",
+                renderResolutionMode, upscaledOutputResolutionMode,
+                appSettings.getBoolean(AutomaticGraphicsSettings.KEY, false));
         liveSettings.registerOnSharedPreferenceChangeListener(liveSettingsListener);
-        launchSettingsInitialized = true;
         try {
             GraphicsBackend.selected(this, appSettings).writeLaunchConfiguration(this);
         } catch (Exception error) {
@@ -1254,7 +1240,7 @@ public class MainActivity extends Activity {
         inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
         refreshExternalGamepadState();
         inputDebugHud = getIntent().getBooleanExtra("input_debug_hud", false)
-                || appSettings.getBoolean(SettingsActivity.K_PERF_HUD, false);
+                || appSettings.getBoolean(SettingsActivity.K_PERF_HUD, BuildConfig.DEBUG);
         showDebugHudUpscalerInfo = appSettings.getBoolean(
                 SettingsActivity.K_PERF_HUD_UPSCALER_INFO, false);
         if (fullscreenRender) {
@@ -1383,7 +1369,6 @@ public class MainActivity extends Activity {
                 installDebugHud(renderFrame);
             }
             installGameSideMenu(renderFrame);
-            installCapturePanel(renderFrame);
             registerGameBackCallback();
         }
         if (fullscreenRender) {
@@ -1495,21 +1480,14 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        ProcessSafePreferences.refresh(this);
+        if (!launcherMode) {
+            applyCrossProcessSettingsSnapshot(intent, "new-intent");
+        }
         if (launcherMode) {
             setIntent(intent);
-            boolean foregroundExit = GameSessionProvider.consumeForegroundExit(this, intent);
             synchronizeGameMenuPreferences(intent);
-            if (foregroundExit || isLauncherHomeIntent(intent) || !hasIntentAutomationExtras(intent)) {
-                if (!foregroundExit && GameSessionProvider.resumeExisting(this)) {
-                    retireProcessAfterTaskHandoff(this, "launcher-return-to-game");
-                    return;
-                }
-                if (launcherUi == null) {
-                    configurePortraitLauncherWindow();
-                    launcherUi = new LauncherUi(this);
-                    setContentView(launcherUi.createView());
-                } else {
+            if (isLauncherHomeIntent(intent) || !hasIntentAutomationExtras(intent)) {
+                if (launcherUi != null) {
                     launcherUi.refresh();
                 }
             } else {
@@ -1524,15 +1502,12 @@ public class MainActivity extends Activity {
                 !incomingLaunchPath.trim().isEmpty();
         if (incomingGameLaunch && !activeGamePath.isEmpty()) {
             if (!activeGamePath.equals(incomingLaunchPath)) {
-                routeIntentToGameActivity(intent);
-            } else {
-                requestGameDrawerOpen("return-to-existing-game");
+                Log.w(TAG, "Refusing second concurrent guest: active=" + activeGamePath +
+                        " requested=" + incomingLaunchPath);
+                Toast.makeText(this,
+                        getString(R.string.another_game_active),
+                        Toast.LENGTH_LONG).show();
             }
-            return;
-        }
-        if (!incomingGameLaunch && !activeGamePath.isEmpty()) {
-
-            handleExternalControlIntent(intent);
             return;
         }
         boolean wasFullscreen = fullscreenRender;
@@ -1601,10 +1576,21 @@ public class MainActivity extends Activity {
             titleId = CpuTuningSettings.titleIdFromPath(
                     routed.getStringExtra(EXTRA_LAUNCH_GAME_PATH));
         }
-        ProcessSafePreferences.refresh(this);
-        routed.removeExtra(EXTRA_SETTINGS_SNAPSHOT);
-        routed.removeExtra(EXTRA_SETTINGS_SNAPSHOT_GENERATION);
+        routed.putExtra(EXTRA_SETTINGS_SNAPSHOT,
+                captureCrossProcessSettings(titleId));
+        routed.putExtra(EXTRA_SETTINGS_SNAPSHOT_GENERATION,
+                SystemClock.elapsedRealtimeNanos());
         SharedPreferences gamePreferences = SettingsActivity.prefsForGame(this, titleId);
+        if (Ps5Implementation.route(PLATFORM_PS5.equalsIgnoreCase(
+                routed.getStringExtra(EXTRA_GAME_PLATFORM)), gamePreferences.getInt(
+                Ps5Implementation.KEY, Ps5Implementation.LSX4))) {
+            routed.setClassName(this, "app.lsx4.android.ReferenceActivity");
+
+            routed.putExtra(Ps5Implementation.RESOLUTION,
+                    gamePreferences.getInt(Ps5Implementation.RESOLUTION, 1000));
+            routed.putExtra(Ps5Implementation.ASYNC_SHADERS,
+                    gamePreferences.getBoolean(Ps5Implementation.ASYNC_SHADERS, true));
+        }
         if (!routed.hasExtra(EXTRA_RENDER_RESOLUTION_MODE)) {
             routed.putExtra(EXTRA_RENDER_RESOLUTION_MODE, resolveRenderResolutionMode(
                     null, gamePreferences));
@@ -1621,7 +1607,7 @@ public class MainActivity extends Activity {
         }
         routed.addFlags(crossProcessTaskFlags());
         routed.removeCategory(Intent.CATEGORY_LAUNCHER);
-        GameSessionProvider.launch(this, routed);
+        startActivity(routed);
     }
 
     static int crossProcessTaskFlags() {
@@ -1635,11 +1621,190 @@ public class MainActivity extends Activity {
         return flags;
     }
 
+    private Bundle captureCrossProcessSettings(String titleId) {
+
+
+
+
+
+        SharedPreferences gamePreferences = SettingsActivity.prefsForGame(this, titleId);
+        VulkanDriverManager.readSelectionId(this, gamePreferences);
+        SharedPreferences preferences = SettingsActivity.prefs(this);
+        java.util.Map<String, ?> values = preferences.getAll();
+        Bundle snapshot = new Bundle();
+        for (String key : crossProcessSettingKeys(titleId)) {
+            if (!values.containsKey(key)) {
+                continue;
+            }
+            Object value = values.get(key);
+            if (value instanceof Boolean) {
+                snapshot.putBoolean(key, (Boolean) value);
+            } else if (value instanceof Integer) {
+                snapshot.putInt(key, (Integer) value);
+            } else if (value instanceof Long) {
+                snapshot.putLong(key, (Long) value);
+            } else if (value instanceof Float) {
+                snapshot.putFloat(key, (Float) value);
+            } else if (value instanceof String) {
+                snapshot.putString(key, (String) value);
+            } else if (value instanceof Set) {
+                java.util.ArrayList<String> strings = new java.util.ArrayList<>();
+                for (Object item : (Set<?>) value) {
+                    if (item instanceof String) {
+                        strings.add((String) item);
+                    }
+                }
+                snapshot.putStringArrayList(key, strings);
+            }
+        }
+        snapshot.putInt(SettingsActivity.K_GUEST_CPU_BACKEND,
+                GuestCpuBackend.sanitize(preferences.getInt(
+                        SettingsActivity.K_GUEST_CPU_BACKEND,
+                        GuestCpuBackend.CURRENT)));
+        Log.i(TAG, "Cross-process settings captured count=" + snapshot.size()
+                + " fingerprint=" + settingsSnapshotFingerprint(snapshot));
+        return snapshot;
+    }
+
+    private void applyCrossProcessSettingsSnapshot(Intent intent, String phase) {
+        if (intent == null) {
+            return;
+        }
+        Bundle snapshot = intent.getBundleExtra(EXTRA_SETTINGS_SNAPSHOT);
+        if (snapshot == null || snapshot.isEmpty()) {
+            Log.w(TAG, "Cross-process settings missing phase=" + phase);
+            return;
+        }
+        SharedPreferences.Editor editor = SettingsActivity.prefs(this).edit();
+        String titleId = intent.getStringExtra(GameProfileSettings.EXTRA_GAME_TITLE_ID);
+        if (titleId == null || titleId.isEmpty()) {
+            titleId = CpuTuningSettings.titleIdFromPath(
+                    intent.getStringExtra(EXTRA_LAUNCH_GAME_PATH));
+        }
+        Set<String> allowedKeys = crossProcessSettingKeys(titleId);
+        int applied = 0;
+        for (String key : allowedKeys) {
+            if (!snapshot.containsKey(key)) {
+                continue;
+            }
+            Object value = snapshot.get(key);
+            if (value instanceof Boolean) {
+                editor.putBoolean(key, (Boolean) value);
+            } else if (value instanceof Integer) {
+                editor.putInt(key, (Integer) value);
+            } else if (value instanceof Long) {
+                editor.putLong(key, (Long) value);
+            } else if (value instanceof Float) {
+                editor.putFloat(key, (Float) value);
+            } else if (value instanceof String) {
+                editor.putString(key, (String) value);
+            } else if (value instanceof java.util.ArrayList) {
+                java.util.HashSet<String> strings = new java.util.HashSet<>();
+                for (Object item : (java.util.ArrayList<?>) value) {
+                    if (item instanceof String) {
+                        strings.add((String) item);
+                    }
+                }
+                editor.putStringSet(key, strings);
+            } else {
+                continue;
+            }
+            applied++;
+        }
+        boolean committed = editor.commit();
+        long generation = intent.getLongExtra(EXTRA_SETTINGS_SNAPSHOT_GENERATION, 0L);
+        Log.i(TAG, "Cross-process settings applied phase=" + phase
+                + " count=" + applied + " committed=" + committed
+                + " generation=" + generation
+                + " fingerprint=" + settingsSnapshotFingerprint(snapshot)
+                + " fastGuestMemory=" + snapshot.getBoolean(
+                        SettingsActivity.K_FAST_GUEST_MEMORY, false)
+                + " tiered=" + snapshot.getBoolean(SettingsActivity.K_TIERED_JIT, false)
+                + " trace=" + snapshot.getBoolean(
+                        SettingsActivity.K_JIT_TRACE_COMPILATION, false)
+                + " guestCpuBackend=" + GuestCpuBackend.sanitize(snapshot.getInt(
+                        SettingsActivity.K_GUEST_CPU_BACKEND,
+                        GuestCpuBackend.CURRENT)));
+    }
+
+    private Set<String> crossProcessSettingKeys() {
+        Set<String> keys = new HashSet<>();
+        for (String key : CROSS_PROCESS_SETTING_KEYS) {
+            keys.add(key);
+        }
+        for (GamePatchCatalog.Patch patch : GamePatchCatalog.allPatches(this)) {
+            keys.add(patch.preferenceKey);
+            if (!patch.presetPreferenceKey.isEmpty()) {
+                keys.add(patch.presetPreferenceKey);
+            }
+        }
+        keys.add(CpuTuningSettings.K_EDITOR_SCOPE);
+        keys.add(CpuTuningSettings.K_ALL_GAMES_ENABLED);
+        keys.add(CpuTuningSettings.K_ALL_GAMES_EXCEPTIONS);
+        for (CpuTuningSettings.Field field : CpuTuningSettings.FIELDS) {
+            keys.add(CpuTuningSettings.fieldKey(
+                    CpuTuningSettings.GLOBAL_PREFIX, field.key));
+            keys.add(CpuTuningSettings.fieldKey(
+                    CpuTuningSettings.ALL_GAMES_PREFIX, field.key));
+        }
+        keys.add(CpuTuningSettings.fieldKey(
+                CpuTuningSettings.GLOBAL_PREFIX, "preset"));
+        keys.add(CpuTuningSettings.fieldKey(
+                CpuTuningSettings.ALL_GAMES_PREFIX, "preset"));
+        for (String titleId : CpuTuningSettings.installedTitleIds(this)) {
+            String scope = CpuTuningSettings.gameScope(titleId);
+            keys.add(CpuTuningSettings.fieldKey(scope,
+                    CpuTuningSettings.K_GAME_ENABLED));
+            keys.add(CpuTuningSettings.fieldKey(scope, "preset"));
+            for (CpuTuningSettings.Field field : CpuTuningSettings.FIELDS) {
+                keys.add(CpuTuningSettings.fieldKey(scope, field.key));
+            }
+        }
+        return keys;
+    }
+
+    private Set<String> crossProcessSettingKeys(String titleId) {
+        Set<String> keys = crossProcessSettingKeys();
+        String normalized = CpuTuningSettings.normalizeTitleId(titleId);
+        if (normalized.isEmpty()) {
+            return keys;
+        }
+
+
+
+        Set<String> logicalKeys = new HashSet<>(keys);
+        for (String key : logicalKeys) {
+            if (GameProfileSettings.isIndividualKey(key)) {
+                keys.add(GameProfileSettings.scopedKey(normalized, key));
+            }
+        }
+        return keys;
+    }
+
+    private static String settingsSnapshotFingerprint(Bundle snapshot) {
+        int hash = 1;
+        for (String key : new TreeSet<>(snapshot.keySet())) {
+            Object value = snapshot.get(key);
+            hash = 31 * hash + key.hashCode();
+            hash = 31 * hash + (value == null ? 0 : value.hashCode());
+        }
+        return Integer.toHexString(hash);
+    }
+
     static void retireProcessAfterTaskHandoff(Activity activity, String role) {
+        Log.i(TAG, "Cross-process task handoff accepted; retiring role=" + role
+                + " pid=" + android.os.Process.myPid());
 
 
-        Log.i(TAG, "Task handoff accepted role=" + role);
+
+
+
         activity.finish();
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            Log.i(TAG, "Cross-process task handoff grace elapsed; stopping role=" + role
+                    + " pid=" + android.os.Process.myPid());
+            android.os.Process.killProcess(android.os.Process.myPid());
+        }, PROCESS_HANDOFF_GRACE_MS);
     }
 
     private static int resolveRenderResolutionMode(
@@ -1690,14 +1855,24 @@ public class MainActivity extends Activity {
     }
 
     private void synchronizeGameMenuPreferences(Intent intent) {
-
-
-        ProcessSafePreferences.refresh(this);
+        if (intent == null || !intent.hasExtra(EXTRA_SYNC_OVERLAY_ENABLED) ||
+                !intent.hasExtra(EXTRA_SYNC_OVERLAY_OPACITY)) {
+            return;
+        }
+        boolean enabled = intent.getBooleanExtra(EXTRA_SYNC_OVERLAY_ENABLED, true);
+        int opacity = Math.max(20, Math.min(100,
+                intent.getIntExtra(EXTRA_SYNC_OVERLAY_OPACITY, 74)));
+        String titleId = intent.getStringExtra(GameProfileSettings.EXTRA_GAME_TITLE_ID);
+        SettingsActivity.prefsForGame(this, titleId)
+                .edit()
+                .putBoolean(SettingsActivity.K_OVERLAY, enabled)
+                .putInt(SettingsActivity.K_OVERLAY_OPACITY, opacity)
+                .apply();
     }
 
     private void configurePortraitLauncherWindow() {
         setRequestedOrientation(launcherUi != null ? launcherUi.requestedOrientation()
-                : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+                : UiOrientation.requested(this));
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN |
                 WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
@@ -1708,7 +1883,7 @@ public class MainActivity extends Activity {
     }
 
     private void updateBackendLabel() {
-        if (backendLabel == null) {
+        if (isTerminalPs5Exit() || backendLabel == null) {
             return;
         }
         boolean fallback = requestedGuestCpuBackend != effectiveGuestCpuBackend;
@@ -1933,30 +2108,39 @@ public class MainActivity extends Activity {
         }
     }
 
+    @Override public void onConfigurationChanged(android.content.res.Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        if (launcherMode && launcherUi != null) launcherUi.onConfigurationChanged();
+        if (goldWelcomeDialog != null) goldWelcomeDialog.resize();
+        if (announcementController != null) announcementController.resize();
+        getWindow().getDecorView().requestApplyInsets();
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        if (announcementController != null) announcementController.resumed(true);
+        if (isTerminalPs5Exit()) {
+            return;
+        }
         if (launcherMode) {
             configurePortraitLauncherWindow();
             if (launcherUi != null) {
                 launcherUi.setMenuActive(true);
                 launcherUi.refresh();
             }
+            if (flutterLauncher != null) flutterLauncher.onResume();
             return;
         }
         append("Lifecycle onResume fullscreen=" + fullscreenRender);
-        ProcessSafePreferences.refresh(this);
-        if (gameAudioFocus != null) {
-            gameAudioFocus.resume(gamePreferences().getBoolean(SettingsActivity.K_AUDIO, true));
-        }
-        attachSurfaceIfReady();
-        if (gameCaptureController != null) gameCaptureController.onGameForegrounded();
+        if (launchPresentation != null && !launchPresentation.finished()) launchPresentation.setActive(true);
         setRuntimePauseReason(RuntimePauseController.REASON_ACTIVITY_STOPPED, false,
                 "activity-resume-stop-release");
         setRuntimePauseReason(RuntimePauseController.REASON_ACTIVITY_BACKGROUND, false,
                 "activity-resume");
         configureLandscapeWindow();
-        applyLiveSetting(gamePreferences(), null);
+        SharedPreferences appSettings = getSharedPreferences(SettingsActivity.PREFS, MODE_PRIVATE);
+        applyLiveSetting(appSettings, null);
         registerInputDeviceListener();
         refreshExternalGamepadState();
         if (fullscreenRender) {
@@ -1970,16 +2154,15 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        if (announcementController != null) announcementController.resumed(false);
         if (launcherMode) {
             if (launcherUi != null) launcherUi.setMenuActive(false);
+            if (flutterLauncher != null) flutterLauncher.onPause();
             super.onPause();
             return;
         }
         append("Lifecycle onPause fullscreen=" + fullscreenRender);
-        if (gameAudioFocus != null) gameAudioFocus.pause();
-        if (gameCaptureController != null) gameCaptureController.onGameBackgrounded();
-        if (gameCapturePanel != null) gameCapturePanel.collapse();
-        if (!gameExitRequested) requestGameDrawerOpen("activity-background");
+        if (launchPresentation != null) launchPresentation.setActive(false);
         setRuntimePauseReason(RuntimePauseController.REASON_ACTIVITY_BACKGROUND, true,
                 "activity-pause");
         PlatformPerformanceController.stop(this);
@@ -1994,6 +2177,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onStop() {
         if (launcherMode) {
+            if (flutterLauncher != null) flutterLauncher.onStop();
             super.onStop();
             return;
         }
@@ -2006,7 +2190,7 @@ public class MainActivity extends Activity {
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
-        if (!launcherMode) {
+        if (!launcherMode && !isTerminalPs5Exit()) {
             RuntimeBridge.reportAndroidMemoryPressure(level);
         }
     }
@@ -2014,7 +2198,7 @@ public class MainActivity extends Activity {
     @Override
     public void onLowMemory() {
         super.onLowMemory();
-        if (!launcherMode) {
+        if (!launcherMode && !isTerminalPs5Exit()) {
             RuntimeBridge.reportAndroidMemoryPressure(
                     ComponentCallbacks2.TRIM_MEMORY_COMPLETE);
         }
@@ -2022,8 +2206,15 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (announcementController != null) announcementController.dispose();
+        if (goldWelcomeDialog != null) goldWelcomeDialog.dispose();
+        if (launchPresentation != null) launchPresentation.release();
         stopAndroidMemoryPressureMonitor();
         if (launcherMode) {
+            if (flutterLauncher != null) {
+                flutterLauncher.destroy();
+                flutterLauncher = null;
+            }
             if (launcherUi != null) {
                 launcherUi.destroy();
             }
@@ -2031,7 +2222,6 @@ public class MainActivity extends Activity {
             return;
         }
         append("Lifecycle onDestroy fullscreen=" + fullscreenRender);
-        if (!gameExitRequested) finishGameProcess();
         terminateRuntimePauseController("activity-destroy");
         stopSystemImeBridge();
         systemImeHandler.removeCallbacks(systemImePoll);
@@ -2039,7 +2229,7 @@ public class MainActivity extends Activity {
         resetExternalGamepadInputs();
         unregisterInputDeviceListener();
         runtimeHudRunning = false;
-        if (!runtimePauseController.shouldBePaused() && !pendingVulkanDriverHealthSha.isEmpty()
+        if (!isTerminalPs5Exit() && !pendingVulkanDriverHealthSha.isEmpty()
                 && readPresentCounter() >= vulkanDriverHealthInitialPresentCount + 1L
                 && importedTurnipIsActuallyEffective(pendingVulkanDriverHealthSha)) {
             VulkanDriverManager.confirmGameLaunch(this, pendingVulkanDriverHealthSha);
@@ -2060,8 +2250,7 @@ public class MainActivity extends Activity {
 
     private void requestGameDrawerToggle(String source) {
         if (gameDrawerController != null) {
-            if (gameDrawerController.requiresPause()) requestGameDrawerClose(source);
-            else requestGameDrawerOpen(source);
+            gameDrawerController.toggle(source);
         }
     }
 
@@ -2085,6 +2274,15 @@ public class MainActivity extends Activity {
             }
             return;
         }
+        if (flutterLauncher != null) {
+            flutterLauncher.onBackPressed();
+            return;
+        }
+        super.onBackPressed();
+    }
+
+
+    void leaveLauncher() {
         super.onBackPressed();
     }
 
@@ -2187,7 +2385,9 @@ public class MainActivity extends Activity {
     }
 
     private int queueSystemUiText(String text, String source) {
-        if (runtimePauseController != null && runtimePauseController.shouldBePaused()) return 0;
+        if (isTerminalPs5Exit()) {
+            return -1;
+        }
         int byteCount = text == null ? 0 : text.getBytes(StandardCharsets.UTF_8).length;
         try {
             int result = RuntimeBridge.sendSystemUiText(text);
@@ -2249,11 +2449,10 @@ public class MainActivity extends Activity {
             }
         });
         editText.setOnEditorActionListener((view, actionId, event) -> {
-            if (runtimePauseController != null && runtimePauseController.shouldBePaused()) return true;
             boolean done = actionId == EditorInfo.IME_ACTION_DONE ||
                     (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER &&
                             event.getAction() == KeyEvent.ACTION_DOWN);
-            if (!done) {
+            if (!done || isTerminalPs5Exit()) {
                 return false;
             }
             int result;
@@ -2295,7 +2494,9 @@ public class MainActivity extends Activity {
     }
 
     private void updateSystemImeVisibility() {
-        if (runtimePauseController != null && runtimePauseController.shouldBePaused()) return;
+        if (isTerminalPs5Exit()) {
+            return;
+        }
         boolean active = false;
         if (runtimeLoaded && fullscreenRender && systemImeEditText != null) {
             try {
@@ -2327,8 +2528,7 @@ public class MainActivity extends Activity {
         editText.setVisibility(View.VISIBLE);
         editText.requestFocus();
         editText.post(() -> {
-            if (!systemImeVisible || systemImeEditText != editText
-                    || (runtimePauseController != null && runtimePauseController.shouldBePaused())) {
+            if (!systemImeVisible || systemImeEditText != editText) {
                 return;
             }
             InputMethodManager inputMethodManager =
@@ -2386,7 +2586,9 @@ public class MainActivity extends Activity {
     }
 
     private void forwardCommittedSystemImeText(Editable editable) {
-        if (runtimePauseController != null && runtimePauseController.shouldBePaused()) return;
+        if (isTerminalPs5Exit()) {
+            return;
+        }
         if (editable == null) {
             return;
         }
@@ -2538,7 +2740,7 @@ public class MainActivity extends Activity {
     }
 
     private void configureLandscapeWindow() {
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+        setRequestedOrientation(UiOrientation.gameRequested(this));
         getWindow().setFormat(PixelFormat.RGBA_8888);
         getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT);
@@ -3033,8 +3235,7 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView subtitle = new TextView(this);
-        subtitle.setText(R.string.game_menu_paused_hint);
-        gameMenuSubtitle = subtitle;
+        subtitle.setText(R.string.game_menu_hint);
         subtitle.setTextColor(0xff9dadc1);
         subtitle.setTextSize(12);
         LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(
@@ -3043,20 +3244,6 @@ public class MainActivity extends Activity {
         subtitleParams.topMargin = dp(6);
         subtitleParams.bottomMargin = dp(20);
         gameMenuPanel.addView(subtitle, subtitleParams);
-
-        TextView continueGame = new TextView(this);
-        continueGame.setText(R.string.game_menu_continue);
-        continueGame.setTextColor(0xffffffff);
-        continueGame.setTextSize(16);
-        continueGame.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        continueGame.setGravity(Gravity.CENTER);
-        continueGame.setPadding(dp(16), dp(13), dp(16), dp(13));
-        continueGame.setBackground(gameMenuCardBackground());
-        continueGame.setOnClickListener(view -> requestGameDrawerClose("continue-button"));
-        LinearLayout.LayoutParams continueParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        continueParams.bottomMargin = dp(12);
-        gameMenuPanel.addView(continueGame, continueParams);
 
         LinearLayout overlayRow = new LinearLayout(this);
         overlayRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -3108,7 +3295,7 @@ public class MainActivity extends Activity {
         customizeParams.topMargin = dp(10);
         customizeOverlay.setOnClickListener(view -> {
             view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
-
+            requestGameDrawerClose("overlay-editor");
             view.postDelayed(() -> {
                 Intent editorIntent = new Intent(
                         MainActivity.this, OverlayEditorActivity.class);
@@ -3204,8 +3391,17 @@ public class MainActivity extends Activity {
         gamepadHintParams.topMargin = dp(4);
         gameMenuPanel.addView(gamepadHint, gamepadHintParams);
 
-        View spacer = new View(this);
-        gameMenuPanel.addView(spacer, new LinearLayout.LayoutParams(
+        LinearLayout menuBody = new LinearLayout(this);
+        menuBody.setOrientation(LinearLayout.VERTICAL);
+        while (gameMenuPanel.getChildCount() > 0) {
+            View control = gameMenuPanel.getChildAt(0);
+            gameMenuPanel.removeViewAt(0);
+            menuBody.addView(control);
+        }
+        ScrollView menuScroll = new ScrollView(this);
+        menuScroll.setFillViewport(false);
+        menuScroll.addView(menuBody);
+        gameMenuPanel.addView(menuScroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         TextView exit = new TextView(this);
@@ -3215,6 +3411,7 @@ public class MainActivity extends Activity {
         exit.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         exit.setGravity(Gravity.CENTER);
         exit.setPadding(dp(16), dp(13), dp(16), dp(13));
+        exit.setMinHeight(dp(48));
         exit.setClickable(true);
         exit.setFocusable(true);
         GradientDrawable exitBackground = new GradientDrawable();
@@ -3229,24 +3426,6 @@ public class MainActivity extends Activity {
         gameMenuPanel.addView(exit, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
-
-
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(24), dp(24), dp(24), dp(22));
-        while (gameMenuPanel.getChildCount() != 0) {
-            View child = gameMenuPanel.getChildAt(0);
-            ViewGroup.LayoutParams childParams = child.getLayoutParams();
-            gameMenuPanel.removeViewAt(0);
-            content.addView(child, childParams);
-        }
-        gameMenuPanel.setPadding(0, 0, 0, 0);
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.addView(content, new ScrollView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        gameMenuPanel.addView(scroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(
                 dp(320), ViewGroup.LayoutParams.MATCH_PARENT,
@@ -3317,10 +3496,7 @@ public class MainActivity extends Activity {
     }
 
     private void requestGameDrawerClose(String source) {
-        if (!gameExitRequested && gameDrawerController != null) {
-            if (gameAudioFocus != null && !gameAudioFocus.resume(
-                    gamePreferences().getBoolean(SettingsActivity.K_AUDIO, true))) return;
-            if (gameMenuSubtitle != null) gameMenuSubtitle.setText(R.string.game_menu_paused_hint);
+        if (gameDrawerController != null) {
             gameDrawerController.requestClose(source);
         }
     }
@@ -3330,8 +3506,6 @@ public class MainActivity extends Activity {
             return;
         }
         syncGameMenuState();
-        if (gameCapturePanel != null) gameCapturePanel.collapse();
-        resetExternalGamepadInputs();
         if (dualShockOverlay != null) {
             dualShockOverlay.resetAllInputs();
         }
@@ -3398,57 +3572,61 @@ public class MainActivity extends Activity {
                 .start();
     }
 
-    private void exitGameToLibrary() {
-        if (gameExitRequested) return;
-        if (gameSession != null) gameSession.exitToLibrary();
-        else finishGameProcess();
+    private boolean isTerminalPs5Exit() {
+        return gameExitRequested && ps5Runtime && this instanceof GameActivity;
     }
 
-    private void finishGameProcess() {
-        if (gameExitRequested) return;
+    private void exitGameToLibrary() {
+        if (gameExitRequested) {
+            return;
+        }
         gameExitRequested = true;
-        if (gameMenuSubtitle != null) gameMenuSubtitle.setText(R.string.game_menu_exiting);
-        if (gameCapturePanel != null) gameCapturePanel.setVisibility(View.GONE);
-        if (dualShockOverlay != null) dualShockOverlay.resetAllInputs();
-        resetExternalGamepadInputs();
-        terminateRuntimePauseController("game-exit");
+        Telemetry.stage("exit");
         runtimeHudRunning = false;
         runtimeHudHandler.removeCallbacks(runtimeHudTick);
-        Runnable retire = () -> {
+        if (isTerminalPs5Exit()) {
 
 
-            finishAndRemoveTask();
-            new Handler(Looper.getMainLooper()).post(
-                    () -> android.os.Process.killProcess(android.os.Process.myPid()));
-        };
-        if (gameCaptureController != null) gameCaptureController.closeWhenFinished(retire);
-        else retire.run();
+
+
+            runtimeLoaded = false;
+            handoffGameExitToLibrary();
+            return;
+        }
+        terminateRuntimePauseController("game-exit");
+        if (dualShockOverlay != null) {
+            dualShockOverlay.resetAllInputs();
+        }
+        resetExternalGamepadInputs();
+        detachSurface();
+        try {
+            if (runtimeLoaded) {
+                RuntimeBridge.stopServicePresentPump();
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "Present pump did not stop cleanly while exiting the game", error);
+        }
+
+        handoffGameExitToLibrary();
     }
 
-    private void installCapturePanel(FrameLayout renderFrame) {
-        gameCaptureController = new GameCaptureController(this, renderSurfaceView, () -> {
-            String title = getIntent().getStringExtra(GameProfileSettings.EXTRA_GAME_TITLE);
-            return title == null || title.trim().isEmpty() ? launchTitleId() : title;
-        }, new GameCaptureController.Listener() {
-            @Override public void onRecordingStateChanged(boolean recording) {
-                if (gameCapturePanel != null) gameCapturePanel.setRecording(recording);
-            }
-            @Override public void onRecordingStatusChanged(String status) {
-                if (gameCapturePanel != null) gameCapturePanel.setRecordingStatus(status);
-            }
-            @Override public void onGalleryVisibilityChanged(boolean visible) {
-                setRuntimePauseReason(RuntimePauseController.REASON_CAPTURE_GALLERY,
-                        visible, "capture-gallery");
-            }
-        });
-        gameCapturePanel = new GameCapturePanel(this, new GameCapturePanel.Actions() {
-            @Override public void screenshot() { gameCaptureController.takeScreenshot(); }
-            @Override public void toggleRecording() { gameCaptureController.toggleRecording(); }
-            @Override public void gallery() { gameCaptureController.showGallery(); }
-        });
-        gameCapturePanel.setElevation(dp(79));
-        renderFrame.addView(gameCapturePanel);
-        gameCaptureController.onRuntimePaused(runtimePauseController.shouldBePaused());
+    private void handoffGameExitToLibrary() {
+        Intent library = new Intent(this, MainActivity.class);
+        library.setAction(Intent.ACTION_MAIN);
+        library.addCategory(Intent.CATEGORY_LAUNCHER);
+        int overlayOpacity = gameMenuOpacitySlider == null ? 74
+                : gameMenuOpacitySlider.getProgress();
+        library.putExtra(EXTRA_SYNC_OVERLAY_ENABLED, overlayEnabledByPreference);
+        library.putExtra(EXTRA_SYNC_OVERLAY_OPACITY, overlayOpacity);
+        library.putExtra(GameProfileSettings.EXTRA_GAME_TITLE_ID, launchTitleId());
+        library.addFlags(crossProcessTaskFlags());
+        startActivity(library);
+        finishAndRemoveTask();
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+
+        new Handler(Looper.getMainLooper()).postDelayed(
+                () -> android.os.Process.killProcess(android.os.Process.myPid()),
+                PROCESS_HANDOFF_GRACE_MS);
     }
 
     private static final class MenuToggleView extends View {
@@ -3486,6 +3664,7 @@ public class MainActivity extends Activity {
     }
 
     private static final class GameMenuPanelView extends LinearLayout {
+        private final UiCompactLayout density = new UiCompactLayout();
         private Runnable closeRequest;
         private float downX;
         private float downY;
@@ -3493,6 +3672,13 @@ public class MainActivity extends Activity {
 
         GameMenuPanelView(Context context) {
             super(context);
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            android.util.DisplayMetrics display = getResources().getDisplayMetrics();
+            density.apply(this, UiCompactPolicy.compact(Math.round(display.widthPixels / display.density),
+                    Math.round(display.heightPixels / display.density)));
+            super.onMeasure(widthSpec, heightSpec);
         }
 
         void setCloseRequest(Runnable closeRequest) {
@@ -3561,7 +3747,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private static final class GameMenuHandleView extends View {
+    static final class GameMenuHandleView extends View {
         private final Paint pillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint arrowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path arrow = new Path();
@@ -3690,6 +3876,7 @@ public class MainActivity extends Activity {
         if (loadingProgressPanel != null || renderFrame == null) {
             return;
         }
+        loadingHost = renderFrame;
         loadingProgressPanel = new LinearLayout(this);
         loadingProgressPanel.setOrientation(LinearLayout.VERTICAL);
         loadingProgressPanel.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -3972,7 +4159,7 @@ public class MainActivity extends Activity {
 
     private void applyDebugHudPreference(SharedPreferences preferences) {
         boolean enabled = getIntent().getBooleanExtra("input_debug_hud", false)
-                || preferences.getBoolean(SettingsActivity.K_PERF_HUD, false);
+                || preferences.getBoolean(SettingsActivity.K_PERF_HUD, BuildConfig.DEBUG);
         inputDebugHud = enabled;
         if (enabled) {
             if (fullscreenRender && debugHudPanel == null && gameRenderFrame != null) {
@@ -4026,20 +4213,7 @@ public class MainActivity extends Activity {
     }
 
     private void applyLiveSetting(SharedPreferences preferences, String key) {
-        if (launcherMode || preferences == null) {
-            return;
-        }
-        if (launchSettingsInitialized && key != null
-                && (SettingsActivity.K_RES_MODE.equals(key)
-                    || SettingsActivity.K_UPSCALED_OUTPUT_RES_MODE.equals(key)
-                    || SettingsActivity.K_FSR_ENABLED.equals(key)
-                    || SettingsActivity.K_UPSCALER_MODE.equals(key))) {
-            renderSettingsEdited = true;
-        }
-        if (runtimePauseController != null && runtimePauseController.shouldBePaused()) {
-
-
-            liveSettingsDeferred = true;
+        if (isTerminalPs5Exit() || launcherMode || preferences == null) {
             return;
         }
         if (key == null || SettingsActivity.K_OVERLAY.equals(key)) {
@@ -4089,11 +4263,11 @@ public class MainActivity extends Activity {
                 || SettingsActivity.K_FSR_ENABLED.equals(key)
                 || SettingsActivity.K_UPSCALER_MODE.equals(key)) {
             renderResolutionMode = resolveRenderResolutionMode(
-                    !renderSettingsEdited ? getIntent() : null, preferences);
+                    key == null ? getIntent() : null, preferences);
             upscaledOutputResolutionMode = resolveUpscaledOutputResolutionMode(
-                    !renderSettingsEdited ? getIntent() : null, preferences, renderResolutionMode);
+                    key == null ? getIntent() : null, preferences, renderResolutionMode);
             upscalerMode = resolveUpscalerMode(
-                    !renderSettingsEdited ? getIntent() : null, preferences);
+                    key == null ? getIntent() : null, preferences);
             File root = new File(getFilesDir(), "lsx4-home");
             materializeRenderResolutionSetting(root);
             applyRenderResolutionToSurface();
@@ -4104,7 +4278,7 @@ public class MainActivity extends Activity {
         }
         if (key == null || SettingsActivity.K_GPU_BACKEND.equals(key)) {
             try {
-                GraphicsBackend.selected(this, preferences).writeLaunchConfiguration(this);
+                GraphicsBackend.selected(this).writeLaunchConfiguration(this);
             } catch (Exception error) {
                 Log.e(TAG, "Live graphics backend configuration could not be written", error);
             }
@@ -4171,30 +4345,58 @@ public class MainActivity extends Activity {
                 renderResolutionMode, upscaledOutputResolutionMode);
     }
 
-    private void seedGraphicsDefaults(SharedPreferences appSettings) {
+    private void applyExtremePerformanceProfile(
+            SharedPreferences appSettings, int defaultResolutionMode) {
         if (appSettings == null) {
             return;
         }
+        restoreDebugGraphicsProfileOverride(appSettings);
         SharedPreferences.Editor editor = appSettings.edit();
+        if (!appSettings.contains(SettingsActivity.K_RES_MODE)) {
+            editor.putInt(SettingsActivity.K_RES_MODE, defaultResolutionMode);
+        }
 
 
-        String[] keys = {
-                SettingsActivity.K_DISABLE_DYNAMIC_SHADOWS, SettingsActivity.K_DISABLE_SSAO,
-                SettingsActivity.K_DISABLE_MOTION_BLUR, SettingsActivity.K_DISABLE_DEPTH_OF_FIELD,
-                SettingsActivity.K_DISABLE_ANTI_ALIASING, SettingsActivity.K_DISABLE_CHROMATIC_ABERRATION
-        };
-        boolean changed = false;
-        for (String key : keys) {
+
+
+
+        for (String key : TitlePresetCatalog.EFFECT_PRESET_PREFERENCES) {
             if (!appSettings.contains(key)) {
                 editor.putBoolean(key, true);
-                changed = true;
             }
         }
-        if (!changed) return;
         if (!editor.commit()) {
-            Log.e(TAG, "Initial graphics defaults could not be persisted");
+            Log.e(TAG, "Known-good FEX graphics profile could not be persisted");
         } else {
-            Log.i(TAG, "Missing graphics preferences initialized");
+            Log.i(TAG, "Known-good FEX graphics preset applied to unset effect patches");
+        }
+    }
+
+    private void restoreDebugGraphicsProfileOverride(SharedPreferences appSettings) {
+
+
+        String saved = appSettings.getString(K_DEBUG_GRAPHICS_PROFILE_RESTORE, null);
+        if (saved == null) {
+            return;
+        }
+        SharedPreferences.Editor editor = appSettings.edit();
+        for (String entry : saved.split(",")) {
+            int separator = entry.indexOf('=');
+            if (separator <= 0
+                    || !isGraphicsPatchPreference(entry.substring(0, separator))) {
+                continue;
+            }
+            String key = entry.substring(0, separator);
+            String value = entry.substring(separator + 1);
+            if ("-".equals(value)) {
+                editor.remove(key);
+            } else {
+                editor.putBoolean(key, "1".equals(value));
+            }
+        }
+        editor.remove(K_DEBUG_GRAPHICS_PROFILE_RESTORE);
+        if (!editor.commit()) {
+            Log.e(TAG, "Debug graphics profile override could not be reverted");
         }
     }
 
@@ -4219,11 +4421,17 @@ public class MainActivity extends Activity {
         };
         SharedPreferences.Editor editor = appSettings.edit();
         StringBuilder applied = new StringBuilder();
+        StringBuilder restore = new StringBuilder();
         for (String[] setting : settings) {
             if (!intent.hasExtra(setting[1])) {
                 continue;
             }
             final boolean disabled = intent.getBooleanExtra(setting[1], false);
+            if (restore.length() != 0) {
+                restore.append(',');
+            }
+            restore.append(setting[0]).append('=').append(!appSettings.contains(setting[0])
+                    ? "-" : appSettings.getBoolean(setting[0], false) ? "1" : "0");
             editor.putBoolean(setting[0], disabled);
             if (applied.length() != 0) {
                 applied.append(',');
@@ -4234,6 +4442,7 @@ public class MainActivity extends Activity {
             Log.w(TAG, "Debug graphics profile override requested without effect values");
             return;
         }
+        editor.putString(K_DEBUG_GRAPHICS_PROFILE_RESTORE, restore.toString());
         if (!editor.commit()) {
             Log.e(TAG, "Debug graphics profile override could not be persisted");
             return;
@@ -4274,6 +4483,8 @@ public class MainActivity extends Activity {
             runtimeHudLastSampleAtMs = 0;
             runtimeHudLastStats = null;
             runtimeHudCurrentStats = null;
+            runtimeGameFramePrevious = -1;
+            runtimeGameFpsLabel = null;
             runtimeHudLastPmuStats = null;
             runtimeHudCurrentPmuStats = null;
             runtimeHudLastPmuReadAtMs = 0;
@@ -4281,6 +4492,7 @@ public class MainActivity extends Activity {
             runtimeHudVulkanStatus = "";
             frameDetectionInFlight = false;
             frameCaught = false;
+            resetLaunchPresentation();
             frameProbeAcceptedStreak = 0;
             loadingState.reset();
             if (loadingProgressPanel != null) {
@@ -4299,7 +4511,37 @@ public class MainActivity extends Activity {
         }
     }
 
+
+
+    private void sampleRuntimeGameFrames() {
+        try {
+            long[] frames = RuntimeBridge.runtimeGameFrameStats();
+            long now = SystemClock.elapsedRealtimeNanos();
+            if (frames == null || frames.length < 3 || frames[0] != 1) {
+                runtimeGameFramePrevious = -1;
+                runtimeGameFpsLabel = null;
+                return;
+            }
+            if (runtimeGameFramePrevious >= 0 && frames[1] >= runtimeGameFramePrevious
+                    && now > runtimeGameFrameSampleNs) {
+                double fps = (frames[1] - runtimeGameFramePrevious) * 1e9
+                        / (now - runtimeGameFrameSampleNs);
+                runtimeGameFpsLabel = fps > 0
+                        ? String.format(Locale.US, "FPS %.0f  %.1f ms", fps, 1000.0 / fps)
+                        : "FPS 0";
+            }
+            runtimeGameFramePrevious = frames[1];
+            runtimeGameFrameSampleNs = now;
+        } catch (Throwable t) {
+            runtimeGameFramePrevious = -1;
+            runtimeGameFpsLabel = null;
+        }
+    }
+
     private void sampleRuntimeHudStats() {
+        if (isTerminalPs5Exit()) {
+            return;
+        }
         sampleHostPmuStats();
         if (!runtimeLoaded) {
             return;
@@ -4319,6 +4561,7 @@ public class MainActivity extends Activity {
             if (!frameCaught) loadingState.sample(null);
             runtimeHudEvent = "HUD stats unavailable: " + t.getClass().getSimpleName();
         }
+        sampleRuntimeGameFrames();
         try {
             String status = RuntimeBridge.vulkanDriverStatus();
             if (status != null && !status.isEmpty()) {
@@ -4397,14 +4640,9 @@ public class MainActivity extends Activity {
     }
 
     private static CharSequence formatFpsWithScreencastNote(String fps) {
-        String note = " (+7-9 FPS without screencast overhead)";
-        SpannableString label = new SpannableString(fps + note);
-        int noteStart = fps.length() + 1;
-        label.setSpan(new RelativeSizeSpan(0.62f), noteStart, label.length(),
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        label.setSpan(new ForegroundColorSpan(0xff8fc7a3), noteStart, label.length(),
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        return label;
+
+
+        return fps;
     }
 
     private static CharSequence formatConnectedGamepadBadge() {
@@ -4422,9 +4660,11 @@ public class MainActivity extends Activity {
             return;
         }
 
-        String fps = presentRate < 0
-                ? "FPS --"
-                : String.format(Locale.US, "FPS %,d", presentRate);
+        String fps = runtimeGameFpsLabel != null
+                ? runtimeGameFpsLabel
+                : presentRate < 0
+                        ? "FPS --"
+                        : String.format(Locale.US, "FPS %,d", presentRate);
         String metrics = runtimeHudPmuLabel;
         String fexJit = formatFexJitLabel(current, previous);
         if (fexJit != null && (metrics == null || metrics.startsWith("PMU n/a") ||
@@ -4544,7 +4784,7 @@ public class MainActivity extends Activity {
             String apiVersion = json.optString("apiVersion", "");
             boolean selectionLocked = json.optBoolean("selectionLocked", false);
             if ("turnip".equalsIgnoreCase(requested) && !selectionLocked) {
-                return "GPU Turnip pending...";
+                return "GPU custom driver pending...";
             }
             String driverNameLower = driverName.toLowerCase(Locale.ROOT);
             String driverInfoLower = driverInfo.toLowerCase(Locale.ROOT);
@@ -4552,30 +4792,34 @@ public class MainActivity extends Activity {
                     || !driverInfo.trim().isEmpty();
             boolean actualPropertiesAuthoritative = selectionLocked
                     && hasActualDriverProperties;
-            boolean actualTurnip = driverNameLower.contains("turnip")
-                    || driverNameLower.contains("mesa")
-                    || driverInfoLower.contains("turnip")
-                    || driverInfoLower.contains("mesa");
-
-
-
-            boolean actualQualcomm = !actualTurnip
+            VulkanDriverFamily actualFamily = VulkanDriverFamily.fromDriverId(
+                    json.optLong("driverId", -1L));
+            if (actualFamily == VulkanDriverFamily.UNKNOWN) {
+                String identity = driverNameLower + " " + driverInfoLower;
+                if (identity.contains("panvk") || identity.contains("panfrost"))
+                    actualFamily = VulkanDriverFamily.PANVK;
+                else if (identity.contains("radv")) actualFamily = VulkanDriverFamily.RADV;
+                else if (identity.contains("turnip")) actualFamily = VulkanDriverFamily.TURNIP;
+            }
+            boolean actualQualcomm = actualFamily == VulkanDriverFamily.UNKNOWN
                     && (driverNameLower.contains("qualcomm")
                     || driverNameLower.contains("adreno")
                     || driverInfoLower.contains("qualcomm")
                     || driverInfoLower.contains("adreno"));
-            boolean effectiveTurnip = "turnip".equalsIgnoreCase(effective);
-            boolean turnip = actualPropertiesAuthoritative
-                    ? actualTurnip
-                    : effectiveTurnip;
+            VulkanDriverFamily family = actualFamily;
+            if (!actualPropertiesAuthoritative) {
+                try { family = VulkanDriverFamily.valueOf(effective.toUpperCase(Locale.ROOT)); }
+                catch (IllegalArgumentException ignored) { family = VulkanDriverFamily.UNKNOWN; }
+            }
             boolean qualcomm = actualPropertiesAuthoritative
                     ? actualQualcomm
                     : driverNameLower.contains("qualcomm")
                             || driverInfoLower.contains("qualcomm")
                             || deviceName.toLowerCase(Locale.ROOT).contains("adreno");
             StringBuilder label = new StringBuilder("GPU ");
-            if (turnip) {
-                label.append("Turnip");
+            if (family != VulkanDriverFamily.UNKNOWN) {
+                label.append(family == VulkanDriverFamily.PANVK ? "PanVK"
+                        : family == VulkanDriverFamily.RADV ? "RADV" : "Turnip");
                 int mesa = driverInfo.indexOf("Mesa ");
                 if (mesa >= 0) {
                     int end = driverInfo.indexOf(' ', mesa + 5);
@@ -4616,14 +4860,14 @@ public class MainActivity extends Activity {
                 label.append("  VK ").append(apiVersion);
             }
             boolean actualDriverRouteMismatch = actualPropertiesAuthoritative
-                    && ((actualTurnip && !effectiveTurnip)
-                    || (actualQualcomm && effectiveTurnip));
+                    && !"system".equalsIgnoreCase(effective)
+                    && !actualFamily.effectiveName().equals(effective);
             if (actualDriverRouteMismatch) {
                 label.append("  DRIVER MISMATCH");
             }
             if (selectionLocked && "turnip".equalsIgnoreCase(requested)
-                    && !"turnip".equalsIgnoreCase(effective)) {
-                label.append("  TURNIP FALLBACK");
+                    && "system".equalsIgnoreCase(effective)) {
+                label.append("  CUSTOM DRIVER FALLBACK");
             }
             return label.toString();
         } catch (Exception error) {
@@ -4647,6 +4891,7 @@ public class MainActivity extends Activity {
             loadingBlocksText.setText(blocksLabel);
         }
         LoadingProgressState.Status status = loadingState.status();
+        if (status == LoadingProgressState.Status.ERROR && launchPresentation != null) launchPresentation.fail();
         int message = status == LoadingProgressState.Status.ERROR ? R.string.loading_failed
                 : status == LoadingProgressState.Status.ACTIVE ? R.string.loading_active
                 : R.string.loading_waiting;
@@ -4809,7 +5054,7 @@ public class MainActivity extends Activity {
         }
 
         FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) content.getLayoutParams();
-        if (height > width) {
+        if (height > width && !UiOrientation.autoRotate(this)) {
             boolean changed = params.width != height || params.height != width ||
                     params.leftMargin != 0 || params.topMargin != 0 ||
                     content.getRotation() != 90.0f ||
@@ -5394,14 +5639,18 @@ public class MainActivity extends Activity {
             setCentered(dpadLeft, dpadX - unit, dpadY, padSize, padSize);
             setCentered(dpadRight, dpadX + unit, dpadY, padSize, padSize);
 
-            float faceX = width - sideMargin - cluster * 0.46f;
-            float faceY = dpadY;
-            setCentered(faceBase, faceX, faceY, cluster, cluster);
-            float faceSize = cluster * 0.385f;
-            setCentered(triangle, faceX, faceY - unit, faceSize, faceSize);
-            setCentered(cross, faceX, faceY + unit, faceSize, faceSize);
-            setCentered(square, faceX - unit, faceY, faceSize, faceSize);
-            setCentered(circle, faceX + unit, faceY, faceSize, faceSize);
+
+
+            float faceUnit = cluster * 0.375f;
+            float faceSize = cluster * 0.44f;
+            float faceReach = faceUnit + faceSize * 0.5f;
+            float faceX = width - sideMargin - faceReach;
+            float faceY = Math.min(dpadY, bottom - faceReach);
+            setCentered(faceBase, faceX, faceY, faceReach * 2f, faceReach * 2f);
+            setCentered(triangle, faceX, faceY - faceUnit, faceSize, faceSize);
+            setCentered(cross, faceX, faceY + faceUnit, faceSize, faceSize);
+            setCentered(square, faceX - faceUnit, faceY, faceSize, faceSize);
+            setCentered(circle, faceX + faceUnit, faceY, faceSize, faceSize);
 
             float shoulderW = Math.min(width * 0.090f, min * 0.180f);
             float shoulderH = Math.max(dp(24), min * 0.042f);
@@ -5581,38 +5830,57 @@ public class MainActivity extends Activity {
         private void drawFaceButtons(Canvas canvas) {
             drawClusterBase(canvas, faceBase,
                     (activeMask & (PAD_TRIANGLE | PAD_CIRCLE | PAD_CROSS | PAD_SQUARE)) != 0);
-            drawFace(canvas, triangle, "triangle", 0xff3bd671, (activeMask & PAD_TRIANGLE) != 0);
-            drawFace(canvas, circle, "circle", 0xffff5a68, (activeMask & PAD_CIRCLE) != 0);
-            drawFace(canvas, cross, "cross", 0xff68a8ff, (activeMask & PAD_CROSS) != 0);
-            drawFace(canvas, square, "square", 0xffff7ccc, (activeMask & PAD_SQUARE) != 0);
+            drawFace(canvas, triangle, "triangle", (activeMask & PAD_TRIANGLE) != 0);
+            drawFace(canvas, circle, "circle", (activeMask & PAD_CIRCLE) != 0);
+            drawFace(canvas, cross, "cross", (activeMask & PAD_CROSS) != 0);
+            drawFace(canvas, square, "square", (activeMask & PAD_SQUARE) != 0);
         }
 
-        private void drawFace(Canvas canvas, RectF rect, String symbol, int color, boolean pressed) {
+
+        private void drawFace(Canvas canvas, RectF rect, String symbol, boolean pressed) {
             float radius = rect.width() * 0.5f;
             fillPaint.setColor(pressed ? 0xee243044 : 0xdd05070a);
             canvas.drawCircle(rect.centerX(), rect.centerY(), radius, fillPaint);
             strokePaint.setColor(pressed ? 0xffffffff : 0xaa89919c);
             canvas.drawCircle(rect.centerX(), rect.centerY(), radius, strokePaint);
-            iconPaint.setColor(color);
+            iconPaint.setColor(pressed ? 0xffffffff : 0xffd8dde5);
             float cx = rect.centerX();
             float cy = rect.centerY();
             float s = rect.width() * 0.22f;
             if ("triangle".equals(symbol)) {
-                path.reset();
-                path.moveTo(cx, cy - s);
-                path.lineTo(cx - s * 1.05f, cy + s * 0.85f);
-                path.lineTo(cx + s * 1.05f, cy + s * 0.85f);
-                path.close();
+                roundedPolygon(new float[]{cx, cy - s * 0.92f, cx + s, cy + s * 0.8f, cx - s, cy + s * 0.8f}, s * 0.32f);
                 canvas.drawPath(path, iconPaint);
             } else if ("circle".equals(symbol)) {
-                canvas.drawCircle(cx, cy, s * 0.96f, iconPaint);
+                canvas.drawCircle(cx, cy, s * 0.88f, iconPaint);
             } else if ("cross".equals(symbol)) {
-                canvas.drawLine(cx - s, cy - s, cx + s, cy + s, iconPaint);
-                canvas.drawLine(cx + s, cy - s, cx - s, cy + s, iconPaint);
+                float k = s * 0.8f;
+                canvas.drawLine(cx - k, cy - k, cx + k, cy + k, iconPaint);
+                canvas.drawLine(cx + k, cy - k, cx - k, cy + k, iconPaint);
             } else {
-                scratch.set(cx - s, cy - s, cx + s, cy + s);
-                canvas.drawRect(scratch, iconPaint);
+                float k = s * 0.9f;
+                roundedPolygon(new float[]{cx - k, cy - k, cx + k, cy - k, cx + k, cy + k, cx - k, cy + k}, s * 0.42f);
+                canvas.drawPath(path, iconPaint);
             }
+        }
+
+
+        private void roundedPolygon(float[] xy, float radius) {
+            path.reset();
+            int n = xy.length / 2;
+            for (int i = 0; i < n; i++) {
+                float px = xy[2 * i], py = xy[2 * i + 1];
+                int prev = (i + n - 1) % n, next = (i + 1) % n;
+                float ax = xy[2 * prev] - px, ay = xy[2 * prev + 1] - py;
+                float bx = xy[2 * next] - px, by = xy[2 * next + 1] - py;
+                float la = (float) Math.hypot(ax, ay), lb = (float) Math.hypot(bx, by);
+                ax /= la; ay /= la; bx /= lb; by /= lb;
+                float angle = (float) Math.acos(Math.max(-1f, Math.min(1f, ax * bx + ay * by)));
+                float cut = radius / (float) Math.tan(angle / 2f);
+                if (i == 0) path.moveTo(px + ax * cut, py + ay * cut);
+                else path.lineTo(px + ax * cut, py + ay * cut);
+                path.quadTo(px, py, px + bx * cut, py + by * cut);
+            }
+            path.close();
         }
 
         private void drawStick(Canvas canvas, RectF rect, int axisX, int axisY, boolean pressed, String label) {
@@ -5792,7 +6060,7 @@ public class MainActivity extends Activity {
             rightStickClickHeld = false;
         }
 
-        private void resetAllInputs() {
+        void resetAllInputs() {
             boolean visualStateChanged = activeMask != 0 || leftX != 128 || leftY != 128 ||
                     rightX != 128 || rightY != 128;
             finishLeftStickTouch();
@@ -6045,7 +6313,9 @@ public class MainActivity extends Activity {
     }
 
     private void sendPadButton(int mask, boolean pressed, boolean hostFeedback) {
-        if (runtimePauseController != null && runtimePauseController.shouldBePaused()) return;
+        if (isTerminalPs5Exit()) {
+            return;
+        }
         try {
             int result = ps5Runtime
                     ? RuntimeBridge.setPs5PadButton(mask, pressed)
@@ -6072,7 +6342,9 @@ public class MainActivity extends Activity {
     }
 
     private void sendPadAxis(int axis, int value, boolean verbose) {
-        if (runtimePauseController != null && runtimePauseController.shouldBePaused()) return;
+        if (isTerminalPs5Exit()) {
+            return;
+        }
         try {
             int clamped = Math.max(0, Math.min(255, value));
             int result = ps5Runtime
@@ -6114,7 +6386,9 @@ public class MainActivity extends Activity {
     }
 
     private void sendTouchPad(boolean pressed, float x, float y) {
-        if (runtimePauseController != null && runtimePauseController.shouldBePaused()) return;
+        if (isTerminalPs5Exit()) {
+            return;
+        }
         try {
             int result = RuntimeBridge.setTouchPad(pressed,
                     Math.max(0.0f, Math.min(1.0f, x)),
@@ -6146,8 +6420,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (gameCaptureController != null
-                && gameCaptureController.onActivityResult(requestCode, resultCode, data)) return;
         if (launcherMode) {
             if (launcherUi != null) {
                 launcherUi.handleActivityResult(requestCode, resultCode, data);
@@ -6168,17 +6440,11 @@ public class MainActivity extends Activity {
         }
     }
 
-    @Override
-    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
-        super.onRequestPermissionsResult(requestCode, permissions, results);
-        if (gameCaptureController != null) {
-            gameCaptureController.onRequestPermissionsResult(requestCode, permissions, results);
-        }
-    }
-
     private void loadRuntimeFromFile(String label) {
+        Telemetry.stage("runtime_load");
         if (runtimeFile == null) {
             append("Runtime load skipped: runtime file path is unavailable.");
+            Telemetry.error("native_load_failed", "runtime_path_unavailable");
             runtimeLoaded = false;
             return;
         }
@@ -6195,6 +6461,7 @@ public class MainActivity extends Activity {
         }
         if (!runtimeFile.isFile()) {
             append("Runtime file missing: " + runtimeFile.getAbsolutePath());
+            Telemetry.error("native_load_failed", "runtime_missing");
             if (ps5Runtime) {
                 append("PS5 runtime is not present in sandbox. Install PS5 runtime or run on a build that includes it.");
             }
@@ -6203,7 +6470,7 @@ public class MainActivity extends Activity {
         }
         try {
             File cpuProfile = CpuTuningSettings.materialize(
-                    this, getIntent().getStringExtra(EXTRA_LAUNCH_GAME_PATH));
+                    this, getIntent().getStringExtra(EXTRA_LAUNCH_GAME_PATH), ps5Runtime);
             append("CPU tuning profile: " + cpuProfile.getAbsolutePath());
             append(label + ": " + runtimeFile.getAbsolutePath());
             append(ps5Runtime
@@ -6227,6 +6494,7 @@ public class MainActivity extends Activity {
                 if (runtimePauseController != null) {
                     runtimePauseController.setRuntimeReady(false);
                 }
+                Telemetry.error("cpu_backend_unavailable", "requested_backend_not_active");
                 runOnUiThread(() -> {
                     updateBackendLabel();
                     Toast.makeText(this, message, Toast.LENGTH_LONG).show();
@@ -6250,6 +6518,7 @@ public class MainActivity extends Activity {
             attachSurfaceIfReady();
         } catch (Throwable e) {
             append("Runtime load failed: " + e.getMessage());
+            Telemetry.error(e);
             if (ps5Runtime && e instanceof UnsatisfiedLinkError) {
                 append("PS5 runtime is missing required native library. Install PS5 runtime or use build with embedded PS5 binary.");
             }
@@ -6263,19 +6532,8 @@ public class MainActivity extends Activity {
     private int applyNativeRuntimePaused(boolean paused) {
         try {
             int result = RuntimeBridge.setRuntimePaused(paused);
-            if (result == 0 && !paused) {
-                runOnUiThread(() -> {
-                    if (gameExitRequested || runtimePauseController.shouldBePaused()) return;
-                    if (liveSettingsDeferred) {
-                        liveSettingsDeferred = false;
-                        applyLiveSetting(gamePreferences(), null);
-                    }
-                });
-            }
-            String nativeStatus = RuntimeBridge.runtimeLifecycleStatus();
             Log.i(TAG, "EXECUTOR_RUNTIME_LIFECYCLE requested="
-                    + (paused ? "paused" : "running") + " result=" + result
-                    + " native=" + nativeStatus);
+                    + (paused ? "paused" : "running") + " result=" + result);
             return result;
         } catch (Throwable error) {
             Log.e(TAG, "Runtime lifecycle transition failed paused=" + paused, error);
@@ -6284,28 +6542,16 @@ public class MainActivity extends Activity {
     }
 
     private void setRuntimePauseReason(int reason, boolean active, String source) {
-        if (runtimePauseController == null) {
+        if (isTerminalPs5Exit() || runtimePauseController == null) {
             return;
         }
-        if (active && !runtimePauseController.shouldBePaused()) {
-
-            if (dualShockOverlay != null) dualShockOverlay.resetAllInputs();
-            resetExternalGamepadInputs();
-        }
         runtimePauseController.setReason(reason, active);
-        if (gameCaptureController != null) {
-            runOnUiThread(() -> {
-                if (!gameExitRequested) {
-                    gameCaptureController.onRuntimePaused(runtimePauseController.shouldBePaused());
-                }
-            });
-        }
         Log.i(TAG, "EXECUTOR_RUNTIME_LIFECYCLE source=" + source + " "
                 + runtimePauseController.status());
     }
 
     private void terminateRuntimePauseController(String source) {
-        if (runtimePauseController == null) {
+        if (isTerminalPs5Exit() || runtimePauseController == null) {
             return;
         }
         runtimePauseController.terminate();
@@ -6320,9 +6566,10 @@ public class MainActivity extends Activity {
                         getIntent().getStringExtra(EXTRA_LAUNCH_GAME_PATH)));
         int executionMode = cpuProfile.get("execution_mode");
         int memoryManager = cpuProfile.get("memory_manager");
-        requestedGuestCpuBackend = !ps5Runtime && executionMode == 0 && memoryManager != 0
-                ? GuestCpuBackend.FEX_EXPERIMENTAL
-                : GuestCpuBackend.CURRENT;
+        requestedGuestCpuBackend = GuestCpuBackend.forLaunch(
+                ps5Runtime, executionMode, memoryManager,
+                getIntent().getIntExtra("ps5_guest_cpu_backend", preferences.getInt(
+                        SettingsActivity.K_GUEST_CPU_BACKEND, GuestCpuBackend.FEX_EXPERIMENTAL)));
         File nativeDir = new File(getApplicationInfo().nativeLibraryDir);
 
 
@@ -6399,7 +6646,7 @@ public class MainActivity extends Activity {
 
     private SharedPreferences gamePreferences() {
         return liveSettings != null ? liveSettings
-                : SettingsActivity.prefsForGame(this, launchTitleId());
+                : SettingsActivity.prefsForGame(this, launchTitleId(), ps5Runtime);
     }
 
     private void persistGuestCpuBackendStatus(String phase) {
@@ -6433,27 +6680,36 @@ public class MainActivity extends Activity {
     private void applyVulkanDriverAxisSelection() {
         SharedPreferences preferences = gamePreferences();
         String requestedSelection =
-                VulkanDriverManager.readSelectionId(this, preferences);
+                VulkanDriverManager.effectiveSelection(this, preferences);
+        Log.i(TAG, "AUTO_GRAPHICS enabled="
+                + preferences.getBoolean(AutomaticGraphicsSettings.KEY, false)
+                + " tier=" + AutomaticGraphicsSettings.deviceTier(this)
+                + " sourceMode=" + renderResolutionMode
+                + " outputMode=" + upscaledOutputResolutionMode
+                + " driverRequested=" + VulkanDriverManager.readSelectionId(this, preferences)
+                + " driverResolved=" + requestedSelection);
         String recoveryNotice = VulkanDriverManager.recoveryNotice(this);
         if (!recoveryNotice.isEmpty()) {
             requestedSelection = VulkanDriverManager.SELECTION_SYSTEM;
             append("Vulkan driver safety recovery remains active: " + recoveryNotice);
         }
-        boolean driverAxisSupported = VulkanDriverManager.isAdrenoPlatform()
+        boolean driverAxisSupported = Build.VERSION.SDK_INT >= 28
                 && VulkanDriverManager.isLoaderBundleAvailable(this);
         boolean requestedTurnip = !VulkanDriverManager.SELECTION_SYSTEM.equals(
-                requestedSelection) && !ps5Runtime && driverAxisSupported;
+                requestedSelection) && driverAxisSupported;
         if (!VulkanDriverManager.SELECTION_SYSTEM.equals(requestedSelection)
                 && !requestedTurnip) {
             append("Selected Vulkan driver cannot be used by this runtime/device: "
-                    + requestedSelection + "; using Qualcomm/system");
+                    + requestedSelection + "; using system");
         }
         File nativeDir = new File(getApplicationInfo().nativeLibraryDir);
-        VulkanDriverManager.DriverPackage turnipPackage = requestedTurnip && !ps5Runtime
+
+
+        VulkanDriverManager.DriverPackage turnipPackage = requestedTurnip
                 ? VulkanDriverManager.resolveSelection(this, requestedSelection) : null;
         if (requestedTurnip && turnipPackage == null) {
             append("Selected Vulkan driver is unavailable: " + requestedSelection
-                    + "; using Qualcomm/system");
+                    + "; using system");
             Log.e(TAG, "EXECUTOR_VULKAN_DRIVER_SELECTION_UNAVAILABLE id="
                     + requestedSelection);
             VulkanDriverManager.recoverUnavailableSelection(
@@ -6545,7 +6801,7 @@ public class MainActivity extends Activity {
         try {
             JSONObject status = new JSONObject(RuntimeBridge.vulkanDriverStatus());
             return "turnip".equals(status.optString("requested"))
-                    && "turnip".equals(status.optString("effective"))
+                    && VulkanDriverManager.hasVerifiedDriverIdentity(status)
                     && "none".equals(status.optString("fallbackReason"))
                     && status.optBoolean("selectionLocked", false)
                     && status.optBoolean("mappingVerified", false)
@@ -6733,6 +6989,10 @@ public class MainActivity extends Activity {
         for (int option : resetOrder) {
             if (ps5Runtime && (option == RuntimeBridge.MANAGED_OPTIMIZATION_FSR
                     || option == RuntimeBridge.MANAGED_OPTIMIZATION_RCAS)) {
+
+
+                resetResults[option] = -6;
+                finalResults[option] = -6;
                 continue;
             }
             int result = RuntimeBridge.setManagedOptimization(option, false);
@@ -6813,6 +7073,7 @@ public class MainActivity extends Activity {
     }
 
     private void initializeRuntime() {
+        Telemetry.stage("runtime_init");
         try {
             File root = new File(getFilesDir(), "lsx4-home");
             if (!root.exists() && !root.mkdirs()) {
@@ -6829,6 +7090,7 @@ public class MainActivity extends Activity {
                     ? RuntimeBridge.initializePs5(root.getAbsolutePath(), "local")
                     : RuntimeBridge.initialize(root.getAbsolutePath(), "local");
             append("Initialize result: " + result);
+            if (result != 0) Telemetry.error("runtime_initialization_failed", "result_" + result);
             guestCpuBackendStatus = RuntimeBridge.guestCpuBackendStatus();
             if (result == 0) {
 
@@ -6866,6 +7128,7 @@ public class MainActivity extends Activity {
             append("Runtime status: " + RuntimeBridge.status());
         } catch (Throwable e) {
             append("Initialize failed: " + e.getMessage());
+            Telemetry.error(e);
             runtimeLoaded = false;
             if (runtimePauseController != null) {
                 runtimePauseController.setRuntimeReady(false);
@@ -6917,11 +7180,13 @@ public class MainActivity extends Activity {
     }
 
     private void launchGamePathJit(String path) {
+        Telemetry.stage("game_boot");
         try {
             if (ps5Runtime) {
                 append("PS5 runtime status before launch: " + RuntimeBridge.ps5Status());
                 int result = RuntimeBridge.launchPs5GameJit(path);
                 append("PS5 launch result: " + result);
+                if (result != 0) Telemetry.error("game_boot_failed", "result_" + result);
                 append("PS5 runtime status after launch: " + RuntimeBridge.ps5Status());
                 return;
             }
@@ -6936,11 +7201,13 @@ public class MainActivity extends Activity {
             append("AArch64 JIT status before launch: " + RuntimeBridge.jitStatus());
             int result = RuntimeBridge.launchGameJit(path);
             append("AArch64 JIT launch result: " + result);
+            if (result != 0) Telemetry.error("game_boot_failed", "result_" + result);
             append("Runtime status: " + RuntimeBridge.status());
             append("AArch64 JIT status after launch: " + RuntimeBridge.jitStatus());
             runOnUiThread(this::updateBackendLabel);
         } catch (Exception e) {
             append("AArch64 JIT launch failed: " + e.getMessage());
+            Telemetry.error(e);
         } finally {
             if (path != null && path.equals(activeGamePath)) {
                 activeGamePath = "";
@@ -7197,7 +7464,7 @@ public class MainActivity extends Activity {
 
     private boolean requestedFsrEnabled(SharedPreferences preferences) {
         Intent intent = getIntent();
-        if (!renderSettingsEdited && BuildConfig.DEBUG && intent != null &&
+        if (BuildConfig.DEBUG && intent != null &&
                 intent.hasExtra(EXTRA_PROFILE_FSR_ENABLED)) {
             return intent.getBooleanExtra(EXTRA_PROFILE_FSR_ENABLED, true);
         }
@@ -7421,7 +7688,7 @@ public class MainActivity extends Activity {
     }
 
     private void attachSurfaceIfReady() {
-        if (gameExitRequested || !runtimeLoaded || currentSurface == null || !currentSurface.isValid()) {
+        if (isTerminalPs5Exit() || !runtimeLoaded || currentSurface == null || !currentSurface.isValid()) {
             return;
         }
 
@@ -7433,10 +7700,10 @@ public class MainActivity extends Activity {
                     ? "PS5 presenter surface attached"
                     : "Surface attached: " + RuntimeBridge.surfaceInfo());
             append("Attach surface result: " + result);
-            setRuntimePauseReason(RuntimePauseController.REASON_SURFACE_UNAVAILABLE,
-                    result != 0, "surface-attach");
+            if (result != 0) Telemetry.error("surface_failed", "result_" + result);
         } catch (Exception e) {
             setSurfaceStatus("Surface attach failed: " + e.getMessage());
+            Telemetry.error(e);
             append("Surface attach failed: " + e.getMessage());
         }
     }
@@ -7579,12 +7846,26 @@ public class MainActivity extends Activity {
         return Math.max(dr, Math.max(dg, db));
     }
 
+    private void resetLaunchPresentation() {
+        if (loadingHost == null) return;
+        if (launchPresentation != null) {
+            launchPresentation.release();
+            loadingHost.removeView(launchPresentation);
+        }
+        launchPresentation = new GameLaunchOverlay(this, launchTitleId());
+        loadingHost.addView(launchPresentation, new FrameLayout.LayoutParams(-1, -1));
+        launchPresentation.setActive(true);
+        if (loadingProgressPanel != null) loadingProgressPanel.bringToFront();
+    }
+
     private void latchCaughtGuestFrame() {
         if (frameCaught || loadingState.status() == LoadingProgressState.Status.ERROR) {
             return;
         }
         loadingState.frameReady();
         frameCaught = true;
+        Telemetry.stage("first_frame");
+        if (launchPresentation != null) launchPresentation.firstFrame();
         if (loadingProgressPanel != null) {
             loadingProgressPanel.setVisibility(View.GONE);
         }
@@ -7726,8 +8007,9 @@ public class MainActivity extends Activity {
     }
 
     private void detachSurface() {
-        setRuntimePauseReason(RuntimePauseController.REASON_SURFACE_UNAVAILABLE, true,
-                "surface-detach");
+        if (isTerminalPs5Exit()) {
+            return;
+        }
         if (!runtimeLoaded) {
             setSurfaceStatus(getString(R.string.surface_not_attached));
             return;
@@ -7888,7 +8170,7 @@ public class MainActivity extends Activity {
                 try {
                     loadingState.runtimeState(new JSONObject(
                             line.substring("Runtime status: ".length())).optString("state"));
-                } catch (Exception ignored) {   }
+                } catch (Exception ignored) {                                        }
             }
             renderLoadingProgress();
         }

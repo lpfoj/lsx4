@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+                                                                                     
+                                                                                     
+                                           
+                                                                                      
+                                                                             
+                                                                                
+                                                                                 
+                                                                               
+                                                                              
+<Patch>
+  <TitleID><ID>CUSA01715</ID></TitleID>
+  <Metadata Title="God of War III Remastered" Name="720p resolution only (LSX4 01.00 port)" Author="FelipePrado0; LSX4 guarded port" AppVer="01.00" AppElf="eboot.bin" isEnabled="false" LSX4Marker="lsx4-gow3-0100-720p" LSX4Group="gow3_0100_resolution">
+    <Guards>
+      <Instruction Address="0x5f0b27" Original="41c7450c80070000" Patched="41c7450c00050000"/>
+      <Instruction Address="0x5f0b2f" Original="41c7451038040000" Patched="41c74510d0020000"/>
+      <Instruction Address="0x5f0b37" Original="6641c745148007" Patched="6641c745140005"/>
+      <Instruction Address="0x5f0b3e" Original="6641c745163804" Patched="6641c74516d002"/>
+      <Instruction Address="0x5643e0" Original="c7042438040000" Patched="c70424d0020000"/>
+      <Instruction Address="0x5643ee" Original="41b980070000" Patched="41b900050000"/>
+      <Instruction Address="0x5ff758" Original="b980070000" Patched="b900050000"/>
+      <Instruction Address="0x5ff75d" Original="41b838040000" Patched="41b8d0020000"/>
+    </Guards>
+    <PatchList>
+      <Line Type="bytes" Address="0x5f0b2b" Value="00050000"/>
+      <Line Type="bytes" Address="0x5f0b33" Value="d0020000"/>
+      <Line Type="bytes" Address="0x5f0b3c" Value="0005"/>
+      <Line Type="bytes" Address="0x5f0b43" Value="d002"/>
+      <Line Type="bytes" Address="0x5643e3" Value="d0020000"/>
+      <Line Type="bytes" Address="0x5643f0" Value="00050000"/>
+      <Line Type="bytes" Address="0x5ff759" Value="00050000"/>
+      <Line Type="bytes" Address="0x5ff75f" Value="d0020000"/>
+    </PatchList>
+  </Metadata>
+</Patch>

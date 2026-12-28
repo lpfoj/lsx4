@@ -1,0 +1,29 @@
+--- a/src/fex_context_bridge.cpp
++++ b/src/fex_context_bridge.cpp
+@@ -4863,10 +4863,8 @@
+       xmm_reconstructed = true;
+     }
+   };
+-  // goldoptimized executor ABI (80-byte Lsx4FexHostCallbacksV3): no scalar
+-  // floating-point fast path callback; the generic HLE route stays in use.
+-  constexpr bool kScalarFpHleAvailable = false;
+-  if (!integer_only && kScalarFpHleAvailable) {
++  if (!integer_only &&
++      runtime->callbacks.try_dispatch_scalar_fp_hle != nullptr) {
+     const uint64_t native_function = words[1];
+     const size_t disposition_index =
+         static_cast<size_t>(((native_function >> 4U) ^
+@@ -4882,8 +4880,11 @@
+       std::memcpy(&scalar_inputs[1], &lows[1], sizeof(scalar_inputs[1]));
+       Lsx4FexXmm128 direct_xmm0{};
+       (void)PublishDeferredWriteEpochs(runtime, record);
+-      (void)direct_xmm0;
+-      const int32_t direct_status = 0;
++      const int32_t direct_status =
++          runtime->callbacks.try_dispatch_scalar_fp_hle(
++              runtime->callbacks.callback_context, native_function, words[16],
++              words[8], captured_gpr.data(), scalar_inputs.data(),
++              &direct_xmm0);
+       (void)PublishDeferredWriteEpochs(runtime, record);
+       if (direct_status == 1) {
+         disposition.native_function = native_function;

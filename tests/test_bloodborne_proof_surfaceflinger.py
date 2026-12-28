@@ -5,6 +5,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
+import re
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -313,6 +315,49 @@ class SurfaceFlingerProofParserTests(unittest.TestCase):
         error = json.loads(rejected.stderr)
         self.assertFalse(error["accepted"])
         self.assertEqual(error["reason"], "present2present_histogram_sum_mismatch")
+
+
+class ReferenceSurfaceSelectionTests(unittest.TestCase):
+    def test_existing_official_wrapper_global_configuration_stays_supported(self):
+        identity = IDENTITY.replace('app.lsx4.android/app.lsx4.android.GameActivity',
+                                    'org.example.wrapper/org.example.wrapper.GameActivity')
+        section = layer_section(identity, frames=1, average=14, histogram_line=histogram(b50=1))
+        with mock.patch.object(surface, 'GAME_BLAST_COMPONENT',
+                'SurfaceView[org.example.wrapper/org.example.wrapper.GameActivity](BLAST)'), mock.patch.object(
+                surface, 'PARENT_COMPONENT_RE', re.compile(r'org\.example\.wrapper/org\.example\.wrapper\.GameActivity')):
+            result = surface.parse_surfaceflinger_timestats(capture(section))
+            self.assertEqual(result['layer']['identity'], identity)
+
+        with self.assertRaises(surface.SurfaceFlingerParseError):
+            surface.parse_surfaceflinger_timestats(capture(section))
+
+    def test_reference_requires_explicit_component_and_ignores_parent_fps(self):
+        identity = IDENTITY.replace(".GameActivity", ".ReferenceActivity")
+        child = layer_section(identity, frames=2, average=14.274,
+                              histogram_line=histogram(b50=1, b102=1))
+        parent = layer_section("app.lsx4.android/app.lsx4.android.ReferenceActivity 10-29#99",
+                               frames=1200, average=60, histogram_line=histogram(b16=1200))
+        text = capture(parent, child)
+        with self.assertRaises(surface.SurfaceFlingerParseError):
+            surface.parse_surfaceflinger_timestats(text)
+        result = surface.parse_surfaceflinger_timestats(text, activity="ps5reference",
+                                                       expected_layer_identity=identity)
+        self.assertEqual(result["layer"]["totalFrames"], 2)
+        self.assertEqual(result["layer"]["identity"], identity)
+        self.assertEqual(result["ignoredParentGameActivityRecords"], 1)
+        self.assertAlmostEqual(result["layer"]["aggregateReportedFps"], 14.274)
+
+    def test_reference_still_rejects_multiple_generations(self):
+        identity = IDENTITY.replace(".GameActivity", ".ReferenceActivity")
+        first = layer_section(identity, frames=1, average=15, histogram_line=histogram(b50=1))
+        second = layer_section(identity.replace("#50085", "#50086"), frames=1, average=15,
+                               histogram_line=histogram(b50=1))
+        with self.assertRaises(surface.SurfaceFlingerParseError):
+            surface.parse_surfaceflinger_timestats(capture(first, second), activity="ps5reference")
+
+    def test_arbitrary_components_are_not_admitted(self):
+        with self.assertRaises(surface.SurfaceFlingerParseError):
+            surface.parse_surfaceflinger_timestats(capture(), activity="display")
 
 
 if __name__ == "__main__":

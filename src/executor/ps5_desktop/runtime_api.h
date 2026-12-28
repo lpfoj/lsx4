@@ -9,6 +9,9 @@
 inline constexpr std::uint32_t LSX4_PS5_RUNTIME_ABI_VERSION = 7;
 inline constexpr std::uint32_t LSX4_PS5_GUEST_PAGE_SIZE = 0x4000;
 
+
+inline constexpr std::uint32_t LSX4_PS5_CONFIG_SCOPED_IMPORTS = 1u << 0;
+
 enum Lsx4Ps5GuestProtection : std::uint32_t {
     LSX4_PS5_GUEST_READ = 1u << 0,
     LSX4_PS5_GUEST_WRITE = 1u << 1,
@@ -22,6 +25,7 @@ enum Lsx4Ps5ExecuteStatus : std::int32_t {
     LSX4_PS5_EXECUTE_UNMAPPED_ENTRY = -3,
     LSX4_PS5_EXECUTE_BACKEND_NOT_READY = -4,
     LSX4_PS5_EXECUTE_INTERNAL_ERROR = -5,
+    LSX4_PS5_EXECUTE_UNSUPPORTED = -6,
 };
 
 struct Lsx4Ps5RuntimeConfig {
@@ -161,6 +165,10 @@ struct Lsx4Ps5GameProbeReport {
 
 extern "C" const char* executor_lsx4_ps5_runtime_abi();
 extern "C" const char* executor_lsx4_ps5_runtime_status();
+
+extern "C" bool executor_lsx4_ps5_runtime_try_read_gather(
+    const std::uint64_t* addresses, std::uint32_t count,
+    std::uint32_t lane_bytes, void* destination);
 extern "C" int executor_lsx4_ps5_runtime_set_guest_cpu_backend(
     int requested_backend, const char* adapter_path,
     const char* runtime_root);
@@ -180,6 +188,8 @@ extern "C" int executor_lsx4_ps5_runtime_set_pad_button(
 extern "C" int executor_lsx4_ps5_runtime_set_pad_axis(
     int axis, int value);
 extern "C" int executor_lsx4_ps5_runtime_hud_stats(
+    std::uint64_t* values, std::size_t value_count);
+extern "C" int executor_lsx4_ps5_runtime_game_frame_stats(
     std::uint64_t* values, std::size_t value_count);
 extern "C" int executor_lsx4_ps5_runtime_set_managed_optimization(
     int option, int enabled);

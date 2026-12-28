@@ -1,0 +1,16 @@
+<resources>
+    <string name="public_report_title">提交游戏测试结果</string>
+    <string name="public_report_platform_note">公开游戏报告目前支持 PS4 和 PS5。</string>
+    <string name="public_report_notes">简要描述游戏过程、性能或问题（10 至 1200 个字符）。</string>
+    <string name="public_report_consent">将游戏、设备型号、应用版本、测试结果和评论发布到 lsx45.app。不会发送日志、存档或设备唯一标识符。</string>
+    <string name="public_report_privacy">阅读隐私政策</string>
+    <string name="public_report_send">提交公开报告</string>
+    <string name="public_report_sending">正在发送…</string>
+    <string name="public_report_required">请选择测试结果，填写至少 10 个字符，并同意公开发布。</string>
+    <string name="public_report_failed">无法确认报告是否已提交。重试前请检查社区报告；连接可能在保存后中断。</string>
+    <string name="public_report_sent">报告已发布</string>
+    <string name="public_report_sent_note">报告将显示在 Community reports 中，与已验证列表分开。私人删除密钥保存在此手机上。如果要从其他浏览器删除报告，请保留密钥副本。</string>
+    <string name="public_report_view">在网站上查看</string>
+    <string name="public_report_copy_key">复制删除密钥</string>
+    <string-array name="public_report_results"><item>选择实际测试结果</item><item>可游玩</item><item>低帧率</item><item>无法游玩</item><item>已进入游戏，可玩性尚未确认</item></string-array>
+</resources>

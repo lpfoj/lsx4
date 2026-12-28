@@ -54,8 +54,8 @@ $freeRootBefore = (Invoke-Git -Repository $repoRoot -Arguments @('rev-parse', 'm
 $freeFunnelBefore = (Invoke-Git -Repository $funnelRoot -Arguments @('rev-parse', 'main') |
     Select-Object -Last 1).ToString().Trim()
 
-# Funnel is merged first. Recording its resulting Gold commit in the parent before the LSX4
-# merge lets Git recognize that the Gold gitlink descends from the FREE gitlink.
+                                                                                           
+                                                                                
 Invoke-Git -Repository $funnelRoot -Arguments @('merge', '--no-edit', 'main') | Out-Host
 $goldFunnel = (Invoke-Git -Repository $funnelRoot -Arguments @('rev-parse', 'HEAD') |
     Select-Object -Last 1).ToString().Trim()

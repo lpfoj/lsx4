@@ -14,7 +14,7 @@ class DescriptorSnapshotLocalChunkHoistContractTests(unittest.TestCase):
             "DescriptorSnapshotTrackResult TryTrackDescriptorSnapshotWrite(VAddr"
         )
         untrack_start = cls.source.index(
-            "bool UntrackDescriptorSnapshotWrite(VAddr", track_start
+            "bool UntrackDescriptorSnapshotWrite(", track_start
         )
         end = cls.source.index("template <bool track>", untrack_start)
         cls.track = cls.source[track_start:untrack_start]

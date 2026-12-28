@@ -2,7 +2,7 @@
 
 set -Eeuo pipefail
 
-# Git Bash must not rewrite Android absolute paths passed through adb.
+                                                                      
 export MSYS2_ARG_CONV_EXCL='*'
 
 readonly expected_device='10AG263F1B001HM'
@@ -35,9 +35,9 @@ cleanup_running=0
 device_session_started=0
 launched_pid=''
 
-# These are performance/correctness experiments, not the six known-good
-# Bloodborne effect-disable markers. Exactly one entry in this list may exist:
-# the phase-selected MemcpySetTSO A/B marker.
+                                                                       
+                                                                              
+                                             
 readonly unsafe_marker_paths=(
     "$runtime_home/run-enable-fex-buffer-capture-ack"
     "$runtime_home/run-enable-fex-deferred-write-epoch"
@@ -289,8 +289,8 @@ navigate_to_saved_static_scene() {
     echo "CROSS_DOOR phase=$phase t=$(( $(date +%s) - start_time ))"
     sleep "${BB_DOOR_SETTLE_WAIT:-5}"
 
-    # The same deterministic move is made before every fresh process is
-    # sampled. The measurement itself is entirely static.
+                                                                       
+                                                         
     local position_seconds="${BB_POSITION_WINDOW:-30}"
     adb_device shell "input swipe 950 1245 950 1060 $((position_seconds * 1000))" \
         >/dev/null 2>&1
@@ -482,8 +482,8 @@ assert_memory_ab_log_contract() {
         fail "phase=$phase reason=conflicting-memory-ab-log"
         return 1
     fi
-    # The force-software marker is deliberately forbidden by this experiment.
-    # The actual effective software model is proven by the exact cache suffix.
+                                                                             
+                                                                              
     if ! grep -Fq '[EXECUTOR_FEX_STRONG_MEMORY_PREFLIGHT] forceSoftware=0' "$phase_log"; then
         fail "phase=$phase reason=unexpected-force-software-policy"
         return 1
@@ -1158,8 +1158,8 @@ fi
 device_session_started=1
 assert_root_boost_disabled
 
-# Strict fresh-process A/B/A. The only changed runtime input is configureFlags
-# 0 -> 2 -> 0, selected before each new process starts.
+                                                                              
+                                                       
 run_phase baseline-a1 0 '' baseline 0x0 1 \
     '-lookup-throughput-sm-swtso' \
     'FEX software TSO (hardware TSO when enabled by the host OS)'

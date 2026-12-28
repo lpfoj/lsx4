@@ -1,0 +1,34 @@
+<resources>
+    <string name="supporter_purchase_title">Поддержать приложение</string>
+    <string name="supporter_offer_title">Открыть 10 дополнительных тем</string>
+    <string name="supporter_purchase_body">Поддержите разработку и получите все 10 дополнительных тем, их музыку и анимации запуска игр. Основные функции приложения доступны без этой покупки.</string>
+    <string name="supporter_one_time">Разовая покупка • Без подписки</string>
+    <string name="supporter_name_label">Имя в Thanks (необязательно)</string>
+    <string name="supporter_name_hint">Имя или псевдоним</string>
+    <string name="supporter_name_description">Если указать имя, оно появится публично в разделе Thanks после проверки покупки. Оставьте поле пустым, чтобы остаться анонимным. Это не влияет на доступ к темам. Не указывайте личные сведения.</string>
+    <string name="supporter_terms_accept">Принимаю правила публичных имён</string>
+    <string name="supporter_terms_link">Правила публичных имён</string>
+    <string name="supporter_terms_title">Правила публичных имён</string>
+    <string name="supporter_terms_body">Укажите имя или псевдоним, который вы вправе опубликовать. Запрещены оскорбления, ненависть, сексуальный контент, угрозы, травля, выдача себя за другого человека, ссылки и личные сведения. На имя можно пожаловаться; его могут скрыть или удалить. Доступ к темам не зависит от публикации имени.</string>
+    <string name="supporter_buy">Продолжить в Google Play</string>
+    <string name="supporter_price">%1$s • разовый платёж</string>
+    <string name="supporter_price_loading">Загружаем цену из Google Play…</string>
+    <string name="supporter_restore">Восстановить покупку</string>
+    <string name="supporter_unavailable">Покупка пока недоступна</string>
+    <string name="supporter_processing">Обработка…</string>
+    <string name="supporter_pending">Ожидается оплата. Темы откроются после оплаты и проверки покупки.</string>
+    <string name="supporter_verifying">Безопасно проверяем покупку…</string>
+    <string name="supporter_success">Спасибо! Дополнительные темы открыты.</string>
+    <string name="supporter_retry">Пока не удалось проверить покупку. Она сохранена в Google Play. Повторите восстановление покупки.</string>
+    <string name="supporter_canceled">Покупка отменена. Деньги не списаны.</string>
+    <string name="supporter_nothing_to_restore">Для этого аккаунта Google Play не найдена оплаченная покупка тем.</string>
+    <string name="supporter_invalid_name">До 40 букв, цифр, пробелов, точек, дефисов или подчёркиваний. Без ссылок и личных сведений.</string>
+    <string name="supporter_thanks_intro">Спасибо всем, кто поддерживает разработку, тестирование и сообщество.</string>
+    <string name="supporter_thanks_action">Поддержать приложение и открыть темы</string>
+    <string name="supporter_owned">Дополнительные темы уже открыты</string>
+    <string name="supporter_locked">Входит в набор тем за поддержку</string>
+    <string name="supporter_report">Пожаловаться на имя</string>
+    <string name="supporter_hide">Скрыть это имя на устройстве</string>
+    <string name="supporter_reported">Жалоба отправлена. Спасибо.</string>
+    <string name="supporter_name_pending">Темы открыты. Имя ожидает проверки.</string>
+</resources>

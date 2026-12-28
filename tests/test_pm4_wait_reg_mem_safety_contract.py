@@ -90,10 +90,10 @@ class Pm4WaitRegMemSafetyContractTest(unittest.TestCase):
             LIVERPOOL, "u64 Liverpool::ConsumeCompletionWaitForExecutor"
         )
 
-        exact_state = consume.index("consume_submission_write(address)")
         exact_pending = consume.index("find_pending_write(address)")
         alias_lookup = consume.index("FindMappedBackingAliases")
-        self.assertLess(exact_state, exact_pending)
+        self.assertNotIn("consume_submission_write(address)", consume)
+        self.assertIn("ResolvePendingCompletionReadForExecutor(candidate, sizeof(u32))", consume)
         self.assertLess(exact_pending, alias_lookup)
         self.assertIn("TestWaitRegMemValue", consume)
         self.assertIn("alias == address", consume)

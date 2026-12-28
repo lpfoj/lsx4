@@ -16,6 +16,18 @@ if (NOT ANDROID)
     message(FATAL_ERROR "LSX4 native runtime must be configured with the Android NDK toolchain")
 endif()
 
+# arm64-v8a includes ARMv8.0 devices without LSE. A cached -march=armv8.2-a
+# previously emitted LDADD even in static constructors, before feature probing
+# or the Java error UI could run. Keep the host image at the Android baseline;
+# outlined atomics retain the runtime-selected LSE fast path on newer devices.
+# Guest JIT feature selection remains separate and still uses actual HWCAP.
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+    set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+    add_compile_options(
+        "$<$<COMPILE_LANGUAGE:C,CXX>:-march=armv8-a>"
+        "$<$<COMPILE_LANGUAGE:C,CXX>:-moutline-atomics>")
+endif()
+
 # The packaged arm64 runtime supports Android 8.0+ (API 26). Building it against
 # a newer Bionic silently permits newer ELF imports and TLS relocations: such a
 # library packages normally but fails in the Android 8/9 linker before our
@@ -427,6 +439,15 @@ add_library(lsx4_arm_asr STATIC
     "${LSX4_ARM_ASR_ROOT}/src/backends/vk/ffxm_hash.cpp"
     "${LSX4_ARM_ASR_ROOT}/src/backends/vk/ffxm_vk.cpp")
 target_compile_definitions(lsx4_arm_asr PRIVATE FFXM_FSR=1)
+if(ANDROID)
+    # The generic backend's physical-device calls must use the same instance
+    # dispatch as its selected device, not Android's unrelated system loader.
+    target_compile_definitions(lsx4_arm_asr PRIVATE
+        vkEnumerateDeviceExtensionProperties=lsx4ArmAsrEnumerateDeviceExtensionProperties
+        vkGetPhysicalDeviceMemoryProperties=lsx4ArmAsrGetPhysicalDeviceMemoryProperties
+        vkGetPhysicalDeviceProperties2=lsx4ArmAsrGetPhysicalDeviceProperties2
+        vkGetPhysicalDeviceFeatures2=lsx4ArmAsrGetPhysicalDeviceFeatures2)
+endif()
 target_compile_options(lsx4_arm_asr PRIVATE -w)
 target_include_directories(lsx4_arm_asr PUBLIC
     "${LSX4_ARM_ASR_ROOT}"
@@ -458,39 +479,53 @@ if(LSX4_ENABLE_PS5_DESKTOP_PATH)
     lsx4_define_ps5_desktop_profile()
     lsx4_assert_ps5_desktop_ownership(${LSX4_PS5_DESKTOP_SOURCES})
 
-    set(LSX4_KYTY_GEN5_DIR
-        "${CMAKE_CURRENT_SOURCE_DIR}/../_tmp_kytyps5_analysis"
-        CACHE PATH "Kyty source tree used by the isolated PS5 Gen5 shader translator")
-    if(EXISTS "${LSX4_KYTY_GEN5_DIR}/src/graphics/shader/recompiler/ShaderRecompiler.cpp")
+    set(LSX4_GEN5_TRANSLATOR_DIR
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/gen5_shader_translator"
+        CACHE PATH "Source tree of the isolated PS5 Gen5 shader translator")
+    if(EXISTS "${LSX4_GEN5_TRANSLATOR_DIR}/src/graphics/shader/recompiler/ShaderRecompiler.cpp")
         file(GLOB LSX4_GEN5_RECOMPILER_SOURCES CONFIGURE_DEPENDS
-            "${LSX4_KYTY_GEN5_DIR}/src/graphics/shader/recompiler/*.cpp"
-            "${LSX4_KYTY_GEN5_DIR}/src/graphics/shader/recompiler/shaderIR/*.cpp"
-            "${LSX4_KYTY_GEN5_DIR}/src/graphics/shader/recompiler/spirvEmitter/*.cpp")
+            "${LSX4_GEN5_TRANSLATOR_DIR}/src/graphics/shader/recompiler/*.cpp"
+            "${LSX4_GEN5_TRANSLATOR_DIR}/src/graphics/shader/recompiler/shaderIR/*.cpp"
+            "${LSX4_GEN5_TRANSLATOR_DIR}/src/graphics/shader/recompiler/spirvEmitter/*.cpp")
         list(APPEND LSX4_GEN5_RECOMPILER_SOURCES
-            "${LSX4_KYTY_GEN5_DIR}/src/graphics/guest_gpu/gpu_format.cpp")
+            "${LSX4_GEN5_TRANSLATOR_DIR}/src/graphics/guest_gpu/gpu_format.cpp")
     else()
         message(FATAL_ERROR
-            "The isolated PS5 Gen5 translator source tree is missing: ${LSX4_KYTY_GEN5_DIR}")
+            "The isolated PS5 Gen5 translator source tree is missing: ${LSX4_GEN5_TRANSLATOR_DIR}")
     endif()
 
-    set(LSX4_KYTY_GENERATED_DIR
-        "${CMAKE_CURRENT_BINARY_DIR}/generated/kyty")
-    file(MAKE_DIRECTORY "${LSX4_KYTY_GENERATED_DIR}")
-    set(KYTY_VERSION "0.2.2")
-    set(KYTY_ENDIAN KYTY_ENDIAN_LITTLE)
-    set(KYTY_PLATFORM KYTY_PLATFORM_LINUX)
-    set(KYTY_COMPILER CLANG)
-    set(KYTY_LINKER LLD)
+    set(LSX4_GEN5_TRANSLATOR_GENERATED_DIR
+        "${CMAKE_CURRENT_BINARY_DIR}/generated/gen5_translator")
+    file(MAKE_DIRECTORY "${LSX4_GEN5_TRANSLATOR_GENERATED_DIR}")
+    set(GEN5_VERSION "0.2.2")
+    set(GEN5_ENDIAN GEN5_ENDIAN_LITTLE)
+    set(GEN5_PLATFORM GEN5_PLATFORM_LINUX)
+    set(GEN5_COMPILER CLANG)
+    set(GEN5_LINKER LLD)
     if(CMAKE_BUILD_TYPE MATCHES Debug)
-        set(KYTY_BUILD KYTY_BUILD_DEBUG)
+        set(GEN5_BUILD GEN5_BUILD_DEBUG)
     else()
-        set(KYTY_BUILD KYTY_BUILD_RELEASE)
+        set(GEN5_BUILD GEN5_BUILD_RELEASE)
     endif()
-    set(KYTY_FINAL OFF)
+    set(GEN5_FINAL OFF)
     configure_file(
-        "${LSX4_KYTY_GEN5_DIR}/src/cmake_config.h.in"
-        "${LSX4_KYTY_GENERATED_DIR}/cmake_config.h"
+        "${LSX4_GEN5_TRANSLATOR_DIR}/src/cmake_config.h.in"
+        "${LSX4_GEN5_TRANSLATOR_GENERATED_DIR}/cmake_config.h"
         @ONLY)
+
+    # PS5-only font backend. Immutable official FreeType 2.14.3 source; never
+    # linked into the PS4/FEX runtime. Memory-face parsing owns a bounded copy.
+    include(FetchContent)
+    set(FT_DISABLE_ZLIB ON CACHE BOOL "" FORCE)
+    set(FT_DISABLE_BZIP2 ON CACHE BOOL "" FORCE)
+    set(FT_DISABLE_PNG ON CACHE BOOL "" FORCE)
+    set(FT_DISABLE_HARFBUZZ ON CACHE BOOL "" FORCE)
+    set(FT_DISABLE_BROTLI ON CACHE BOOL "" FORCE)
+    FetchContent_Declare(lsx4_ps5_freetype
+        URL https://codeload.github.com/freetype/freetype/tar.gz/0a0221a1347e2f1e07c395263540026e9a0aa7c7
+        URL_HASH SHA256=11cd478953fc1d382f20a233b8e2aed6c31b47cbf0568c4bdb3334bcc1550698)
+    FetchContent_MakeAvailable(lsx4_ps5_freetype)
+    set_property(TARGET freetype PROPERTY POSITION_INDEPENDENT_CODE ON)
 
     add_library(lsx4_executor_ps5_android SHARED
         ${LSX4_PS5_DESKTOP_SOURCES}
@@ -499,13 +534,19 @@ if(LSX4_ENABLE_PS5_DESKTOP_PATH)
         "${LSX4_ARM_DESKTOP_SOURCE_DIR}/common/x86_decoder.cpp"
         "${LSX4_ARM_DESKTOP_SOURCE_DIR}/common/thread.cpp"
         "${LSX4_ARM_DESKTOP_SOURCE_DIR}/core/libraries/audio/audio_mix.cpp"
+        "${LSX4_ARM_DESKTOP_SOURCE_DIR}/video_core/renderer_vulkan/vk_driver_axis.cpp"
         src/executor/ps5_desktop/backend_contract.cpp
         src/executor/ps5_desktop/bc7decomp.cpp
         src/executor/ps5_desktop/fex_contract.cpp
         src/executor/ps5_desktop/gen5_compute_recompiler.cpp
+        src/executor/ps5_desktop/gen5_spirv_optimizer.cpp
         src/executor/ps5_desktop/ps5_audio_scheduler.cpp
         src/executor/ps5_desktop/vulkan_presenter.cpp
+        src/executor/ps5_desktop/vulkan_driver_api.cpp
         src/executor/ps5_desktop/runtime_api.cpp
+        src/executor/ps5_desktop/avplayer_provider.cpp
+        src/executor/ps5_desktop/json2_provider.cpp
+        src/executor/android_glob_compat.cpp
         src/executor/fex_backend_loader.cpp
         src/executor/android_performance_hint.cpp)
     set_property(
@@ -513,9 +554,9 @@ if(LSX4_ENABLE_PS5_DESKTOP_PATH)
         APPEND PROPERTY COMPILE_OPTIONS
         "-iquote${LSX4_ARM_DESKTOP_SOURCE_DIR}")
     target_include_directories(lsx4_executor_ps5_android BEFORE PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/executor/ps5_desktop/kyty_compat"
-        "${LSX4_KYTY_GENERATED_DIR}"
-        "${LSX4_KYTY_GEN5_DIR}/src")
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/executor/ps5_desktop/translator_compat"
+        "${LSX4_GEN5_TRANSLATOR_GENERATED_DIR}"
+        "${LSX4_GEN5_TRANSLATOR_DIR}/src")
     target_include_directories(lsx4_executor_ps5_android PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${LSX4_ARM_DESKTOP_SOURCE_DIR}")
@@ -524,8 +565,36 @@ if(LSX4_ENABLE_PS5_DESKTOP_PATH)
     target_compile_definitions(lsx4_executor_ps5_android PRIVATE
         LSX4_PS5_DESKTOP_PATH=1
         LSX4_NATIVE_SIMD_EXTENDED=1)
+    include(cmake/PS5ResidentParity.cmake)
     set_target_properties(lsx4_executor_ps5_android PROPERTIES
         OUTPUT_NAME lsx4_executor_ps5_android)
+    target_link_libraries(lsx4_executor_ps5_android PRIVATE freetype)
+    option(LSX4_PS5_SPIRV_OPTIMIZER "Build opt-in PS5-only validated SPIR-V optimizer candidate" OFF)
+    if(LSX4_PS5_SPIRV_OPTIMIZER)
+        # Matches NDK's tested v2022.4 optimizer. Immutable source+dependency,
+        # isolated from PS4/FEX, no executable or test dependency downloads.
+        FetchContent_Declare(lsx4_ps5_spirv_headers
+            URL https://codeload.github.com/KhronosGroup/SPIRV-Headers/tar.gz/85a1ed200d50660786c1a88d9166e871123cce39
+            URL_HASH SHA256=9729304d0915e758c5ea2a1c60b55a123d976f172c0a8dae3162ad23c77ef33b)
+        FetchContent_GetProperties(lsx4_ps5_spirv_headers)
+        if(NOT lsx4_ps5_spirv_headers_POPULATED)
+            FetchContent_Populate(lsx4_ps5_spirv_headers)
+        endif()
+        set(SPIRV-Headers_SOURCE_DIR "${lsx4_ps5_spirv_headers_SOURCE_DIR}")
+        set(SPIRV_SKIP_TESTS ON CACHE BOOL "" FORCE)
+        set(SPIRV_SKIP_EXECUTABLES ON CACHE BOOL "" FORCE)
+        set(SPIRV_WERROR OFF CACHE BOOL "" FORCE)
+        set(SPIRV_TOOLS_BUILD_STATIC ON CACHE BOOL "" FORCE)
+        FetchContent_Declare(lsx4_ps5_spirv_tools
+            URL https://codeload.github.com/KhronosGroup/SPIRV-Tools/tar.gz/eb0a36633d2acf4de82588504f951ad0f2cecacb
+            URL_HASH SHA256=9f7c423c9dad6c9e664e0600226646232a328051f73f30d6795360370aa06a2f)
+        FetchContent_MakeAvailable(lsx4_ps5_spirv_tools)
+        set_property(TARGET SPIRV-Tools-static SPIRV-Tools-opt PROPERTY POSITION_INDEPENDENT_CODE ON)
+        target_compile_definitions(lsx4_executor_ps5_android PRIVATE LSX4_PS5_SPIRV_OPTIMIZER=1)
+        target_sources(lsx4_executor_ps5_android PRIVATE
+            src/executor/ps5_desktop/gen5_spirv_local_arrays.cpp)
+        target_link_libraries(lsx4_executor_ps5_android PRIVATE SPIRV-Tools-opt)
+    endif()
 endif()
 
 option(LSX4_FAST_TRANSLATION_ITERATION
@@ -534,6 +603,45 @@ option(LSX4_FAST_TRANSLATION_ITERATION
 option(LSX4_TRANSLATION_THIN_LTO
        "Allow cross-file inlining across the split dynamic-translation implementation"
        ON)
+option(LSX4_GPUCOMM_THIN_LTO_AB
+       "Local POCO experiment: optimize native GPU command/cache boundaries together"
+       OFF)
+if(LSX4_GPUCOMM_THIN_LTO_AB AND ANDROID AND
+   CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$" AND
+   CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo|MinSizeRel)$")
+    # L67: remove opaque translation-unit boundaries on the measured native
+    # critical path. Preserve the configured ISA, memory model and Vulkan routes.
+    # This is an opt-in build experiment, not a portable shipping profile.
+    set(LSX4_GPUCOMM_LTO_UNITS
+        core/memory.cpp
+        video_core/amdgpu/liverpool.cpp
+        video_core/page_manager.cpp
+        video_core/buffer_cache/buffer.cpp
+        video_core/buffer_cache/buffer_cache.cpp
+        video_core/texture_cache/texture_cache.cpp
+        video_core/texture_cache/image.cpp
+        video_core/texture_cache/image_info.cpp
+        video_core/renderer_vulkan/vk_rasterizer.cpp
+        video_core/renderer_vulkan/vk_pipeline_cache.cpp
+        video_core/renderer_vulkan/vk_pipeline_common.cpp
+        video_core/renderer_vulkan/vk_graphics_pipeline.cpp
+        video_core/renderer_vulkan/vk_compute_pipeline.cpp
+        video_core/renderer_vulkan/vk_scheduler.cpp
+        video_core/renderer_vulkan/vk_master_semaphore.cpp
+        video_core/renderer_vulkan/vk_resource_pool.cpp
+        video_core/renderer_vulkan/liverpool_to_vk.cpp)
+    foreach(LSX4_GPUCOMM_LTO_UNIT IN LISTS LSX4_GPUCOMM_LTO_UNITS)
+        set_property(SOURCE "${LSX4_ARM_DESKTOP_SOURCE_DIR}/${LSX4_GPUCOMM_LTO_UNIT}"
+            APPEND PROPERTY COMPILE_OPTIONS -flto=thin -mtune=cortex-x4 -g0)
+    endforeach()
+    foreach(LSX4_GPUCOMM_TARGET lsx4_executor_android lsx4_executor_ps5_android)
+        if(TARGET ${LSX4_GPUCOMM_TARGET})
+            target_link_options(${LSX4_GPUCOMM_TARGET} PRIVATE -flto=thin
+                "LINKER:--thinlto-jobs=5"
+                "LINKER:--thinlto-cache-policy=cache_size_bytes=256m")
+        endif()
+    endforeach()
+endif()
 if(ANDROID AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
     set(LSX4_TRANSLATION_CORE_OPTIONS -mbranch-protection=bti -g0)
     if(LSX4_FAST_TRANSLATION_ITERATION)
@@ -659,6 +767,11 @@ set_target_properties(lsx4_executor_android PROPERTIES
 
 set(LSX4_EXECUTOR_ANDROID_EXPORT_MAP
     "${CMAKE_CURRENT_SOURCE_DIR}/src/executor/lsx4_executor_android.map")
+target_sources(lsx4_executor_android PRIVATE src/executor/android_pause_safe_log.cpp)
+foreach(LSX4_LOG_FUNCTION IN ITEMS print vprint write buf_print buf_vprint buf_write)
+    target_link_options(lsx4_executor_android PRIVATE
+        "LINKER:--wrap=__android_log_${LSX4_LOG_FUNCTION}")
+endforeach()
 target_link_options(lsx4_executor_android PRIVATE
     "LINKER:--version-script=${LSX4_EXECUTOR_ANDROID_EXPORT_MAP}")
 set_property(TARGET lsx4_executor_android APPEND PROPERTY
@@ -726,6 +839,8 @@ if(TARGET xbyak_aarch64::xbyak_aarch64)
 endif()
 if(TARGET lsx4_executor_ps5_android)
     target_link_libraries(lsx4_executor_ps5_android PRIVATE
+        FFmpeg::ffmpeg
+        ZLIB::ZLIB
         fmt::fmt
         tsl::robin_map
         nlohmann_json::nlohmann_json
@@ -741,7 +856,7 @@ endif()
 if(ANDROID)
     target_link_libraries(lsx4_executor_android PRIVATE android aaudio mediandk dl log EGL GLESv3 vulkan)
     if(TARGET lsx4_executor_ps5_android)
-        target_link_libraries(lsx4_executor_ps5_android PRIVATE android aaudio dl log vulkan)
+        target_link_libraries(lsx4_executor_ps5_android PRIVATE android aaudio mediandk dl log vulkan)
     endif()
     target_link_options(lsx4_executor_android PRIVATE
         -Wl,--wrap=exit

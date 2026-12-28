@@ -19,6 +19,19 @@ WIRELESS_PATTERN = re.compile(
 
 
 class VivoAdbIdentityContractTests(unittest.TestCase):
+    def test_installer_package_selection_is_allowlisted_and_apk_checked_before_adb(self):
+        self.assertIn("[ValidateSet('app.lsx4.android', 'com.jetcalls.lsx4')]", INSTALLER)
+        self.assertIn("[string]$PackageName = 'app.lsx4.android'", INSTALLER)
+        self.assertIn("$expectedPackage = $PackageName", INSTALLER)
+        self.assertIn("& $Aapt2Path dump badging $resolvedApk", INSTALLER)
+        self.assertIn("$matches[1] -cne $expectedPackage", INSTALLER)
+        self.assertIn("APK package does not match requested package", INSTALLER)
+        self.assertIn("$LASTEXITCODE -ne 0", INSTALLER)
+        self.assertLess(
+            INSTALLER.index("$apkBadging ="),
+            INSTALLER.index("$reportedSerial ="),
+        )
+
     def test_only_exact_serial_or_strict_wireless_alias_is_accepted(self):
         self.assertTrue(WIRELESS_PATTERN.fullmatch(WIRELESS_ALIAS))
         for rejected in (

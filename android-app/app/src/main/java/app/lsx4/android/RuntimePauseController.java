@@ -13,9 +13,6 @@ final class RuntimePauseController {
     static final int REASON_WINDOW_FOCUS_LOST = 1 << 2;
     static final int REASON_GAME_MENU = 1 << 3;
     static final int REASON_TERMINATING = 1 << 4;
-    static final int REASON_SURFACE_UNAVAILABLE = 1 << 5;
-    static final int REASON_CAPTURE_GALLERY = 1 << 6;
-    static final int REASON_AUDIO_FOCUS_LOST = 1 << 7;
 
     interface NativePauseBridge {
         int setPaused(boolean paused);
@@ -44,7 +41,6 @@ final class RuntimePauseController {
             return;
         }
         if (runtimeReady == ready) {
-            if (ready && !nativeStateKnown) applyNativeTransition(reasonMask != 0, true);
             return;
         }
         runtimeReady = ready;
@@ -65,12 +61,11 @@ final class RuntimePauseController {
         final boolean wasPaused = reasonMask != 0;
         final int nextMask = active ? reasonMask | reason : reasonMask & ~reason;
         if (nextMask == reasonMask) {
-            if (runtimeReady && !nativeStateKnown) applyNativeTransition(reasonMask != 0, true);
             return;
         }
         reasonMask = nextMask;
         final boolean shouldPause = reasonMask != 0;
-        if (runtimeReady && (wasPaused != shouldPause || !nativeStateKnown)) {
+        if (runtimeReady && wasPaused != shouldPause) {
             applyNativeTransition(shouldPause, false);
         }
     }
@@ -109,7 +104,6 @@ final class RuntimePauseController {
         }
         lastNativeResult = nativeBridge.setPaused(paused);
         if (lastNativeResult != 0) {
-            nativeStateKnown = false;
             rejectedTransitions++;
             return;
         }

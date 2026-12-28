@@ -1,0 +1,26 @@
+--- a/FEXCore/Source/Interface/Core/JIT/JIT.cpp
++++ b/FEXCore/Source/Interface/Core/JIT/JIT.cpp
+@@ -870,6 +870,11 @@
+     break;
+   default: LOGMAN_MSG_A_FMT("Unhandled Arm64 restart condition!");
+   }
++
++  // Restart discards the attempted code buffer. Its host offsets and
++  // subblock extents must be discarded with it before emitting again.
++  DebugData->GuestOpcodes.clear();
++  DebugData->Subblocks.clear();
+ 
+   uint32_t SSACount = IR->GetSSACount();
+   JumpTargets.clear();
+--- a/FEXCore/Source/Interface/Core/CodeCache.cpp
++++ b/FEXCore/Source/Interface/Core/CodeCache.cpp
+@@ -299,7 +299,8 @@
+   // 4: Record and validate the named-thunk calling convention
+   // 5: Versioned, byte-bounded signal RIP metadata
+   // 6: Exact block extents for signal-safe persistent-cache lookup
+-  uint32_t FormatVersion = 6;
++  // 7: Reject metadata accumulated by failed JIT compilation attempts
++  uint32_t FormatVersion = 7;
+   uint8_t FEXVersion[20] = {};
+   uint32_t NumBlocks;
+   uint32_t NumCodePages;

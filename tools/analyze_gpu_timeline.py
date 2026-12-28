@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Strict offline analyzer for LSX4 Vulkan GPU timeline schemas 4 and 5."""
+"""Strict offline analyzer for LSX4 Vulkan GPU timeline schemas 4, 5 and 6."""
 
 from __future__ import annotations
 
@@ -195,6 +195,7 @@ def parse_timeline_text(text: str) -> ParsedTimeline:
     header: dict[str, str] | None = None
     frames: list[Frame] = []
     queues: list[QueueSubmit] = []
+    queue_tail: list[QueueSubmit] = []
     calibrations: list[Calibration] = []
     samples: list[Sample] = []
 
@@ -219,12 +220,13 @@ def parse_timeline_text(text: str) -> ParsedTimeline:
                 is_eop=_boolean(values, "isEop", line_no),
             ))
             continue
-        if line.startswith("Q "):
+        if line.startswith(("Q ", "QT ")):
             _need(values, ("sequence", "kind", "firstTick", "lastTick", "cpuBeginNs", "cpuEndNs", "logical", "commandBuffers", "result", "forced", "emptyFence", "queuePresent"), line_no)
             kind = values["kind"]
             if kind not in KINDS:
                 raise TimelineError(f"line {line_no}: unknown scheduler kind {kind!r}")
-            queues.append(QueueSubmit(
+            destination = queue_tail if line.startswith("QT ") else queues
+            destination.append(QueueSubmit(
                 sequence=_integer(values, "sequence", line_no),
                 kind=kind,
                 first_tick=_integer(values, "firstTick", line_no),
@@ -296,11 +298,11 @@ def parse_timeline_text(text: str) -> ParsedTimeline:
         except ValueError as exc:
             raise TimelineError(f"invalid header {field}={header[field]!r}") from exc
     schema = numeric_header["schema"]
-    if schema not in (4, 5):
-        raise TimelineError(f"unsupported schema={schema}; expected schema=4 or schema=5")
-    if schema == 5:
+    if schema not in (4, 5, 6):
+        raise TimelineError(f"unsupported schema={schema}; expected schema=4, 5 or 6")
+    if schema >= 5:
         if "calibrations" not in header:
-            raise TimelineError("schema=5 header is missing calibrations")
+            raise TimelineError(f"schema={schema} header is missing calibrations")
         try:
             numeric_header["calibrations"] = int(header["calibrations"], 0)
         except ValueError as exc:
@@ -314,12 +316,33 @@ def parse_timeline_text(text: str) -> ParsedTimeline:
         "frames": len(frames),
         "queueSubmits": len(queues),
     }
-    if schema == 5:
+    if schema >= 5:
         expected["calibrations"] = len(calibrations)
+    if schema == 6:
+        if "queueTail" not in header:
+            raise TimelineError("schema=6 header is missing queueTail")
+        numeric_header["queueTail"] = _integer(header, "queueTail", 1)
+        expected["queueTail"] = len(queue_tail)
+    elif queue_tail:
+        raise TimelineError("QT records require schema=6")
     for field, actual in expected.items():
         declared = numeric_header[field]
         if declared != actual:
             raise TimelineError(f"header {field}={declared}, parsed {actual}; file is incomplete")
+
+
+    by_sequence = {queue.sequence: queue for queue in queues}
+    seen_tail: set[int] = set()
+    for queue in queue_tail:
+        if queue.sequence in seen_tail:
+            raise TimelineError(f"duplicate QT sequence={queue.sequence}")
+        seen_tail.add(queue.sequence)
+        previous = by_sequence.get(queue.sequence)
+        if previous is not None and previous != queue:
+            raise TimelineError(f"Q/QT mismatch sequence={queue.sequence}")
+        if previous is None:
+            queues.append(queue)
+            by_sequence[queue.sequence] = queue
     return ParsedTimeline(header, frames, queues, calibrations, samples)
 
 
@@ -436,6 +459,36 @@ def _map_gpu_tick_to_cpu_ns(
         calibration.cpu_midpoint_ns + delta_ticks * period_ns,
         calibration.uncertainty_ns,
     )
+
+
+def _calibration_submission_causality_error(
+    intervals: Sequence[Interval],
+    queues: Sequence[QueueSubmit],
+    calibrations: Sequence[Calibration],
+    valid_bits: int,
+    period_ns: float,
+) -> str | None:
+    """Reject clock mapping that puts GPU execution before its host submission.
+
+    GPU work can start before vkQueueSubmit returns, but not before it is called.
+    Do not repair a bad calibration with a guessed offset: relative GPU durations
+    remain useful, while cross-clock attribution must stay unavailable.
+    """
+    queue_by_sequence = {submit.sequence: submit for submit in queues}
+    for interval in intervals:
+        sequence = interval.sample.physical_sequence
+        submit = queue_by_sequence.get(sequence)
+        if submit is None or submit.result != 0:
+            continue
+        mapped_begin, uncertainty = _map_gpu_tick_to_cpu_ns(
+            interval.begin_tick, sequence, calibrations, valid_bits, period_ns)
+        if mapped_begin + uncertainty < submit.cpu_begin_ns:
+            return (
+                f"calibrated GPU start precedes CPU submit at Q={sequence} "
+                f"by {(submit.cpu_begin_ns - mapped_begin - uncertainty) / 1e6:.6f} ms "
+                "beyond calibration uncertainty"
+            )
+    return None
 
 
 def _classify_inter_batch_gaps(
@@ -831,10 +884,15 @@ def analyze(parsed: ParsedTimeline, trim_epochs: int = 3) -> Analysis:
         and all(calibration.device_ticks == 0 for calibration in calibrations)
         and any(sample.begin != 0 or sample.end != 0 for sample in samples)
     )
-    if zero_only_device_calibration:
+    calibration_causality_error = (
+        _calibration_submission_causality_error(
+            intervals, queues, calibrations, valid_bits, period_ns)
+        if calibrations and not zero_only_device_calibration else None
+    )
+    if zero_only_device_calibration or calibration_causality_error:
         inter_batch_classification_unavailable_reason = (
-            "all calibration deviceTicks values are zero while timestamp query "
-            "ticks are non-zero"
+            calibration_causality_error or
+            "all calibration deviceTicks values are zero while timestamp query ticks are non-zero"
         )
         notes.append(
             "Calibrated host-late/prequeued inter-batch attribution is unavailable: "
@@ -1292,7 +1350,7 @@ def self_test() -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
-            "Analyze LSX4 runtime/gpu-timeline.txt schema=4/5. Default reporting "
+            "Analyze LSX4 runtime/gpu-timeline.txt schema=4/5/6. Default reporting "
             "requires at least 100 strict-complete epochs after trimming."
         )
     )

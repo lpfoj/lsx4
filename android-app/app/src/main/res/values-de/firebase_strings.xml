@@ -1,0 +1,10 @@
+<resources>
+    <string name="firebase_title">Fehlerberichte</string>
+    <string name="server_data_title">Datenübermittlung</string>
+    <string name="firebase_diagnostics">Fehlerberichte an Firebase Crashlytics senden</string>
+    <string name="firebase_diagnostics_hint">Hilft bei der Diagnose von Start- und Grafikfehlern.</string>
+    <string name="firebase_consent">Firebase-Crashlytics-Fehlerberichte sind standardmäßig aktiviert, sofern Sie sie nicht zuvor deaktiviert haben. Sie enthalten Spiel-ID, Startphase, Gerät, GPU, Treiber, Speicher, bereinigte Fehlerstacks und Firebase-Installations-/Sitzungskennungen. Spieldateien, Screenshots, Dateipfade und Kontodaten werden nicht gesendet. Deaktivieren ist hier oder unter Einstellungen > Datenübermittlung möglich. Weitere Informationen zur Verarbeitung durch Google Firebase stehen in der Datenschutzerklärung.</string>
+    <string name="firebase_save">Weiter</string>
+    <string name="firebase_not_now">Deaktivieren</string>
+    <string name="firebase_privacy">Datenschutzerklärung</string>
+</resources>

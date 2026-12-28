@@ -15,8 +15,8 @@
     <string name="menu_settings">Ajustes</string>
     <string name="menu_add">Añadir juego</string>
     <string name="menu_remove_game">Eliminar el juego seleccionado</string><string name="game_remove_title">¿Eliminar el juego?</string><string name="game_remove_message">¿Eliminar %1$s y sus archivos instalados de este dispositivo?</string><string name="game_remove_confirm">Eliminar</string><string name="game_removing">Eliminando %1$s…</string><string name="game_removed">%1$s eliminado</string><string name="game_remove_failed">No se pudo eliminar %1$s</string>
-    <string name="game_selected_for_removal">%1$s seleccionado para eliminar</string><string name="game_selection_cleared">Selección de %1$s cancelada</string><string name="game_marked_unsupported">%1$s marcado como no jugable</string><string name="game_marked_supported">%1$s marcado como jugable</string>
-    <string name="game_status_unclassified">Sin clasificar</string><string name="game_status_unsupported">No jugable</string><string name="game_status_supported">Jugable</string>
+    <string name="game_selected_for_removal">%1$s seleccionado para eliminar</string><string name="game_selection_cleared">Selección de %1$s cancelada</string><string name="game_marked_unsupported">%1$s añadido a los juegos no compatibles</string><string name="game_marked_supported">%1$s añadido a los juegos compatibles</string>
+    <string name="game_status_unclassified">Sin clasificar</string><string name="game_status_unsupported">No compatible</string><string name="game_status_supported">Compatible</string>
     <string name="game_item_accessibility">%1$s, %2$s. %3$s.</string>
     <string name="metadata_only">Solo metadatos · falta eboot</string>
     <string name="settings_title">Ajustes</string>
@@ -127,4 +127,102 @@
     <string name="loading_waiting">Esperando al juego. Sin error confirmado</string>
     <string name="loading_failed">Error detectado. Puedes cerrar el juego</string>
     <string name="loading_blocks">Bloques: %1$,d</string>
+
+                                                                    
+    <string name="game_preset_title">Preajuste</string>
+    <string name="game_preset_recommended">Está aplicado el preajuste recomendado por la aplicación</string>
+    <string name="game_preset_none">Se usan los ajustes estándar; no hay preajustes predefinidos para este juego</string>
+    <string name="game_preset_value_on">Activado</string>
+    <string name="game_preset_value_off">Desactivado</string>
+    <string name="game_preset_patch">Parche activado: %1$s</string>
+    <string name="game_preset_native">Optimizaciones del renderizador ajustadas para este juego: %1$d activadas</string>
+    <string name="game_preset_override_note">Tus cambios en las secciones de abajo tienen prioridad sobre el preajuste.</string>
+    <string name="game_preset_cpu_base">Perfil base</string>
+
+                                                                     
+    <string name="patch_title_tlou_0100_ssao">Desactivar SSAO</string>
+    <string name="patch_title_tlou_0100_motion_blur">Desactivar desenfoque de movimiento</string>
+    <string name="patch_title_tlou_0100_dof">Desactivar profundidad de campo</string>
+    <string name="patch_title_tlou_0100_sun_shadows">Desactivar sombras del sol</string>
+    <string name="patch_title_tlou_0100_subsurface">Desactivar pase subsuperficial</string>
+    <string name="patch_title_tlou_0100_frame_assert">Quitar la comprobación de fotograma de 2 segundos · shadPS4 (no aumenta los FPS)</string>
+    <string name="patch_title_tlou_0100_standard_shadows">Sombras con valores estándar · LSX4 experimental (reinicio)</string>
+    <string name="patch_title_tlou_0100_foreground_lod_08">Distancia LOD del primer plano 0.8 · LSX4 experimental (reinicio)</string>
+    <string name="patch_title_tlou_0100_idle_worker_wait">Los hilos de trabajo inactivos esperan en lugar de girar · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_local_shadow_fade">Las sombras de luces locales se desvanecen a 8–12 m · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_local_shadow_range">Alcance de sombras de luces locales 10 m · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l2_fxaa_off">Niv.2 · FXAA desactivado · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l2_ssr_8">Niv.2 · Reflejos SSR: 8 pasos · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l2_fade_60">Niv.2 · Los objetos desaparecen a 50–60 m · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l2_lod_075">Niv.2 · Distancia LOD ×0.75 · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l3_spot_shadows_off">Niv.3 · Sin sombras de focos (incl. linterna) · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l3_ssr_2">Niv.3 · Reflejos SSR: 2 pasos · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l3_fade_30">Niv.3 · Los objetos desaparecen a 25–30 m · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l3_lod_050">Niv.3 · Distancia LOD ×0.5 · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l4_local_lights_off">Niv.4 · Sin lámparas ni luces puntuales (quizá linterna) · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l4_fade_15">Niv.4 · Los objetos desaparecen a 12–15 m · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l4_lod_025">Niv.4 · Distancia LOD ×0.25 · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l5_depth_prepass_skip">Niv.5 · Sin prepaso de profundidad (−28 % de llamadas de dibujo) · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l5_ssr_off">Niv.5 · Reflejos SSR desactivados · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l5_fade_8">Niv.5 · Los objetos desaparecen a 6–8 m · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l5_sun_cascades_2">Niv.5 · Sombras del sol: 2 cascadas · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l6_sun_cascades_1">Niv.6 · Sombras del sol: 1 cascada · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l6_texture_bias_1">Niv.6 · Texturas a ½ resolución (mip +1) · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l6_lod_010">Niv.6 · Distancia LOD ×0.1 · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l6_foot_light_off">Niv.6 · Sin luz de relleno alrededor del jugador · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l7_fade_5">Niv.7 · Los objetos desaparecen a 4–5 m · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l7_texture_bias_2">Niv.7 · Texturas a ¼ resolución (mip +2) · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l7_sun_shadow_setup_off">Niv.7 · Sin preparación de sombras del sol (CPU) · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l8_sun_light_off">Niv.8 · Sin luz del sol/luna · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l8_texture_bias_3">Niv.8 · Texturas a ⅛ resolución (mip +3) · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l8_fade_3">Niv.8 · Los objetos desaparecen a 2,5–3 m · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l9_ambient_off">Niv.9 · Sin luz ambiental · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l9_lod_001">Niv.9 · LOD de geometría mínimo en todo · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l10_gbuffer_skip">Niv.10 · Sin pase de G-buffer (−27 % de dibujados, iluminación rota) · LSX4 (reinicio)</string>
+    <string name="patch_title_tlou_0100_l10_texture_bias_5">Niv.10 · Texturas a 1/32 de resolución (mip +5) · LSX4 (reinicio)</string>
+    <string name="home_layout_action">Vista de la biblioteca</string>
+    <string name="home_layout_list">Lista</string>
+    <string name="home_layout_horizontal">Cinta · horizontal</string>
+    <string name="home_layout_vertical">Cinta · vertical</string>
+    <string name="home_style_library">Biblioteca</string>
+    <string name="home_style_tiles">Mosaicos</string>
+    <string name="home_layout_library_horizontal">Biblioteca · horizontal</string>
+    <string name="home_layout_library_vertical">Biblioteca · vertical</string>
+    <string name="home_layout_tiles_horizontal">Mosaicos · horizontal</string>
+    <string name="home_layout_tiles_vertical">Mosaicos · vertical</string>
+    <string name="home_sound_effects">Sonidos del menú</string>
+    <string name="home_music">Música de fondo</string>
+    <string name="home_play">Jugar</string>
+    <string name="home_device_title">Este dispositivo</string>
+    <string name="home_device_subtitle">Información del sistema</string>
+    <string name="home_hint_horizontal">Desliza · toca de nuevo o Jugar · mantén para informar del juego</string>
+    <string name="home_hint_vertical">Desplaza la lista · toca de nuevo o ▶ · mantén para informar del juego</string>
+    <string name="home_info_model">Modelo</string>
+    <string name="home_info_soc">Chipset</string>
+    <string name="home_info_cpu">CPU</string>
+    <string name="home_info_cores">%1$d núcleos</string>
+    <string name="home_info_cores_frequency">%1$d núcleos · hasta %2$s GHz</string>
+    <string name="home_info_ram">Memoria</string>
+    <string name="home_info_storage">Almacenamiento</string>
+    <string name="home_info_free_of">%1$s libres de %2$s</string>
+    <string name="home_info_android">Android</string>
+    <string name="home_info_battery">Batería</string>
+    <string name="home_info_thermal">Estado térmico</string>
+    <string name="home_info_app">Versión de LSX4</string>
+    <string name="home_thermal_none">Normal</string>
+    <string name="home_thermal_light">Templado</string>
+    <string name="home_thermal_moderate">Caliente · puede limitar</string>
+    <string name="home_thermal_severe">Muy caliente · limitado</string>
+    <string name="home_thermal_critical">Crítico</string>
+    <string name="home_fn_view">Vista</string>
+    <string name="home_fn_search">Buscar</string>
+    <string name="home_fn_sort">Ordenar</string>
+    <string name="home_fn_add">Añadir</string>
+    <string name="home_fn_settings">Ajustes</string>
+    <string name="home_theme">Tema</string>
+    <string name="home_theme_playstation">Azul</string>
+    <string name="home_theme_classic">Clásico</string>
+    <string name="home_theme_sakura">Sakura</string>
+    <string name="home_theme_autumn">Otoño</string>
+    <string name="web_link_unavailable">Ninguna aplicación puede abrir este enlace. Puedes copiar la URL.</string>
 </resources>

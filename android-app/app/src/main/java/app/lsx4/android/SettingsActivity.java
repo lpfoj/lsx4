@@ -53,7 +53,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-public final class SettingsActivity extends Activity {
+public final class SettingsActivity extends UiActivity {
     public static final String PREFS = "lsx4_settings";
     private static final String EXTRA_SCREEN = "settings_screen";
     private static final int REQUEST_IMPORT_NGS2_MODULE = 4301;
@@ -70,6 +70,13 @@ public final class SettingsActivity extends Activity {
     private String gameTitleId = "";
     private String gameTitle = "";
     private SharedPreferences editingPreferences;
+    private boolean ps5PlatformEditor;
+    private boolean automaticHardwareProbeStarted;
+    private DeviceInfoBackground settingsBackdrop;
+    private MenuSoundEngine settingsSounds;
+    private SettingsPaneLayout settingsPane;
+    private final Map<String, LinearLayout> settingsPages = new HashMap<>();
+    private String selectedPage = "root";
 
     public static final String K_RES_MODE = "res_mode";
     public static final String K_UPSCALED_OUTPUT_RES_MODE = "upscaled_output_res_mode";
@@ -104,7 +111,6 @@ public final class SettingsActivity extends Activity {
     public static final String K_PERF_HUD = "perf_hud";
     public static final String K_PERF_HUD_UPSCALER_INFO = "perf_hud_upscaler_info";
     public static final String K_TEST_MODE = "test_mode";
-    public static final String K_REMOTE_DIAGNOSTICS = RemoteDiagnostics.PREF_ENABLED;
     public static final String K_KEEP_AWAKE = "keep_awake";
     public static final String K_AUTO_LAUNCH_STORE = "auto_launch_store";
     public static final String K_PERSISTENT_JIT_CACHE = "persistent_jit_cache";
@@ -157,7 +163,7 @@ public final class SettingsActivity extends Activity {
     public static final int RES_360P = 5;
     public static final int RES_270P = 6;
     public static final int RES_180P = 7;
-    public static final int DEFAULT_RES_MODE = RES_720P;
+    public static final int DEFAULT_RES_MODE = RES_544P;
     public static final int DEFAULT_UPSCALED_OUTPUT_RES_MODE = RES_720P;
 
     @Deprecated
@@ -197,7 +203,8 @@ public final class SettingsActivity extends Activity {
     }
 
     public static SharedPreferences prefs(Context context) {
-        SharedPreferences preferences = ProcessSafePreferences.get(context);
+        SharedPreferences preferences = context.getSharedPreferences(PREFS, MODE_PRIVATE);
+        AutomaticGraphicsSettings.initializeFreshInstall(preferences);
         if (!preferences.contains(K_PERSISTENT_JIT_CACHE)
                 && preferences.contains(K_LEGACY_PERSISTENT_JIT_CACHE)) {
             preferences.edit().putBoolean(K_PERSISTENT_JIT_CACHE,
@@ -249,16 +256,40 @@ public final class SettingsActivity extends Activity {
         return preferences;
     }
 
+
+    static Intent screenIntent(Context context, String page) {
+        String screen;
+        switch (page) {
+            case "graphics": case "gpu": case "audio": case "controls": case "sharing": case "other":
+                screen = page;
+                break;
+            case "cpu": screen = "cpu_tuning"; break;
+            case "ps5": screen = "root"; break;
+            default: return null;
+        }
+        Intent intent = new Intent(context, SettingsActivity.class).putExtra(EXTRA_SCREEN, screen);
+        if ("ps5".equals(page)) intent.putExtra(Ps5PlatformSettings.EXTRA_PLATFORM, "ps5");
+        return intent;
+    }
+
     public static SharedPreferences prefsForGame(Context context, String titleId) {
+        return prefsForGame(context, titleId, Ps5PlatformSettings.isPs5Title(titleId));
+    }
+
+    public static SharedPreferences prefsForGame(Context context, String titleId, boolean ps5) {
 
 
         prefs(context);
-        SharedPreferences base = ProcessSafePreferences.get(context);
-        return GameProfileSettings.forGame(base, titleId);
+        SharedPreferences base = context.getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (ps5) {
+            base = Ps5PlatformSettings.wrap(base);
+        }
+        return AutomaticGraphicsSettings.wrap(context,
+                GameProfileSettings.forGame(base, titleId), titleId, ps5);
     }
 
     private SharedPreferences basePrefs() {
-        return ProcessSafePreferences.get(this);
+        return getSharedPreferences(PREFS, MODE_PRIVATE);
     }
 
     private SharedPreferences editingPrefs() {
@@ -429,21 +460,34 @@ public final class SettingsActivity extends Activity {
         super.onCreate(state);
         TestModeManager.reconcileBuildScope(this);
         UiChrome.preparePortraitWindow(this);
+        UiOrientation.apply(this);
         gameTitleId = CpuTuningSettings.normalizeTitleId(
                 getIntent().getStringExtra(GameProfileSettings.EXTRA_GAME_TITLE_ID));
         gameTitle = getIntent().getStringExtra(GameProfileSettings.EXTRA_GAME_TITLE);
         if (gameTitle == null || gameTitle.trim().isEmpty()) {
             gameTitle = gameTitleId;
         }
-        editingPreferences = prefsForGame(this, gameTitleId);
+        ps5PlatformEditor = "ps5".equals(getIntent().getStringExtra(
+                Ps5PlatformSettings.EXTRA_PLATFORM)) && gameTitleId.isEmpty();
+        editingPreferences = ps5PlatformEditor
+                ? Ps5PlatformSettings.wrap(basePrefs()) : prefsForGame(this, gameTitleId);
         if (!gameTitleId.isEmpty()) {
             GameProfileSettings.rememberTitle(prefs(this), gameTitleId, gameTitle);
         }
-        String screen = getIntent().getStringExtra(EXTRA_SCREEN);
+        String screen = state != null ? state.getString(EXTRA_SCREEN) : getIntent().getStringExtra(EXTRA_SCREEN);
         if (screen == null || screen.isEmpty()) {
             screen = "root";
         }
-        setContentView(buildScreen(screen));
+        android.widget.FrameLayout scene = new android.widget.FrameLayout(this);
+        settingsBackdrop = new DeviceInfoBackground(this);
+        settingsBackdrop.useSettingsGlass();
+        settingsBackdrop.setTheme(getSharedPreferences("lsx4_library_layout", 0).getInt("launcher_home_theme_v1", 0));
+        scene.addView(settingsBackdrop, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        View settings = buildScreen(screen);
+        if (settings instanceof SettingsPaneLayout) ((SettingsPaneLayout) settings).setBackdrop(settingsBackdrop);
+        scene.addView(settings, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        setContentView(scene);
+        settingsSounds = new MenuSoundEngine(this, getSharedPreferences("lsx4_library_layout", 0), true, null);
     }
 
     @Override
@@ -467,26 +511,37 @@ public final class SettingsActivity extends Activity {
     }
 
     private View buildScreen(String screen) {
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setClipToPadding(false);
-        LinearLayout root = new LinearLayout(this);
+        String scope = ps5PlatformEditor ? getString(R.string.ps5_preset_title)
+                : gameTitleId.isEmpty() ? getString(R.string.settings_title) : gameTitle;
+        settingsPane = new SettingsPaneLayout(this, buildPage(screen), (SettingsPageLayout) buildPage("root"), scope,
+                ps5PlatformEditor || !gameTitleId.isEmpty(), this::settingsBack, () -> selectPage("root"));
+        selectedPage = screen;
+        settingsPane.showPage(settingsPages.get(screen), screen);
+        return settingsPane;
+    }
+
+    private LinearLayout buildPage(String screen) {
+        LinearLayout cached = settingsPages.get(screen);
+        if (cached != null) return cached;
+        SettingsPageLayout root = new SettingsPageLayout(this);
+        root.setPageTitle("root".equals(screen) ? (ps5PlatformEditor ? getString(R.string.ps5_preset_title)
+                : gameTitleId.isEmpty() ? getString(R.string.settings_title) : gameTitle) : titleForScreen(screen));
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xff111417);
-        scroll.addView(root, new ScrollView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        UiChrome.applyInsets(root, dp(20), dp(14), dp(20), dp(24));
+        root.setBackgroundColor(android.graphics.Color.TRANSPARENT);
 
         if ("root".equals(screen)) {
-            if (gameTitleId.isEmpty()) {
+            if (ps5PlatformEditor) {
+                buildPs5Preset(root);
+            } else if (gameTitleId.isEmpty()) {
                 buildRoot(root);
             } else {
-                addScreenHeader(root, gameTitle);
                 buildGameRoot(root);
             }
         } else {
-            addScreenHeader(root, titleForScreen(screen));
             switch (screen) {
+                case "general":
+                    buildGeneral(root);
+                    break;
                 case "graphics":
                     buildGraphics(root);
                     break;
@@ -514,18 +569,78 @@ public final class SettingsActivity extends Activity {
                 case "other":
                     buildOther(root);
                     break;
+                case "sharing":
+                    buildDataSharing(root);
+                    break;
                 default:
                     finish();
                     break;
             }
         }
-        return scroll;
+        for (int index = root.getChildCount() - 1; !"root".equals(screen) && index >= 0; index--) {
+            Object tag = root.getChildAt(index).getTag();
+            if (tag instanceof String && ((String) tag).startsWith("settings:")) root.removeViewAt(index);
+        }
+        root.freeze();
+        settingsPages.put(screen, root);
+        return root;
     }
 
-    private void buildRoot(LinearLayout root) {
-        root.addView(title(getString(R.string.settings_title)));
-        root.addView(compactSection(getString(R.string.section_general)));
+    private void selectPage(String screen) {
+        if (screen.equals(selectedPage)) return;
+        if (triggerCaptureSlot >= 0) {
+            int cancelled = triggerCaptureSlot; triggerCaptureSlot = -1;
+            refreshTriggerCaptureButton(cancelled);
+        }
+        selectedPage = screen;
+        settingsPane.showPage(buildPage(screen), screen);
+    }
 
+    private void settingsBack() {
+        if (!"root".equals(selectedPage)) selectPage("root");
+        else finish();
+    }
+
+    @Override public void onBackPressed() {
+        settingsBack();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putString(EXTRA_SCREEN, selectedPage);
+        super.onSaveInstanceState(state);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        UiOrientation.apply(this);
+        if (settingsBackdrop != null) settingsBackdrop.setActive(true);
+        if (settingsSounds != null) {
+            settingsSounds.setTheme(getSharedPreferences("lsx4_library_layout", 0).getInt(UiSkin.THEME_KEY, 0));
+            settingsSounds.setAmbientActive(true);
+        }
+    }
+
+    @Override protected void onPause() {
+        if (settingsBackdrop != null) settingsBackdrop.setActive(false);
+        if (settingsSounds != null) settingsSounds.setAmbientActive(false);
+        super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        if (settingsSounds != null) settingsSounds.release();
+        super.onDestroy();
+    }
+
+    @Override public void onConfigurationChanged(android.content.res.Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        View content = findViewById(android.R.id.content);
+        content.requestApplyInsets();
+        content.requestLayout();
+    }
+
+
+    private void buildGeneral(LinearLayout root) {
+        if (!gameTitleId.isEmpty() || ps5PlatformEditor) return;
         Spinner language = spinner(AppLocale.NATIVE_LABELS);
         language.setSelection(AppLocale.selectedPosition(this), false);
         language.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
@@ -541,11 +656,50 @@ public final class SettingsActivity extends Activity {
             public void onNothingSelected(AdapterView<?> parent) {
             }
         });
-        root.addView(settingRow(getString(R.string.language), language),
+        root.addView(settingRow(getString(R.string.language), language).compactCaption(),
                 matchWrapWithMargins(0, 0, 0, dp(12)));
+
+
+        SharedPreferences menuPreferences = getSharedPreferences("lsx4_library_layout", MODE_PRIVATE);
+        CheckBox rotate = check(getString(R.string.ui_auto_rotate), UiOrientation.autoRotate(this));
+        rotate.setOnCheckedChangeListener((button, checked) -> {
+            UiOrientation.setAutoRotate(this, checked);
+            UiOrientation.apply(this);
+        });
+        root.addView(rotate, cardMargins());
+        CheckBox effects = check(getString(R.string.home_sound_effects),
+                menuPreferences.getBoolean(MenuSoundEngine.KEY_EFFECTS, true));
+        effects.setOnCheckedChangeListener((button, checked) -> {
+            if (settingsSounds != null) settingsSounds.setEffectsEnabled(checked);
+            else menuPreferences.edit().putBoolean(MenuSoundEngine.KEY_EFFECTS, checked).apply();
+        });
+        root.addView(effects, cardMargins());
+        CheckBox music = check(getString(R.string.home_music),
+                menuPreferences.getBoolean(MenuSoundEngine.KEY_MUSIC, true));
+        music.setOnCheckedChangeListener((button, checked) -> {
+            if (settingsSounds != null) settingsSounds.setMusicEnabled(checked);
+            else menuPreferences.edit().putBoolean(MenuSoundEngine.KEY_MUSIC, checked).apply();
+        });
+        root.addView(music, cardMargins());
+    }
+
+    private void buildRoot(LinearLayout root) {
+        root.addView(category(R.string.section_general, R.string.section_general, "general"));
+        root.addView(category(R.string.ps5_preset_title, R.string.ps5_preset_summary,
+                "ps5_preset"));
+        if (BuildConfig.LSX4_FIREBASE_ENABLED)
+            root.addView(category(R.string.server_data_title, R.string.firebase_diagnostics_hint, "sharing"));
+
+        root.addView(thanksCategory());
+        root.addView(additionalInformationCategory());
+        View members = category(R.string.members_title, R.string.members_title, "members");
+        members.setOnClickListener(view -> startActivity(new Intent(this, CommunityMembersActivity.class)));
+        root.addView(members);
 
         root.addView(category(R.string.category_graphics, R.string.category_graphics_summary,
                 "graphics"));
+        root.addView(category(R.string.graphics_gpu, R.string.graphics_gpu_summary, "gpu"));
+        root.addView(category(R.string.graphics_patches, R.string.graphics_patches_summary, "patches"));
         root.addView(category(R.string.category_managed_optimizations,
                 R.string.category_managed_optimizations_summary, "managed_optimizations"));
         root.addView(category(R.string.category_cpu_tuning,
@@ -558,6 +712,11 @@ public final class SettingsActivity extends Activity {
     }
 
     private void buildGameRoot(LinearLayout root) {
+        addGamePresetCard(root);
+        if (Ps5PlatformSettings.isPs5Title(gameTitleId)) {
+            addPs5BackendControl(root);
+        }
+
         TextView note = hint(getString(R.string.game_profile_scope_note, gameTitle));
         note.setTextColor(0xffb8c7d8);
         note.setPadding(dp(16), dp(14), dp(16), dp(14));
@@ -566,6 +725,8 @@ public final class SettingsActivity extends Activity {
 
         root.addView(category(R.string.category_graphics, R.string.category_graphics_summary,
                 "graphics"));
+        root.addView(category(R.string.graphics_gpu, R.string.graphics_gpu_summary, "gpu"));
+        root.addView(category(R.string.graphics_patches, R.string.graphics_patches_summary, "patches"));
         root.addView(category(R.string.category_managed_optimizations,
                 R.string.category_managed_optimizations_summary, "managed_optimizations"));
         root.addView(category(R.string.category_cpu_tuning,
@@ -591,6 +752,11 @@ public final class SettingsActivity extends Activity {
                     CpuTuningSettings.setAllGamesException(
                             basePrefs(), gameTitleId, false);
                     editingPreferences = prefsForGame(this, gameTitleId);
+                    settingsPages.clear();
+                    SettingsPageLayout directory = (SettingsPageLayout) buildPage("root");
+                    settingsPane.setNavigation(directory, () -> selectPage("root"));
+                    selectedPage = "root";
+                    settingsPane.showPage(directory, "root");
                     Toast.makeText(this, R.string.game_profile_reset_done,
                             Toast.LENGTH_LONG).show();
                 })
@@ -599,16 +765,168 @@ public final class SettingsActivity extends Activity {
         root.addView(reset, matchWrapWithMargins(0, dp(16), 0, 0));
     }
 
+    private void buildPs5Preset(LinearLayout root) {
+        root.addView(hint(getString(R.string.ps5_preset_note)));
+        addPs5BackendControl(root);
+        root.addView(category(R.string.category_graphics, R.string.category_graphics_summary,
+                "graphics"));
+        root.addView(category(R.string.graphics_gpu, R.string.graphics_gpu_summary, "gpu"));
+        root.addView(category(R.string.category_managed_optimizations,
+                R.string.category_managed_optimizations_summary, "managed_optimizations"));
+        root.addView(category(R.string.category_cpu_tuning,
+                R.string.category_cpu_tuning_summary, "cpu_tuning"));
+        root.addView(category(R.string.category_audio, R.string.category_audio_summary, "audio"));
+        root.addView(category(R.string.category_controls, R.string.category_controls_summary, "controls"));
+        root.addView(category(R.string.category_cache, R.string.category_cache_summary, "cache"));
+        root.addView(category(R.string.category_other, R.string.category_other_summary, "other"));
+        TextView reset = label(getString(R.string.ps5_preset_reset), 16, 0xffffb4a8);
+        reset.setGravity(Gravity.CENTER);
+        reset.setMinHeight(dp(56));
+        reset.setBackground(cardBackground(0xff2a1d1d, 0xff71433e, 14));
+        reset.setOnClickListener(view -> new AlertDialog.Builder(this)
+                .setTitle(R.string.ps5_preset_reset)
+                .setMessage(R.string.ps5_preset_reset_confirm)
+                .setPositiveButton(R.string.ps5_preset_reset, (dialog, which) -> {
+                    Ps5PlatformSettings.reset(basePrefs());
+                    recreate();
+                })
+                .setNegativeButton(android.R.string.cancel, null).show());
+        root.addView(reset, cardMargins());
+    }
+
+    private void addPs5BackendControl(LinearLayout root) {
+        if (Ps5Implementation.available()) {
+            Spinner implementation = spinner(new String[]{"LSX4", "Reference"});
+            implementation.setSelection(Ps5Implementation.sanitize(prefs(this).getInt(
+                    Ps5Implementation.KEY, Ps5Implementation.LSX4)), false);
+            implementation.setOnItemSelectedListener(saveSpinner(position -> {
+                int selected = Ps5Implementation.sanitize(position);
+                if (selected != Ps5Implementation.sanitize(prefs(this).getInt(
+                        Ps5Implementation.KEY, Ps5Implementation.LSX4))) {
+                    prefs(this).edit().putInt(Ps5Implementation.KEY, selected).apply();
+                }
+            }));
+            root.addView(settingRow(getString(R.string.ps5_implementation), implementation), cardMargins());
+            root.addView(hint(getString(R.string.ps5_reference_note)));
+            Spinner scale = spinner(new String[]{"100%", "75%", "50%", "25%"});
+            int[] scales = {1000, 750, 500, 250};
+            int stored = prefs(this).getInt(Ps5Implementation.RESOLUTION, 1000);
+            int index = 0;
+            for (int i = 0; i < scales.length; i++) if (stored == scales[i]) index = i;
+            scale.setSelection(index, false);
+            scale.setOnItemSelectedListener(saveSpinner(position -> {
+                int value = scales[position];
+                if (value != prefs(this).getInt(Ps5Implementation.RESOLUTION, 1000)) {
+                    prefs(this).edit().putInt(Ps5Implementation.RESOLUTION, value).apply();
+                }
+            }));
+            root.addView(settingRow(getString(R.string.ps5_reference_resolution), scale), cardMargins());
+            CheckBox async = check(getString(R.string.ps5_reference_async),
+                    prefs(this).getBoolean(Ps5Implementation.ASYNC_SHADERS, true));
+            async.setOnCheckedChangeListener((button, enabled) -> prefs(this).edit()
+                    .putBoolean(Ps5Implementation.ASYNC_SHADERS, enabled).apply());
+            root.addView(async, cardMargins());
+        }
+        Spinner backend = spinner(GuestCpuBackend.labels(this));
+        backend.setContentDescription(getString(R.string.ps5_preset_backend));
+        backend.setSelection(GuestCpuBackend.toPosition(prefs(this).getInt(
+                K_GUEST_CPU_BACKEND, GuestCpuBackend.FEX_EXPERIMENTAL)), false);
+        backend.setOnItemSelectedListener(saveSpinner(position -> {
+            int selected = GuestCpuBackend.fromPosition(position);
+            if (selected != GuestCpuBackend.sanitize(prefs(this).getInt(
+                    K_GUEST_CPU_BACKEND, GuestCpuBackend.FEX_EXPERIMENTAL))) {
+                prefs(this).edit().putInt(K_GUEST_CPU_BACKEND, selected).apply();
+            }
+        }));
+        root.addView(settingRow(getString(R.string.ps5_preset_backend), backend), cardMargins());
+    }
+
+    private void addGamePresetCard(LinearLayout root) {
+        List<String> preset = TitlePresetCatalog.describe(this, gameTitleId);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(14), dp(16), dp(14));
+        boolean recommended = !preset.isEmpty();
+        card.setBackground(recommended
+                ? cardBackground(0xff16261d, 0xff3f7a55, 14)
+                : cardBackground(0xff1b1f24, 0xff3a434d, 14));
+
+        card.addView(label(getString(R.string.game_preset_title), 17, 0xffffffff));
+        TextView status = label(getString(recommended
+                ? R.string.game_preset_recommended
+                : R.string.game_preset_none), 14, recommended ? 0xff9fe3b4 : 0xffb8c2cc);
+        card.addView(status, matchWrapWithMargins(0, dp(6), 0, 0));
+        for (GamePatchCatalog.Game game : GamePatchCatalog.load(this)) {
+            if (!game.titleIds.contains(CpuTuningSettings.normalizeTitleId(gameTitleId))
+                    || game.presetPreferenceKey.isEmpty()) {
+                continue;
+            }
+            SharedPreferences preferences = prefs(this);
+            CheckBox defaults = check(getString(R.string.game_patch_preset_enabled),
+                    preferences.getBoolean(game.presetPreferenceKey, true));
+            status.setText(getString(defaults.isChecked()
+                    ? R.string.game_preset_value_on : R.string.game_preset_value_off));
+            defaults.setOnCheckedChangeListener((button, checked) -> {
+                if (preferences.edit().putBoolean(game.presetPreferenceKey, checked).commit()) {
+                    MainActivity.materializeBundledGamePatches(this);
+                    recreate();
+                }
+            });
+            card.addView(defaults);
+            card.addView(hint(getString(R.string.game_patch_preset_note)));
+        }
+        if (recommended) {
+            StringBuilder lines = new StringBuilder();
+            for (String line : preset) {
+                if (lines.length() != 0) {
+                    lines.append('\n');
+                }
+                lines.append("\u2022 ").append(line);
+            }
+            TextView details = hint(lines.toString());
+            details.setTextColor(0xffd6dee6);
+            card.addView(details, matchWrapWithMargins(0, dp(8), 0, 0));
+            TextView override = hint(getString(R.string.game_preset_override_note));
+            card.addView(override, matchWrapWithMargins(0, dp(8), 0, 0));
+        }
+        root.addView(card, matchWrapWithMargins(0, 0, 0, dp(12)));
+    }
+
     private void buildGraphics(LinearLayout root) {
-        root.addView(section(getString(R.string.graphics_resolution)));
-        SharedPreferences graphicsPreferences = prefs(this);
+        CheckBox automatic = check(getString(R.string.graphics_auto_profile),
+                prefs(this).getBoolean(AutomaticGraphicsSettings.KEY, false));
+        automatic.setOnCheckedChangeListener((button, enabled) -> {
+            editingPrefs().edit().putBoolean(AutomaticGraphicsSettings.KEY, enabled).apply();
+            recreate();
+        });
+        root.addView(automatic, cardMargins());
+        AutomaticGraphicsPolicy.Tier tier = AutomaticGraphicsSettings.deviceTier(this);
+        int tierName = tier == AutomaticGraphicsPolicy.Tier.LOW ? R.string.graphics_auto_low
+                : tier == AutomaticGraphicsPolicy.Tier.MEDIUM ? R.string.graphics_auto_medium
+                : R.string.graphics_auto_unchanged;
+        if (!AutomaticGraphicsSettings.isQualityDriverEligible(prefs(this))) {
+            tierName = R.string.graphics_auto_manual_driver;
+        }
+        root.addView(hint(getString(R.string.graphics_auto_summary, getString(tierName))));
+        if (!VulkanDriverManager.hasProbedHardwareIdentity(this) && !automaticHardwareProbeStarted) {
+            automaticHardwareProbeStarted = true;
+            root.post(() -> VulkanDriverProbe.identifyHardware(this, result -> {
+                if (!isSettingsUiAlive()) return;
+                if (result.passed()) recreate();
+                else Toast.makeText(this, R.string.graphics_auto_probe_unavailable, Toast.LENGTH_LONG).show();
+            }));
+        }
+        buildVulkanDriverSettings(root);
+        SharedPreferences graphicsPreferences = AutomaticGraphicsSettings.wrap(
+                this, prefs(this), gameTitleId, ps5PlatformEditor);
         int selectedSourceMode = sanitizeResolutionMode(
                 graphicsPreferences.getInt(K_RES_MODE, DEFAULT_RES_MODE));
         Spinner resolution = spinner(resolutionModeLabels());
         resolution.setSelection(resolutionModeToPosition(selectedSourceMode), false);
-        root.addView(resolution, matchWrapWithMargins(0, dp(6), 0, dp(14)));
+        resolution.setEnabled(!automatic.isChecked()
+                || !AutomaticGraphicsSettings.isQualityDriverEligible(graphicsPreferences));
+        root.addView(settingRow(getString(R.string.graphics_resolution), resolution), cardMargins());
 
-        root.addView(section(getString(R.string.graphics_fsr_section)));
         CheckBox fsr = preferenceCheck(
                 R.string.graphics_fsr_enabled, K_FSR_ENABLED, true);
         Spinner upscaler = spinner(upscalerModeLabels());
@@ -617,11 +935,13 @@ public final class SettingsActivity extends Activity {
         upscaler.setSelection(selectedUpscaler, false);
         upscaler.setContentDescription(getString(R.string.graphics_upscaler_algorithm));
         LinearLayout outputContainer = new LinearLayout(this);
+        outputContainer.setTag("ui:section");
         outputContainer.setOrientation(LinearLayout.VERTICAL);
-        outputContainer.setPadding(dp(8), 0, 0, 0);
+        outputContainer.setPadding(0, 0, 0, 0);
         LinearLayout parameterContainer = new LinearLayout(this);
+        parameterContainer.setTag("ui:section");
         parameterContainer.setOrientation(LinearLayout.VERTICAL);
-        parameterContainer.setPadding(dp(8), 0, 0, 0);
+        parameterContainer.setPadding(0, 0, 0, 0);
         fsr.setOnCheckedChangeListener((button, checked) -> {
             prefs(this).edit().putBoolean(K_FSR_ENABLED, checked).apply();
             upscaler.setEnabled(checked);
@@ -629,31 +949,32 @@ public final class SettingsActivity extends Activity {
             int mode = sanitizeUpscalerMode(
                     prefs(this).getInt(K_UPSCALER_MODE, DEFAULT_UPSCALER_MODE));
             int sourceMode = sanitizeResolutionMode(
-                    prefs(this).getInt(K_RES_MODE, DEFAULT_RES_MODE));
+                    graphicsPreferences.getInt(K_RES_MODE, DEFAULT_RES_MODE));
             renderUpscaledOutputSelector(outputContainer, sourceMode, mode, checked);
             renderUpscalerParameterControls(parameterContainer, mode, checked);
         });
         root.addView(fsr);
-        root.addView(section(getString(R.string.graphics_upscaler_algorithm)));
         upscaler.setEnabled(fsr.isChecked());
         upscaler.setAlpha(fsr.isChecked() ? 1.0f : 0.52f);
-        upscaler.setOnItemSelectedListener(saveSpinner(upscaler, position -> {
+        upscaler.setOnItemSelectedListener(saveSpinner(position -> {
             int mode = sanitizeUpscalerMode(position);
             prefs(this).edit().putInt(K_UPSCALER_MODE, mode).apply();
             int sourceMode = sanitizeResolutionMode(
-                    prefs(this).getInt(K_RES_MODE, DEFAULT_RES_MODE));
+                    graphicsPreferences.getInt(K_RES_MODE, DEFAULT_RES_MODE));
             renderUpscaledOutputSelector(
                     outputContainer, sourceMode, mode, fsr.isChecked());
             renderUpscalerParameterControls(parameterContainer, mode, fsr.isChecked());
         }));
-        root.addView(upscaler, matchWrapWithMargins(0, dp(6), 0, dp(10)));
+        root.addView(settingRow(getString(R.string.graphics_upscaler_algorithm), upscaler), cardMargins());
         root.addView(outputContainer, matchWrap());
         root.addView(parameterContainer, matchWrap());
         renderUpscaledOutputSelector(
                 outputContainer, selectedSourceMode, selectedUpscaler, fsr.isChecked());
         renderUpscalerParameterControls(
                 parameterContainer, selectedUpscaler, fsr.isChecked());
-        resolution.setOnItemSelectedListener(saveSpinner(resolution, position -> {
+        resolution.setOnItemSelectedListener(saveSpinner(position -> {
+
+            if (!resolution.isEnabled()) return;
             int sourceMode = resolutionModeAtPosition(position);
             prefs(this).edit().putInt(K_RES_MODE, sourceMode).apply();
             int mode = sanitizeUpscalerMode(upscaler.getSelectedItemPosition());
@@ -661,26 +982,27 @@ public final class SettingsActivity extends Activity {
                     outputContainer, sourceMode, mode, fsr.isChecked());
         }));
         TextView fsrHint = hint(getString(R.string.graphics_fsr_hint));
-        fsrHint.setPadding(dp(2), 0, dp(2), dp(14));
+        fsrHint.setPadding(dp(14), 0, dp(14), dp(14));
         root.addView(fsrHint);
 
-        root.addView(section(getString(R.string.graphics_scaling)));
         Spinner scaling = spinner(displayScalingModeLabels());
         scaling.setContentDescription(getString(R.string.graphics_scaling));
         scaling.setSelection(DisplayScaling.positionOf(
                 prefs(this).getInt(K_DISPLAY_SCALING_MODE,
                         DEFAULT_DISPLAY_SCALING_MODE)), false);
-        scaling.setOnItemSelectedListener(saveSpinner(scaling, position ->
+        scaling.setOnItemSelectedListener(saveSpinner(position ->
                 prefs(this).edit().putInt(K_DISPLAY_SCALING_MODE,
                         DisplayScaling.atPosition(position)).apply()));
-        root.addView(scaling, matchWrapWithMargins(0, dp(6), 0, dp(6)));
+        root.addView(settingRow(getString(R.string.graphics_scaling), scaling), cardMargins());
         TextView scalingHint = hint(getString(R.string.graphics_scaling_hint));
-        scalingHint.setPadding(dp(2), 0, dp(2), dp(14));
+        scalingHint.setPadding(dp(14), 0, dp(14), dp(14));
         root.addView(scalingHint);
 
         root.addView(category(R.string.graphics_gpu, R.string.graphics_gpu_summary, "gpu"));
-        root.addView(category(R.string.graphics_patches, R.string.graphics_patches_summary,
-                "patches"));
+        if (!ps5PlatformEditor) {
+            root.addView(category(R.string.graphics_patches, R.string.graphics_patches_summary,
+                    "patches"));
+        }
     }
 
     private void renderUpscaledOutputSelector(
@@ -695,16 +1017,16 @@ public final class SettingsActivity extends Activity {
         }
 
         container.setVisibility(View.VISIBLE);
-        container.addView(section(getString(R.string.graphics_upscaled_output_resolution)));
         String[] labels = new String[outputModes.length];
         for (int index = 0; index < outputModes.length; ++index) {
             labels[index] = resolutionModeLabel(outputModes[index]);
         }
-        SharedPreferences preferences = prefs(this);
+        SharedPreferences preferences = AutomaticGraphicsSettings.wrap(
+                this, prefs(this), gameTitleId, ps5PlatformEditor);
         int requestedMode = preferences.getInt(
                 K_UPSCALED_OUTPUT_RES_MODE, DEFAULT_UPSCALED_OUTPUT_RES_MODE);
         int selectedMode = sanitizeUpscaledOutputMode(sourceMode, requestedMode);
-        if (selectedMode != requestedMode) {
+        if (selectedMode != requestedMode && !preferences.getBoolean(AutomaticGraphicsSettings.KEY, false)) {
             preferences.edit().putInt(K_UPSCALED_OUTPUT_RES_MODE, selectedMode).apply();
         }
         int selectedPosition = 0;
@@ -718,11 +1040,14 @@ public final class SettingsActivity extends Activity {
         outputResolution.setContentDescription(
                 getString(R.string.graphics_upscaled_output_resolution));
         outputResolution.setSelection(selectedPosition, false);
-        outputResolution.setOnItemSelectedListener(saveSpinner(outputResolution, position ->
-                prefs(this).edit().putInt(
-                        K_UPSCALED_OUTPUT_RES_MODE, outputModes[position]).apply()));
-        container.addView(outputResolution,
-                matchWrapWithMargins(0, dp(6), 0, dp(10)));
+        outputResolution.setEnabled(!preferences.getBoolean(AutomaticGraphicsSettings.KEY, false)
+                || !AutomaticGraphicsSettings.isQualityDriverEligible(preferences));
+        outputResolution.setOnItemSelectedListener(saveSpinner(position -> {
+            if (!outputResolution.isEnabled()) return;
+            prefs(this).edit().putInt(
+                    K_UPSCALED_OUTPUT_RES_MODE, outputModes[position]).apply();
+        }));
+        container.addView(settingRow(getString(R.string.graphics_upscaled_output_resolution), outputResolution), cardMargins());
     }
 
     private void renderUpscalerParameterControls(
@@ -746,7 +1071,7 @@ public final class SettingsActivity extends Activity {
                 });
                 kernel.setSelection(Math.max(0, Math.min(2,
                         prefs(this).getInt(K_BICUBIC_KERNEL, 0))), false);
-                kernel.setOnItemSelectedListener(saveSpinner(kernel, position ->
+                kernel.setOnItemSelectedListener(saveSpinner(position ->
                         prefs(this).edit().putInt(K_BICUBIC_KERNEL, position).apply()));
                 container.addView(settingRow(
                         getString(R.string.graphics_bicubic_kernel), kernel), matchWrap());
@@ -1169,7 +1494,6 @@ public final class SettingsActivity extends Activity {
             startActivity(intent);
         });
         root.addView(editor, cardMargins());
-        root.addView(hint(getString(R.string.controls_customize_overlay_summary)));
 
         root.addView(section(getString(R.string.controls_optional_buttons)));
         root.addView(preferenceCheck(R.string.controls_show_share,
@@ -1216,7 +1540,7 @@ public final class SettingsActivity extends Activity {
     private View phoneTriggerRow(int slot, int titleResource) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(14), dp(10), dp(10), dp(12));
+        card.setPadding(dp(14), dp(10), dp(14), dp(12));
         card.setBackground(cardBackground(0xff1b2026, 0xff2d3640, 14));
         card.addView(label(getString(titleResource), 14, 0xffd7dee7), matchWrap());
 
@@ -1247,10 +1571,11 @@ public final class SettingsActivity extends Activity {
 
         Spinner target = spinner(HardwareTriggerMapper.TARGET_LABELS);
         target.setSelection(HardwareTriggerMapper.targetIndex(prefs(this), slot), false);
-        target.setOnItemSelectedListener(saveSpinner(target, position ->
+        target.setOnItemSelectedListener(saveSpinner(position ->
                 HardwareTriggerMapper.setTargetIndex(prefs(this), slot, position)));
         LinearLayout.LayoutParams targetParams = new LinearLayout.LayoutParams(
-                dp(174), ViewGroup.LayoutParams.WRAP_CONTENT);
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        target.setMinimumHeight(dp(48));
         targetParams.leftMargin = dp(8);
         controls.addView(target, targetParams);
         return card;
@@ -1556,9 +1881,16 @@ public final class SettingsActivity extends Activity {
     }
 
     private void buildCpuTuning(LinearLayout root) {
-        SharedPreferences preferences = basePrefs();
+        SharedPreferences preferences = ps5PlatformEditor ? editingPrefs() : basePrefs();
         LinearLayout controls = new LinearLayout(this);
         controls.setOrientation(LinearLayout.VERTICAL);
+        if (ps5PlatformEditor) {
+            root.addView(controls, matchWrap());
+            renderCpuTuningControls(controls,
+                    CpuTuningSettings.allGamesProfileEnabled(preferences)
+                            ? CpuTuningSettings.ALL_GAMES_PREFIX : CpuTuningSettings.GLOBAL_PREFIX);
+            return;
+        }
         if (!gameTitleId.isEmpty()) {
             TextView note = hint(getString(R.string.game_profile_scope_note, gameTitle));
             note.setPadding(dp(12), dp(10), dp(12), dp(10));
@@ -1677,7 +2009,7 @@ public final class SettingsActivity extends Activity {
                 "Compatibility", "Balanced", "Performance", "Extreme", "Custom"
         });
         preset.setSelection(currentPreset, false);
-        preset.setOnItemSelectedListener(saveSpinner(preset, position -> {
+        preset.setOnItemSelectedListener(saveSpinner(position -> {
             if (position != currentPreset) {
                 if (position < CpuTuningSettings.PRESET_CUSTOM) {
                     if (!global && !allGames) {
@@ -1699,20 +2031,6 @@ public final class SettingsActivity extends Activity {
         View presetRow = settingRow("CPU preset", preset);
         presetRow.setLayoutParams(cardMargins());
         container.addView(presetRow);
-        TextView restartHint = hint(
-                (allGames
-                        ? "Editing the shared profile currently used by every game. "
-                        : global
-                        ? "Controls show global launch selections. Per-game GameDB values can "
-                                + "override them before explicit user values. "
-                        : "Controls include Global, GameDB and enabled per-game overrides for "
-                                + displayGameTitle(titleId) + ". ")
-                        + "Every row reports the effective next-launch value after safety and "
-                        + "Auto resolution. Changes are saved immediately and require a "
-                        + "game-process restart.");
-        restartHint.setPadding(dp(8), dp(8), dp(8), dp(4));
-        container.addView(restartHint);
-
         for (int renderedSection = CpuTuningSettings.BASIC;
              renderedSection <= CpuTuningSettings.DANGEROUS; renderedSection++) {
                 String sectionTitle = renderedSection == CpuTuningSettings.BASIC
@@ -1783,7 +2101,7 @@ public final class SettingsActivity extends Activity {
         if (field.type == CpuTuningSettings.TYPE_CHOICE) {
             Spinner control = spinner(field.choices);
             control.setSelection(current, false);
-            control.setOnItemSelectedListener(saveSpinner(control, position -> {
+            control.setOnItemSelectedListener(saveSpinner(position -> {
                 if (position != current) {
                     enableCpuGameOverrideIfNeeded(titleId);
                     CpuTuningSettings.write(prefs(SettingsActivity.this), scope,
@@ -1932,19 +2250,17 @@ public final class SettingsActivity extends Activity {
         return Integer.toString(value);
     }
 
-    private void buildManagedOptimizations(LinearLayout root) {
-        SharedPreferences optimizationPreferences = prefs(this);
-        boolean driverAxisSupported = VulkanDriverManager.isAdrenoPlatform()
+    private void buildVulkanDriverSettings(LinearLayout root) {
+        SharedPreferences driverPreferences = prefs(this);
+        boolean driverAxisSupported = android.os.Build.VERSION.SDK_INT >= 28
                 && VulkanDriverManager.isLoaderBundleAvailable(this);
         vulkanDriverAxisSupported = driverAxisSupported;
-        List<VulkanDriverManager.DriverEntry> vulkanDrivers = driverAxisSupported
-                ? VulkanDriverManager.listDrivers(this)
-                : VulkanDriverManager.listDrivers(this).subList(0, 1);
+        List<VulkanDriverManager.DriverEntry> vulkanDrivers = VulkanDriverManager.listDrivers(this);
         String selectedDriver = VulkanDriverManager.readSelectionId(
-                this, optimizationPreferences);
+                this, driverPreferences);
         String recoveryNotice = VulkanDriverManager.consumeRecoveryNotice(
-                this, optimizationPreferences);
-        if (!driverAxisSupported || !recoveryNotice.isEmpty()
+                this, driverPreferences);
+        if (!recoveryNotice.isEmpty()
                 || driverIndex(vulkanDrivers, selectedDriver) < 0) {
             selectedDriver = VulkanDriverManager.SELECTION_SYSTEM;
         }
@@ -1954,9 +2270,9 @@ public final class SettingsActivity extends Activity {
         vulkanDriverSpinnerControl = vulkanDriverSpinner;
         vulkanDriverSpinner.setSelection(
                 Math.max(0, driverIndex(vulkanDrivers, selectedDriver)), false);
-        vulkanDriverSpinner.setEnabled(driverAxisSupported);
-        if (driverAxisSupported) {
-            vulkanDriverSpinner.setOnItemSelectedListener(saveSpinner(vulkanDriverSpinner, position -> {
+        vulkanDriverSpinner.setEnabled(true);
+        {
+            vulkanDriverSpinner.setOnItemSelectedListener(saveSpinner(position -> {
                 if (isVulkanDriverBusy()) {
                     int currentPosition = driverIndex(vulkanDrivers, currentDriver[0]);
                     if (currentPosition >= 0) {
@@ -2003,12 +2319,20 @@ public final class SettingsActivity extends Activity {
                 getString(R.string.optimization_vulkan_driver_axis), driverControls);
         vulkanDriverRow.setLayoutParams(cardMargins());
         root.addView(vulkanDriverRow);
+        TextView driverLicenses = label(getString(R.string.driver_licenses), 14, 0xff6fb4ff);
+        driverLicenses.setPadding(dp(12), dp(14), dp(12), dp(14));
+        driverLicenses.setOnClickListener(view -> DriverLicenseDialog.show(this));
+        root.addView(driverLicenses, matchWrap());
         if (!recoveryNotice.isEmpty()) {
             Toast.makeText(this, getString(
                     R.string.optimization_vulkan_driver_recovery, recoveryNotice),
                     Toast.LENGTH_LONG).show();
         }
 
+    }
+
+    private void buildManagedOptimizations(LinearLayout root) {
+        SharedPreferences optimizationPreferences = prefs(this);
         root.addView(preferenceCheck(R.string.optimization_arm_gpu_fast_path,
                 K_ARM_GPU_FAST_PATH, true));
         TextView warning = hint(getString(R.string.optimization_arm_gpu_fast_path_hint));
@@ -2037,7 +2361,7 @@ public final class SettingsActivity extends Activity {
                 getString(R.string.optimization_anisotropy_2x)
         });
         anisotropy.setSelection(anisotropyMode);
-        anisotropy.setOnItemSelectedListener(saveSpinner(anisotropy, position ->
+        anisotropy.setOnItemSelectedListener(saveSpinner(position ->
                 prefs(this).edit()
                         .putInt(K_ANISOTROPY_MODE, position)
                         .remove(K_LIMIT_ANISOTROPY_2X)
@@ -2179,41 +2503,34 @@ public final class SettingsActivity extends Activity {
     }
 
     private void buildOther(LinearLayout root) {
-        root.addView(preferenceCheck(R.string.debug_hud, K_PERF_HUD, false));
+        root.addView(preferenceCheck(R.string.debug_hud, K_PERF_HUD, BuildConfig.DEBUG));
         root.addView(preferenceCheck(R.string.debug_hud_upscaler_info,
                 K_PERF_HUD_UPSCALER_INFO, false));
         if (!gameTitleId.isEmpty()) {
             return;
         }
-        if (RemoteDiagnostics.isConfigured()) {
-            CheckBox diagnostics = check(getString(R.string.remote_diagnostics),
-                    RemoteDiagnostics.isEnabled(this));
-            diagnostics.setLayoutParams(cardMargins());
-            diagnostics.setOnCheckedChangeListener((button, checked) ->
-                    RemoteDiagnostics.setEnabled(this, checked));
-            root.addView(diagnostics);
-            root.addView(hint(getString(R.string.remote_diagnostics_hint)));
+        buildTestModeControls(root);
+    }
 
-            Button send = new Button(this);
-            send.setText(R.string.remote_diagnostics_send);
-            send.setAllCaps(false);
-            send.setTextColor(0xffeef2f6);
-            send.setBackground(cardBackground(0xff1f4f79, 0xff5aa9e6, 14));
-            send.setOnClickListener(view -> {
-                send.setEnabled(false);
-                send.setText(R.string.remote_diagnostics_sending);
-                RemoteDiagnostics.requestImmediateUpload(this, (success, message) ->
-                        runOnUiThread(() -> {
-                            send.setEnabled(true);
-                            send.setText(R.string.remote_diagnostics_send);
-                            Toast.makeText(this, success
-                                            ? getString(R.string.remote_diagnostics_sent, message)
-                                            : getString(R.string.remote_diagnostics_failed, message),
-                                    Toast.LENGTH_LONG).show();
-                        }));
-            });
-            root.addView(send, matchWrapWithMargins(0, dp(10), 0, dp(12)));
+    private void buildDataSharing(LinearLayout root) {
+        if (!gameTitleId.isEmpty() || ps5PlatformEditor) return;
+        if (BuildConfig.LSX4_FIREBASE_ENABLED) {
+            CheckBox crashReports = check(getString(R.string.firebase_diagnostics),
+                    Telemetry.enabled(this, Telemetry.DIAGNOSTICS));
+            crashReports.setLayoutParams(cardMargins());
+            crashReports.setOnCheckedChangeListener((button, checked) ->
+                    Telemetry.choose(this, checked, false));
+            root.addView(crashReports);
+            root.addView(hint(getString(R.string.firebase_diagnostics_hint)));
+            Button privacy = new Button(this);
+            privacy.setText(R.string.firebase_privacy);
+            privacy.setOnClickListener(view -> WebLink.open(this,
+                    android.net.Uri.parse("https://lsx4.app/privacy/")));
+            root.addView(privacy, matchWrapWithMargins(0, dp(8), 0, dp(12)));
         }
+    }
+
+    private void buildTestModeControls(LinearLayout root) {
         if (!TestModeManager.isDebugBuild(this)) {
             return;
         }
@@ -2293,6 +2610,7 @@ public final class SettingsActivity extends Activity {
 
     private String titleForScreen(String screen) {
         switch (screen) {
+            case "general": return getString(R.string.section_general);
             case "graphics": return getString(R.string.category_graphics);
             case "gpu": return getString(R.string.graphics_gpu);
             case "patches": return getString(R.string.graphics_patches);
@@ -2303,38 +2621,74 @@ public final class SettingsActivity extends Activity {
                 return getString(R.string.category_managed_optimizations);
             case "cpu_tuning": return getString(R.string.category_cpu_tuning);
             case "other": return getString(R.string.category_other);
+            case "sharing": return getString(R.string.server_data_title);
             default: return getString(R.string.settings_title);
         }
+    }
+
+    private View thanksCategory() {
+        View row = category(R.string.thanks_title, R.string.thanks_intro, "recognition_thanks");
+        row.setOnClickListener(view -> startActivity(new Intent(this, CommunityRecognitionActivity.class)));
+        return row;
+    }
+
+    private View additionalInformationCategory() {
+        View row = category(R.string.bloggers_title, R.string.bloggers_intro, "recognition_information");
+        row.setOnClickListener(view -> startActivity(new Intent(this, CommunityRecognitionActivity.class)
+                .putExtra(CommunityRecognitionActivity.EXTRA_ADDITIONAL_INFORMATION, true)));
+        return row;
     }
 
     private View category(int titleResource, int summaryResource, String screen) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(16), dp(14), dp(12), dp(14));
+        card.setPadding(dp(16), dp(10), dp(14), dp(10));
+        card.setMinimumHeight(dp(52));
         card.setBackground(cardBackground(0xff1b2026, 0xff2d3640, 16));
         card.setClickable(true);
         card.setFocusable(true);
+        card.setTag("settings:" + screen);
+
+        android.widget.ImageView icon = new android.widget.ImageView(this);
+        icon.setImageResource("recognition_thanks".equals(screen) ? R.drawable.ic_thanks
+                : "recognition_information".equals(screen) ? R.drawable.ic_community_information
+                : "members".equals(screen) ? R.drawable.ic_members
+                : "cache".equals(screen) ? R.drawable.ic_render_cache : R.drawable.ic_tune);
+        icon.setColorFilter(0xff80baff); icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(22), dp(22));
+        iconParams.rightMargin = dp(14); card.addView(icon, iconParams);
 
         LinearLayout text = new LinearLayout(this);
         text.setOrientation(LinearLayout.VERTICAL);
         text.addView(label(getString(titleResource), 16, 0xffeef2f6));
-        text.addView(label(getString(summaryResource), 12, 0xff8d98a5));
+        card.setContentDescription(getString(titleResource) + ". " + getString(summaryResource));
         card.addView(text, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        card.addView(label("›", 30, 0xff6fb4ff));
-        card.setOnClickListener(view -> {
-            Intent intent = new Intent(this, SettingsActivity.class);
-            intent.putExtra(EXTRA_SCREEN, screen);
-            if (!gameTitleId.isEmpty()) {
-                intent.putExtra(GameProfileSettings.EXTRA_GAME_TITLE_ID, gameTitleId);
-                intent.putExtra(GameProfileSettings.EXTRA_GAME_TITLE, gameTitle);
-            }
-            startActivity(intent);
-        });
+        card.addView(label("›", 22, 0xff7f92a8));
+        card.setOnClickListener(view -> openScreen(screen, false));
         card.setLayoutParams(cardMargins());
         card.setElevation(dp(2));
         return card;
+    }
+
+    private void openScreen(String screen, boolean replace) {
+        if (settingsPane != null && !"ps5_preset".equals(screen)) {
+            selectPage(screen);
+            return;
+        }
+        Intent intent = new Intent(this, SettingsActivity.class);
+        boolean platform = ps5PlatformEditor || "ps5_preset".equals(screen);
+        intent.putExtra(EXTRA_SCREEN, "ps5_preset".equals(screen) ? "root" : screen);
+        if (platform) {
+            intent.putExtra(Ps5PlatformSettings.EXTRA_PLATFORM, "ps5");
+        }
+        if (!gameTitleId.isEmpty()) {
+            intent.putExtra(GameProfileSettings.EXTRA_GAME_TITLE_ID, gameTitleId);
+            intent.putExtra(GameProfileSettings.EXTRA_GAME_TITLE, gameTitle);
+        }
+        startActivity(intent);
+        if (replace) finish();
     }
 
     private CheckBox preferenceCheck(int title, String key, boolean defaultValue) {
@@ -2361,18 +2715,28 @@ public final class SettingsActivity extends Activity {
         String[] labels = new String[drivers.size()];
         for (int index = 0; index < drivers.size(); ++index) {
             VulkanDriverManager.DriverEntry entry = drivers.get(index);
-            if (entry.isSystem()) {
+            BuiltInDriverCatalog.Entry builtIn = BuiltInDriverCatalog.find(entry.selectionId);
+            if (VulkanDriverManager.SELECTION_AUTO.equals(entry.selectionId)) {
+                labels[index] = getString(R.string.driver_auto_system);
+            } else if (builtIn != null) {
+                labels[index] = getString(R.string.driver_builtin_experimental, builtIn.name);
+            } else if (entry.isSystem()) {
                 labels[index] = getString(R.string.optimization_vulkan_driver_qualcomm);
             } else if (entry.isBundled()) {
                 labels[index] = getString(
                         R.string.optimization_vulkan_driver_bundled_option,
                         entry.version);
             } else {
+                BuiltInDriverCatalog.Entry packaged = BuiltInDriverCatalog.byPayload(entry.driverPackage.sha256);
+                if (packaged != null) {
+                    labels[index] = getString(R.string.driver_builtin_experimental, packaged.name);
+                    continue;
+                }
                 String sha = entry.driverPackage.sha256.substring(
                         0, Math.min(8, entry.driverPackage.sha256.length()));
                 labels[index] = getString(
                         R.string.optimization_vulkan_driver_imported_option,
-                        entry.version, sha);
+                        entry.driverPackage.label + (entry.version.isEmpty() ? "" : " " + entry.version), sha);
             }
         }
         int selectedIndex = driverIndex(drivers, selected);
@@ -2381,6 +2745,8 @@ public final class SettingsActivity extends Activity {
         }
         String base = labels[selectedIndex];
         VulkanDriverManager.DriverEntry selectedEntry = drivers.get(selectedIndex);
+        if (VulkanDriverManager.SELECTION_AUTO.equals(selectedEntry.selectionId)
+                || BuiltInDriverCatalog.find(selectedEntry.selectionId) != null) return labels;
         if (!recoveryNotice.isEmpty() && selectedEntry.isSystem()) {
             labels[selectedIndex] = getString(
                     R.string.optimization_vulkan_driver_recovered, base);
@@ -2415,7 +2781,9 @@ public final class SettingsActivity extends Activity {
                 labels[selectedIndex] = getString(
                         R.string.optimization_vulkan_driver_active_simple, base);
             } else if (!selectedEntry.isSystem()
-                    && "turnip".equals(status.optString("effective", ""))
+                    && VulkanDriverManager.hasVerifiedDriverIdentity(status)
+                    && status.optBoolean("mappingVerified", false)
+                    && "none".equals(status.optString("fallbackReason", ""))
                     && expectedSource.equals(status.optString("packageSource", ""))
                     && expectedSha.equalsIgnoreCase(status.optString("sha256", ""))) {
                 labels[selectedIndex] = getString(
@@ -2438,6 +2806,11 @@ public final class SettingsActivity extends Activity {
 
     private void selectVulkanDriver(String selectionId, Spinner spinner) {
         if (turnipSelectionInProgress || turnipImportInProgress) {
+            return;
+        }
+        BuiltInDriverCatalog.Entry builtIn = BuiltInDriverCatalog.find(selectionId);
+        if (builtIn != null) {
+            installBuiltInDriver(builtIn);
             return;
         }
         turnipSelectionInProgress = true;
@@ -2478,9 +2851,6 @@ public final class SettingsActivity extends Activity {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
-        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{
-                "application/zip", "application/x-zip-compressed",
-                "application/octet-stream"});
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
             startActivityForResult(intent, REQUEST_IMPORT_TURNIP_DRIVER);
@@ -2495,8 +2865,27 @@ public final class SettingsActivity extends Activity {
         }
         turnipImportInProgress = true;
         updateVulkanDriverControls();
-        Toast.makeText(this, R.string.optimization_vulkan_driver_importing,
-                Toast.LENGTH_SHORT).show();
+        if (!VulkanDriverManager.hasProbedHardwareIdentity(this)) {
+            VulkanDriverProbe.identifyHardware(this, probe -> {
+                if (!isSettingsUiAlive()) {
+                    return;
+                }
+                if (!probe.passed()) {
+                    turnipImportInProgress = false;
+                    updateVulkanDriverControls();
+                    Toast.makeText(this,
+                            getString(R.string.optimization_vulkan_driver_import_failed,
+                                    probe.reason), Toast.LENGTH_LONG).show();
+                    return;
+                }
+                importIdentifiedTurnipDriver(source);
+            });
+            return;
+        }
+        importIdentifiedTurnipDriver(source);
+    }
+
+    private void importIdentifiedTurnipDriver(Uri source) {
         String archiveName = selectedFileName(source);
         Context appContext = getApplicationContext();
         Thread importer = new Thread(() -> {
@@ -2508,9 +2897,6 @@ public final class SettingsActivity extends Activity {
                         VulkanDriverManager.discardInactiveImport(appContext, result);
                         return;
                     }
-                    Toast.makeText(this,
-                            R.string.optimization_vulkan_driver_probing,
-                            Toast.LENGTH_LONG).show();
                     VulkanDriverProbe.start(this, result.driverPackage,
                             probe -> finishTurnipDriverImport(result, probe));
                 });
@@ -2530,6 +2916,40 @@ public final class SettingsActivity extends Activity {
 
     private void finishTurnipDriverImport(VulkanDriverManager.ImportResult staged,
                                           VulkanDriverProbe.ProbeResult probe) {
+        finishTurnipDriverImport(staged, probe, false);
+    }
+
+    private void installBuiltInDriver(BuiltInDriverCatalog.Entry entry) {
+        turnipImportInProgress = true;
+        updateVulkanDriverControls();
+        Context appContext = getApplicationContext();
+        Thread installer = new Thread(() -> {
+            try {
+                VulkanDriverManager.ImportResult staged = BuiltInDriverCatalog.stage(appContext, entry);
+                runOnUiThread(() -> {
+                    if (!isSettingsUiAlive()) {
+                        VulkanDriverManager.discardInactiveImport(appContext, staged);
+                        return;
+                    }
+                    VulkanDriverProbe.start(this, staged.driverPackage,
+                            probe -> finishTurnipDriverImport(staged, probe, true));
+                });
+            } catch (Exception error) {
+                postIfAlive(() -> {
+                    turnipImportInProgress = false;
+                    updateVulkanDriverControls();
+                    Toast.makeText(this, getString(R.string.optimization_vulkan_driver_import_failed,
+                            friendlyMessage(error)), Toast.LENGTH_LONG).show();
+                    recreate();
+                });
+            }
+        }, "lsx4-builtin-driver");
+        installer.setDaemon(true);
+        installer.start();
+    }
+
+    private void finishTurnipDriverImport(VulkanDriverManager.ImportResult staged,
+                                          VulkanDriverProbe.ProbeResult probe, boolean selectOnSuccess) {
         Context appContext = getApplicationContext();
         Thread registrar = new Thread(() -> {
             boolean succeeded = false;
@@ -2541,6 +2961,8 @@ public final class SettingsActivity extends Activity {
                 VulkanDriverManager.DriverPackage registered =
                         VulkanDriverManager.registerImported(
                                 appContext, staged.driverPackage, probe.runtimeStatus);
+                if (selectOnSuccess) VulkanDriverManager.selectDriver(appContext, editingPrefs(),
+                        VulkanDriverManager.SELECTION_IMPORTED_PREFIX + registered.sha256);
                 detail = registered.summary();
                 succeeded = true;
             } catch (Exception error) {
@@ -2569,14 +2991,14 @@ public final class SettingsActivity extends Activity {
     }
 
     private void updateVulkanDriverControls() {
-        boolean enabled = vulkanDriverAxisSupported && !isVulkanDriverBusy();
+        boolean enabled = !isVulkanDriverBusy();
         if (vulkanDriverSpinnerControl != null) {
             vulkanDriverSpinnerControl.setEnabled(enabled);
             vulkanDriverSpinnerControl.setAlpha(enabled ? 1.0f : 0.52f);
         }
         if (vulkanDriverImportControl != null) {
-            vulkanDriverImportControl.setEnabled(enabled);
-            vulkanDriverImportControl.setAlpha(enabled ? 1.0f : 0.52f);
+            vulkanDriverImportControl.setEnabled(enabled && vulkanDriverAxisSupported);
+            vulkanDriverImportControl.setAlpha(enabled && vulkanDriverAxisSupported ? 1.0f : 0.52f);
         }
     }
 
@@ -2594,6 +3016,7 @@ public final class SettingsActivity extends Activity {
 
     private CheckBox check(String text, boolean checked) {
         CheckBox control = new CheckBox(this);
+        control.setTag("ui:field");
         control.setText(text);
         control.setTextSize(15);
         control.setTextColor(0xffe3e8ef);
@@ -2601,9 +3024,9 @@ public final class SettingsActivity extends Activity {
                 createCheckBoxButtonDrawable(this), dp(18), 0, dp(4), 0));
         control.setCompoundDrawablePadding(dp(12));
         control.setGravity(Gravity.CENTER_VERTICAL);
-        control.setMinHeight(dp(64));
+        control.setMinHeight(dp(52));
         control.setChecked(checked);
-        control.setPadding(dp(12), dp(14), dp(22), dp(14));
+        control.setPadding(dp(12), dp(10), dp(14), dp(10));
         control.setBackground(cardBackground(0xff1b2026, 0xff2d3640, 14));
         return control;
     }
@@ -2629,33 +3052,27 @@ public final class SettingsActivity extends Activity {
 
     private TextView section(String text) {
         TextView view = label(text, 13, 0xff6fb4ff);
-        view.setPadding(0, dp(20), 0, dp(6));
+        view.setPadding(dp(14), dp(20), dp(14), dp(6));
         return view;
     }
 
     private TextView compactSection(String text) {
         TextView view = label(text, 13, 0xff6fb4ff);
-        view.setPadding(0, dp(8), 0, dp(4));
+        view.setPadding(dp(14), dp(8), dp(14), dp(4));
         return view;
     }
 
-    private View settingRow(String title, View control) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(14), dp(8), dp(10), dp(8));
+    private SettingsFieldRow settingRow(String title, View control) {
+        SettingsFieldRow row = new SettingsFieldRow(this, label(title, 14, 0xffd7dee7), control);
         row.setBackground(cardBackground(0xff1b2026, 0xff2d3640, 14));
-        row.addView(label(title, 14, 0xffd7dee7), new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        row.addView(control, new LinearLayout.LayoutParams(
-                dp(174), ViewGroup.LayoutParams.WRAP_CONTENT));
         return row;
     }
 
     private View driverSettingRow(String title, View controls) {
         LinearLayout card = new LinearLayout(this);
+        card.setTag("ui:section");
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(14), dp(10), dp(10), dp(10));
+        card.setPadding(dp(14), dp(10), dp(14), dp(10));
         card.setBackground(cardBackground(0xff1b2026, 0xff2d3640, 14));
         card.addView(label(title, 14, 0xffd7dee7), new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -2667,8 +3084,9 @@ public final class SettingsActivity extends Activity {
     }
 
     private TextView hint(String text) {
-        TextView view = label(text, 12, 0xff7f8a97);
-        view.setLineSpacing(0, 1.15f);
+        TextView view = label(text, 10, 0xff9ba9ba);
+        view.setLineSpacing(0, 1.12f);
+        view.setPadding(dp(14), dp(4), dp(14), dp(8));
         return view;
     }
 
@@ -2682,19 +3100,33 @@ public final class SettingsActivity extends Activity {
 
     private Spinner spinner(String[] values) {
         Spinner spinner = new Spinner(this);
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(
-                this, android.R.layout.simple_spinner_item, values);
+        ArrayAdapter<String> adapter = new ArrayAdapter<String>(
+                this, android.R.layout.simple_spinner_item, values) {
+            @Override public View getView(int position, View recycled, ViewGroup parent) {
+                return sizeLabel(super.getView(position, recycled, parent));
+            }
+            @Override public View getDropDownView(int position, View recycled, ViewGroup parent) {
+                View view = sizeLabel(super.getDropDownView(position, recycled, parent));
+                view.setMinimumHeight(dp(48));
+                return view;
+            }
+            private View sizeLabel(View view) {
+                if (view instanceof TextView) {
+                    TextView text = (TextView) view; text.setTextSize(14); text.setMaxLines(2);
+                }
+                return view;
+            }
+        };
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         spinner.setAdapter(adapter);
         return spinner;
     }
 
-    private AdapterView.OnItemSelectedListener saveSpinner(Spinner spinner, PositionConsumer consumer) {
-        SettingSelection selection = new SettingSelection(spinner.getSelectedItemPosition());
+    private AdapterView.OnItemSelectedListener saveSpinner(PositionConsumer consumer) {
         return new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                if (selection.changed(position)) consumer.accept(position);
+                consumer.accept(position);
             }
 
             @Override

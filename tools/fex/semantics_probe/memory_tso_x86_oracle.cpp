@@ -59,7 +59,7 @@ void RunConcurrent(ProbeFn producer, ProbeFn consumer) {
   consumer_thread.join();
 }
 
-} // namespace
+}
 
 int main() {
   void *code = VirtualAlloc(nullptr, kCodeCapacity, MEM_RESERVE | MEM_COMMIT,

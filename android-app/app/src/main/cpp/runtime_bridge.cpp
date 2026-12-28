@@ -111,6 +111,8 @@ vulkan_driver_axis_set_v2_fn g_set_vulkan_driver_axis_v2 = nullptr;
 str_fn g_vulkan_driver_status = nullptr;
 runtime_hud_stats_fn g_runtime_hud_stats = nullptr;
 runtime_hud_stats_fn g_ps5_runtime_hud_stats = nullptr;
+runtime_hud_stats_fn g_runtime_game_frame_stats = nullptr;
+runtime_hud_stats_fn g_ps5_runtime_game_frame_stats = nullptr;
 std::atomic<bool> g_active_ps5_runtime{false};
 str_fn g_jit_selftest = nullptr;
 path_fn g_scan_game = nullptr;
@@ -680,6 +682,8 @@ Java_app_lsx4_android_RuntimeBridge_load(JNIEnv* env, jclass, jstring path)
         "executor_lsx4_runtime_vulkan_driver_status");
     g_runtime_hud_stats =
         resolve_optional<runtime_hud_stats_fn>("executor_lsx4_runtime_hud_stats");
+    g_runtime_game_frame_stats =
+        resolve_optional<runtime_hud_stats_fn>("executor_lsx4_runtime_game_frame_stats");
     g_jit_selftest = resolve_optional<str_fn>("executor_lsx4_runtime_jit_selftest");
     g_scan_game = resolve_optional<path_fn>("executor_lsx4_runtime_scan_game");
     g_launch_game = resolve_optional<path_fn>("executor_lsx4_runtime_launch_game");
@@ -837,6 +841,8 @@ Java_app_lsx4_android_RuntimeBridge_loadPs5(JNIEnv* env, jclass, jstring path)
         "executor_lsx4_ps5_runtime_lifecycle_status");
     g_ps5_runtime_hud_stats = resolve_ps5_optional<runtime_hud_stats_fn>(
         "executor_lsx4_ps5_runtime_hud_stats");
+    g_ps5_runtime_game_frame_stats = resolve_ps5_optional<runtime_hud_stats_fn>(
+        "executor_lsx4_ps5_runtime_game_frame_stats");
     g_ps5_set_managed_optimization = resolve_ps5_optional<option_fn>(
         "executor_lsx4_ps5_runtime_set_managed_optimization");
     if (env->ExceptionCheck())
@@ -1870,6 +1876,34 @@ Java_app_lsx4_android_RuntimeBridge_runtimeHudStats(JNIEnv* env, jclass)
     if (result)
     {
         env->SetLongArrayRegion(result, 0, static_cast<jsize>(value_count), converted);
+    }
+    return result;
+}
+
+extern "C" JNIEXPORT jlongArray JNICALL
+Java_app_lsx4_android_RuntimeBridge_runtimeGameFrameStats(JNIEnv* env, jclass)
+{
+    constexpr std::size_t kValueCapacity = 8;
+    std::uint64_t values[kValueCapacity]{};
+    const auto game_frame_stats =
+        g_active_ps5_runtime.load(std::memory_order_acquire)
+            ? g_ps5_runtime_game_frame_stats
+            : g_runtime_game_frame_stats;
+    const int returned_count =
+        game_frame_stats ? game_frame_stats(values, kValueCapacity) : 0;
+    if (returned_count <= 0 || returned_count > static_cast<int>(kValueCapacity))
+    {
+        return env->NewLongArray(0);
+    }
+    jlong converted[kValueCapacity]{};
+    for (int i = 0; i < returned_count; ++i)
+    {
+        converted[i] = static_cast<jlong>(values[i]);
+    }
+    jlongArray result = env->NewLongArray(returned_count);
+    if (result)
+    {
+        env->SetLongArrayRegion(result, 0, returned_count, converted);
     }
     return result;
 }

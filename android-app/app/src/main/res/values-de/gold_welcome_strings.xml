@@ -1,0 +1,13 @@
+<resources>
+    <string name="gold_welcome_title">Danke für deine Unterstützung!</string>
+    <string name="gold_welcome_message">Zusätzliche Designs findest du im Bereich Designs. Du erhältst App-Updates als einer der Ersten.\n\nWenn du in Thanks erscheinen möchtest, gib deinen gewünschten Spitznamen ein.</string>
+    <string name="gold_welcome_nickname">Spitzname (optional)</string>
+    <string name="gold_welcome_hint">Dein Spitzname, bis zu 40 Zeichen</string>
+    <string name="gold_welcome_public_note">Nach der Prüfung wird der Spitzname in Thanks auf Android und iOS öffentlich angezeigt. Erst mit Senden wird etwas übermittelt.</string>
+    <string name="gold_welcome_send">Senden</string>
+    <string name="gold_welcome_close">Schließen</string>
+    <string name="gold_welcome_sending">Spitzname wird gesendet…</string>
+    <string name="gold_welcome_sent">Spitzname gesendet. Er erscheint nach der Prüfung in Thanks.</string>
+    <string name="gold_welcome_failed">Spitzname konnte nicht gesendet werden. Prüfe die Verbindung und versuche es erneut.</string>
+    <string name="gold_welcome_open">Deinen Spitznamen zu Thanks hinzufügen</string>
+</resources>

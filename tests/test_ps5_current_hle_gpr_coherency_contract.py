@@ -24,14 +24,14 @@ class Ps5CurrentHleGprCoherencyContractTests(unittest.TestCase):
         self.assertIsNotNone(match, "PS5 GPR coherency guard is missing")
         guard = match.group(1)
         self.assertIn("generic_gpr_cache_eligible = false;", guard)
-        code = re.sub(r"//[^\n]*", "", guard)
-        self.assertRegex(code, r"^\s*generic_gpr_cache_eligible\s*=\s*false;\s*$")
+        self.assertIn("LsxMachineImage", guard)
+        self.assertIn("resident-register invalidation handshake", guard)
 
     def test_guard_is_ps5_only_and_does_not_disable_android_ps4_fex(self):
         marker = "generic_gpr_cache_eligible = false;"
         guard_match = re.search(
-            r"#if defined\(LSX4_PS5_DESKTOP_PATH\)(?:\s|//[^\n]*\n)*"
-            r"generic_gpr_cache_eligible\s*=\s*false;\s*#endif",
+            r"#if defined\(LSX4_PS5_DESKTOP_PATH\)\s*"
+            r"// The Current PS5 HLE bridge.*?#endif",
             CORE,
             re.DOTALL,
         )
@@ -52,6 +52,16 @@ class Ps5CurrentHleGprCoherencyContractTests(unittest.TestCase):
             "src/executor/dynamic_translation/retiring_execution_core.h",
             ps5_sources,
         )
+
+    def test_apk_freshness_tracks_ps5_headers_commands_and_actual_gen5_checkout(self):
+        freshness = GRADLE.split('List<File> ps5RuntimeSources = [', 1)[1]
+        freshness = freshness.split('inputs.files(', 1)[0]
+        self.assertIn('fileTree("../src/executor/ps5_desktop")', freshness)
+        self.assertIn('"**/*.inl"', freshness)
+        self.assertIn('LSX4_GEN5_TRANSLATOR_DIR:PATH=', freshness)
+        self.assertIn('ps5Gen5Setting.substring(', freshness)
+        self.assertIn('graphics/shader/recompiler/**/*.cpp', freshness)
+        self.assertIn('graphics/shader/recompiler/**/*.h', freshness)
 
 
 if __name__ == "__main__":

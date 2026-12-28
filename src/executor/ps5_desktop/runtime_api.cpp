@@ -3,12 +3,95 @@
 
 #include "executor/ps5_desktop/runtime_api.h"
 #include "executor/ps5_desktop/gen5_compute_recompiler.h"
+#include "executor/ps5_desktop/gen5_compute_lds.h"
+#include "executor/ps5_desktop/hle_provider_registry.h"
+#include "executor/ps5_desktop/scoped_import_policy.h"
+#include "executor/ps5_desktop/runtime_data_exports.h"
+#include "executor/ps5_desktop/guest_string_compare.h"
+#include "executor/ps5_desktop/agc_indirect_packet.h"
+#include "executor/ps5_desktop/agc_register_snapshot.h"
+#include "executor/ps5_desktop/agc_preceding_target_index.h"
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+#include "executor/ps5_desktop/agc_diagnostic_texture_scan.h"
+#include "executor/ps5_desktop/agc_pipeline_event.h"
+#include "executor/ps5_desktop/amm_immutable_page_watch.h"
+#include "executor/ps5_desktop/arm64_write_fault.h"
+#include "executor/ps5_desktop/astro_render_preset.h"
+#include "executor/ps5_desktop/gen5_command_worker.h"
+#include "executor/ps5_desktop/gen5_fex_memory_trial.h"
+#include "executor/ps5_desktop/gen5_diagnostic_answer_cache.h"
+#include "executor/ps5_desktop/ps5_gameplay_preset.h"
+#include "executor/ps5_desktop/gen5_object_lookup_cache.h"
+#include "executor/ps5_desktop/gen5_thread_hle_routes.h"
+#include "executor/ps5_desktop/gen5_agc_hle_routes.h"
+#include "executor/ps5_desktop/gen5_android_display_policy.h"
+#include "executor/ps5_desktop/gen5_fex_geometry_policy.h"
+#include "executor/ps5_desktop/gen5_frame_resource_budget.h"
+#include "executor/ps5_desktop/gen5_command_job.h"
+#include "executor/ps5_desktop/gen5_gpu_output_coordinator.h"
+#include "executor/ps5_desktop/gen5_gpu_content_proof.h"
+#include "executor/ps5_desktop/gen5_gpu_output_mailbox.h"
+#include "executor/ps5_desktop/gen5_gpu_only_amm_pins.h"
+#include "executor/ps5_desktop/gen5_private_output_mappings.h"
+#include "executor/ps5_desktop/gen5_protected_canonical_io.h"
+#include "executor/ps5_desktop/gen5_retired_output_job.h"
+#include "executor/ps5_desktop/gen5_deferred_output_job.h"
+#include "executor/ps5_desktop/gen5_queued_output_job.h"
+#include "executor/ps5_desktop/ps5_address_wait_queue.h"
+#endif
+#include "executor/ps5_desktop/agc_interpolant_mapping.h"
+#include "executor/ps5_desktop/agc_cpu_shader_identity.h"
+#include "executor/ps5_desktop/agc_context_defaults.h"
+#include "executor/ps5_desktop/agc_versioned_defaults.h"
+#include "executor/ps5_desktop/agc_direct_draw.h"
+#include "executor/ps5_desktop/agc_command_capture.h"
+#include "executor/ps5_desktop/agc_release_timestamp.h"
+#include "executor/ps5_desktop/agc_queue_state.h"
+#include "executor/ps5_desktop/agc_context_state.h"
+#include "executor/ps5_desktop/agc_raster_domain.h"
+#include "executor/ps5_desktop/agc_video_scanout.h"
+#include "executor/ps5_desktop/ps5_parallel_work.h"
+#include "executor/ps5_desktop/ps5_frame_accounting.h"
+#if defined(LSX4_PS5_DESKTOP_PATH) && defined(__ANDROID__)
+#include "executor/ps5_desktop/ps5_stage_accounting_runtime.h"
+#endif
+#include "executor/ps5_desktop/ampr_command_engine.h"
+#include "executor/ps5_desktop/apr_compact_records.h"
+#include "executor/ps5_desktop/agc_blend_contract.h"
+#include "executor/ps5_desktop/agc_wait_contract.h"
+#include "executor/ps5_desktop/bounded_shader_compile.h"
+#include "executor/ps5_desktop/bounded_shader_cache.h"
+#include "executor/ps5_desktop/shader_compile_dependencies.h"
+#include "executor/ps5_desktop/gen5_user_data.h"
+#include "executor/ps5_desktop/gen5_shader_abi.h"
+#include "executor/ps5_desktop/bounded_rip_probe.h"
+#include "executor/ps5_desktop/scalar_address_diagnostic.h"
+#include "executor/ps5_desktop/current_cpu_profile.h"
+#include "executor/ps5_desktop/fex_cpu_profile.h"
+#include "executor/ps5_desktop/scoped_submit_thread_role.h"
+#include "executor/ps5_desktop/condition_wake_queue.h"
+#include "executor/ps5_desktop/np_webapi2_offline.h"
+#include "executor/ps5_desktop/np_identity_offline.h"
+#include "executor/ps5_desktop/avplayer_provider.h"
+#include "executor/ps5_desktop/json2_provider.h"
+#if defined(LSX4_PS5_DESKTOP_PATH)
+#include "executor/ps5_desktop/exact_nid_index.h"
+#include "executor/ps5_desktop/fex_pure_rax_hle.h"
+#include "executor/ps5_desktop/performance_thread_roles.h"
+#endif
+#include "executor/ps5_desktop/sons_resolution_modes.h"
+#if defined(LSX4_PS5_DESKTOP_PATH)
+#include "executor/ps5_desktop/sons_native_fullscreen.h"
+#endif
+#include "executor/ps5_desktop/sons_render_scale.h"
 
 #include "common/content_fingerprint.h"
 #include "common/thread.h"
+#include "common/sha1.h"
 
 #include "core/libraries/audio/audio_mix.h"
 #include "executor/dynamic_translation/runtime_bridge_api.h"
+#include "executor/dynamic_translation/guest_mapping_policy.h"
 #include "executor/dynamic_translation/runtime_gateway.h"
 #include "executor/dynamic_translation/hle_thunk_identity.h"
 #include "executor/dynamic_translation/host_isa_profile.h"
@@ -22,6 +105,9 @@
 #include "executor/ps5_desktop/fex_contract.h"
 #include "executor/ps5_desktop/ps5_audio_scheduler.h"
 #include "executor/ps5_desktop/vulkan_presenter.h"
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+#include "executor/ps5_desktop/gen5_canonical_image_update.h"
+#endif
 #include "ps5_desktop/nextgen_loader.h"
 
 #include <algorithm>
@@ -53,6 +139,8 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
+#include <ft2build.h>
+#include FT_FREETYPE_H
 #if defined(__aarch64__)
 #include <arm_acle.h>
 #endif
@@ -63,10 +151,15 @@
 #include <signal.h>
 #include <ucontext.h>
 #include <unistd.h>
+#if defined(LSX4_PS5_DESKTOP_PATH) && defined(__ANDROID__)
+#include <time.h>
+#include <link.h>
+#endif
 
 #ifdef __ANDROID__
 #include <android/log.h>
 #include <android/native_window.h>
+#include <sched.h>
 #include <png.h>
 #endif
 
@@ -79,15 +172,58 @@ extern "C" std::uint32_t executor_jit_current_fault_recent_rips(
     std::uint64_t* output, std::uint32_t capacity);
 extern "C" void executor_jit_dump_thread_states(const char* reason);
 
+#if defined(LSX4_PS5_DESKTOP_PATH) && defined(__ANDROID__)
+namespace Lsx4::Ps5Desktop {
+extern "C" {
+Ps5StageAccountingState g_ps5_stage_accounting;
+}
+
+Ps5StageStamp Ps5ReadStageAccountingClock() noexcept {
+    const int saved_errno = errno;
+    g_ps5_stage_accounting.stamp_reads.fetch_add(1u, std::memory_order_relaxed);
+    Ps5StageStamp stamp;
+    timespec wall{}, cpu{};
+    const int wall_result = clock_gettime(CLOCK_MONOTONIC, &wall);
+    const int cpu_result = clock_gettime(CLOCK_THREAD_CPUTIME_ID, &cpu);
+    const auto tid = syscall(SYS_gettid);
+    constexpr auto max_seconds = UINT64_MAX / UINT64_C(1000000000);
+    const auto valid_time = [&](const timespec& value) {
+        return value.tv_sec >= 0 && static_cast<std::uint64_t>(value.tv_sec) < max_seconds &&
+            value.tv_nsec >= 0 && value.tv_nsec < 1000000000;
+    };
+    if (wall_result == 0 && cpu_result == 0 && tid > 0 && valid_time(wall) && valid_time(cpu)) {
+        stamp = {static_cast<std::uint64_t>(wall.tv_sec) * UINT64_C(1000000000) +
+                     static_cast<std::uint64_t>(wall.tv_nsec),
+                 static_cast<std::uint64_t>(cpu.tv_sec) * UINT64_C(1000000000) +
+                     static_cast<std::uint64_t>(cpu.tv_nsec),
+                 static_cast<std::uint64_t>(tid), true};
+    } else g_ps5_stage_accounting.stamp_failures.fetch_add(1u, std::memory_order_relaxed);
+    errno = saved_errno;
+    return stamp;
+}
+}
+#endif
+
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+namespace Lsx4::Ps5Desktop {
+bool Ps5ClaudeHotPathSelected();
+}
+
+
+#define LSX4_PS5_CLAUDE_MARKER_CACHE 1
+#endif
+
 namespace {
 
 constexpr std::uint64_t Ps5HleSlabHint = 0x8f0000000ull;
-constexpr std::uint64_t Ps5HleSlabStride = 0x100000ull;
-constexpr std::uint64_t Ps5HleSlabSlots = 128;
+constexpr std::uint64_t Ps5HleSlabStride = 0x400000ull;
+constexpr std::uint64_t Ps5HleSlabSlots = 32;
 constexpr std::uint64_t Ps5ImageBase = 0x900000000ull;
 constexpr std::uint64_t Ps5ImageSessionStride = 0x20000000ull;
 constexpr std::uint64_t Ps5ImageSessionSlots = 32;
-constexpr std::size_t Ps5HleSlabSize = 0x100000;
+
+
+constexpr std::size_t Ps5HleSlabSize = 0x400000;
 constexpr std::size_t Ps5HleStubSize = Executor::Ps5Fex::HleGuestStubSize;
 constexpr std::uint64_t Ps5TlsRegionHint = 0x8d0000000ull;
 constexpr std::uint64_t Ps5TlsRegionStride = 0x100000ull;
@@ -125,6 +261,7 @@ struct RegisteredMapping {
     std::uint32_t protection{};
     std::string label;
     bool internal{};
+    std::uint64_t owner_token{};
 };
 
 class GuestMappingRegistry {
@@ -155,26 +292,41 @@ public:
     }
 
     void Insert(RegisteredMapping mapping) {
+        const bool executable = (mapping.protection & LSX4_PS5_GUEST_EXECUTE) != 0;
+        if (executable || OverlapsExecutableCoverage(mapping.address, mapping.byte_count)) {
+            executable_generation_.fetch_add(1, std::memory_order_seq_cst);
+        }
+        if (executable) executable_coverage_dirty_ = true;
+
+
+        mapping.owner_token = generation_.fetch_add(1, std::memory_order_seq_cst) + 1u;
+        DrainCopies();
         const auto address = mapping.address;
         auto& index = mapping.byte_count >= WideMappingBytes ? wide_ : narrow_;
         index.emplace(address, std::move(mapping));
-        generation_.fetch_add(1, std::memory_order_release);
     }
 
     std::size_t EraseExact(const std::uint64_t address,
                            const std::uint64_t byte_count,
                            const bool internal) {
+        const bool touches_executable = OverlapsExecutableCoverage(address, byte_count);
         const auto removed = EraseExactIn(
                                  byte_count >= WideMappingBytes ? wide_ : narrow_,
                                  address, byte_count, internal);
         if (removed != 0) {
-            generation_.fetch_add(1, std::memory_order_release);
+            if (touches_executable) {
+                executable_generation_.fetch_add(1, std::memory_order_seq_cst);
+                executable_coverage_dirty_ = true;
+            }
+            generation_.fetch_add(1, std::memory_order_seq_cst);
+            DrainCopies();
         }
         return removed;
     }
 
     std::size_t EraseAt(const std::uint64_t address,
                         const std::uint64_t byte_count) {
+        const bool touches_executable = OverlapsExecutableCoverage(address, byte_count);
         auto& index = byte_count >= WideMappingBytes ? wide_ : narrow_;
         const auto range = index.equal_range(address);
         std::size_t removed{};
@@ -187,7 +339,12 @@ public:
             }
         }
         if (removed != 0) {
-            generation_.fetch_add(1, std::memory_order_release);
+            if (touches_executable) {
+                executable_generation_.fetch_add(1, std::memory_order_seq_cst);
+                executable_coverage_dirty_ = true;
+            }
+            generation_.fetch_add(1, std::memory_order_seq_cst);
+            DrainCopies();
         }
         return removed;
     }
@@ -195,7 +352,11 @@ public:
     void Clear() {
         narrow_.clear();
         wide_.clear();
-        generation_.fetch_add(1, std::memory_order_release);
+        executable_coverage_.clear();
+        executable_coverage_dirty_ = false;
+        executable_generation_.fetch_add(1, std::memory_order_seq_cst);
+        generation_.fetch_add(1, std::memory_order_seq_cst);
+        DrainCopies();
     }
 
     template <typename Visitor>
@@ -215,7 +376,28 @@ public:
     }
 
     [[nodiscard]] std::uint64_t Generation() const noexcept {
-        return generation_.load(std::memory_order_acquire);
+        return generation_.load(std::memory_order_seq_cst);
+    }
+
+
+
+
+    [[nodiscard]] std::uint64_t ExecutableGeneration() const noexcept {
+        return executable_generation_.load(std::memory_order_seq_cst);
+    }
+
+
+
+
+
+
+
+
+    static void BeginCopy() noexcept {
+        copies_in_flight_.fetch_add(1, std::memory_order_seq_cst);
+    }
+    static void EndCopy() noexcept {
+        copies_in_flight_.fetch_sub(1, std::memory_order_release);
     }
 
     template <typename Visitor>
@@ -229,6 +411,36 @@ public:
     }
 
 private:
+    bool OverlapsExecutableCoverage(const std::uint64_t address,
+                                    const std::uint64_t bytes) {
+        if (executable_coverage_dirty_) {
+            executable_coverage_.clear();
+            ForEach([&](const RegisteredMapping& mapping) {
+                if ((mapping.protection & LSX4_PS5_GUEST_EXECUTE) != 0) {
+                    executable_coverage_.emplace_back(mapping.address,
+                                                      mapping.address + mapping.byte_count);
+                }
+            });
+            std::ranges::sort(executable_coverage_);
+            std::size_t count{};
+            for (const auto range : executable_coverage_) {
+                if (count != 0 && range.first <= executable_coverage_[count - 1].second) {
+                    executable_coverage_[count - 1].second =
+                        std::max(executable_coverage_[count - 1].second, range.second);
+                } else {
+                    executable_coverage_[count++] = range;
+                }
+            }
+            executable_coverage_.resize(count);
+            executable_coverage_dirty_ = false;
+        }
+        if (bytes == 0) return false;
+        if (bytes > UINT64_MAX - address) return true;
+        const auto found = std::lower_bound(executable_coverage_.begin(), executable_coverage_.end(),
+            address, [](const auto& range, const auto begin) { return range.second <= begin; });
+        return found != executable_coverage_.end() && found->first < address + bytes;
+    }
+
     static bool Contains(const RegisteredMapping& mapping,
                          const std::uint64_t address,
                          const std::uint64_t byte_count) noexcept {
@@ -271,9 +483,20 @@ private:
         return removed;
     }
 
+    static void DrainCopies() noexcept {
+        for (std::uint32_t spins = 0;
+             copies_in_flight_.load(std::memory_order_seq_cst) != 0; ++spins) {
+            if (spins >= 64u) std::this_thread::yield();
+        }
+    }
+
     Container narrow_;
     Container wide_;
     std::atomic<std::uint64_t> generation_{1};
+    std::atomic<std::uint64_t> executable_generation_{1};
+    std::vector<std::pair<std::uint64_t, std::uint64_t>> executable_coverage_;
+    bool executable_coverage_dirty_{};
+    static inline std::atomic<std::uint32_t> copies_in_flight_{0};
 };
 
 struct LoadedProgram {
@@ -303,6 +526,7 @@ struct HleBinding {
     std::uint64_t owner_handle{};
     std::uint64_t native_function{};
     std::string symbol;
+    Funnel::Ps5Desktop::LoaderSymbolScope scope;
 };
 
 struct DirectAllocation {
@@ -310,6 +534,7 @@ struct DirectAllocation {
     std::uint64_t byte_count{};
     std::uint64_t alignment{};
     std::int32_t memory_type{};
+    bool automatic{};
 };
 
 struct OwnedGuestMapping {
@@ -373,8 +598,7 @@ struct GuestSemaphore {
 struct GuestConditionVariable {
     std::mutex mutex;
     std::condition_variable condition;
-    std::uint32_t waiting_threads{};
-    std::uint32_t pending_signals{};
+    Lsx4::Ps5Desktop::ConditionWakeQueue wake_queue;
     bool deleted{};
 };
 
@@ -415,6 +639,16 @@ struct GuestVideoOutPort {
     std::array<std::int32_t, 16> buffer_group_indices{
         -1, -1, -1, -1, -1, -1, -1, -1,
         -1, -1, -1, -1, -1, -1, -1, -1};
+
+
+
+    struct BufferAttributes {
+        std::uint64_t pixel_format{};
+        std::uint32_t tiling_mode{};
+        std::uint32_t width{};
+        std::uint32_t height{};
+    };
+    std::array<BufferAttributes, 16> buffer_attributes{};
     std::vector<FlipEventRegistration> flip_events;
     std::vector<FlipEventRegistration> vblank_events;
 };
@@ -437,6 +671,7 @@ struct GuestPresenterTexture {
     std::uint32_t height{};
     std::uint32_t tile_mode{};
     std::uint32_t unified_format{};
+    std::uint64_t native_video_pixel_format{};
 };
 
 struct AgcCpuFrame {
@@ -474,15 +709,183 @@ bool UseVulkanGuestRaster() {
 #endif
 }
 
+
+
+std::string g_ps5_marker_title;
+std::atomic<bool> g_ps5_marker_title_ready{};
+
+
+
+bool Ps5MarkerAppliesToTitle(const char* const path, const std::string_view title) {
+    auto* file = std::fopen(path, "rb");
+    if (!file) return false;
+    char buffer[1024]{};
+    const auto size = std::fread(buffer, 1, sizeof(buffer) - 1u, file);
+    std::fclose(file);
+    std::string_view content{buffer, size};
+    bool listed_any = false;
+    while (!content.empty()) {
+        const auto start = content.find_first_not_of(" \t\r\n,;");
+        if (start == std::string_view::npos) break;
+        content.remove_prefix(start);
+        const auto end = content.find_first_of(" \t\r\n,;");
+        const auto token = content.substr(0, end);
+        listed_any = true;
+        if (!title.empty() && title.starts_with(token)) return true;
+        if (end == std::string_view::npos) break;
+        content.remove_prefix(end);
+    }
+    return !listed_any;
+}
+
+void Ps5DiagnosticFileLine(const std::string& line);
+
+
+
+bool Ps5ReferenceFlowTitle() {
+    if (!g_ps5_marker_title_ready.load(std::memory_order_acquire)) return false;
+    return g_ps5_marker_title == "PPSA28997" ||
+        (!g_ps5_marker_title.empty() &&
+         Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled("diag-ps5-claude-reference-title-scoped"));
+}
+
 bool UseFullGen5Graphics() {
 #ifdef __ANDROID__
+    if (g_ps5_marker_title_ready.load(std::memory_order_acquire) &&
+            Lsx4::Ps5Desktop::BuiltinPs5GameplaySwitchEnabled(
+                g_ps5_marker_title, "diag-ps5-full-gen5-graphics")) return true;
+
+
+
+
+
+
+    constexpr const char* marker =
+        "/data/user/0/app.lsx4.android/files/lsx4-home/diag-ps5-full-gen5-graphics";
+    static std::atomic<int> titled_answer{-1};
+    bool diagnostic{};
+    if (g_ps5_marker_title_ready.load(std::memory_order_acquire)) {
+        auto answer = titled_answer.load(std::memory_order_relaxed);
+        if (answer < 0) {
+            answer = Ps5MarkerAppliesToTitle(marker, g_ps5_marker_title) ? 1 : 0;
+            titled_answer.store(answer, std::memory_order_relaxed);
+            Ps5DiagnosticFileLine("gen5-marker title=" + g_ps5_marker_title +
+                                  " answer=" + std::to_string(answer));
+        }
+        diagnostic = answer != 0;
+    } else {
+        static const bool untitled = [] {
+            const bool answer = Ps5MarkerAppliesToTitle(marker, {});
+            Ps5DiagnosticFileLine("gen5-marker untitled answer=" + std::to_string(answer ? 1 : 0));
+            return answer;
+        }();
+        diagnostic = untitled;
+    }
+#if defined(LSX4_PS5_DESKTOP_PATH) && defined(LSX4_PS5_HOT_MARKER_SHORT_CIRCUIT)
+
+
+
+    if (diagnostic) return true;
+#endif
     const char* const value =
         std::getenv("PS5_FULL_GEN5_GRAPHICS");
-    return value != nullptr && std::strcmp(value, "1") == 0;
+    return diagnostic || (value != nullptr && std::strcmp(value, "1") == 0);
 #else
     return false;
 #endif
 }
+
+
+
+void TraceNativeAgcState(std::uint64_t packet, std::uint32_t header,
+#if defined(LSX4_PS5_DESKTOP_PATH) && defined(LSX4_PS5_COMPACT_AGC_REGISTERS)
+                         const Lsx4::Ps5Desktop::Gen5RegisterBank& cx,
+#else
+                         const std::unordered_map<std::uint32_t, std::uint32_t>& cx,
+#endif
+                         std::span<const std::array<std::uint32_t, 2>> pairs = {},
+                         std::span<const std::uint32_t> words = {}) {
+#ifdef __ANDROID__
+    if (!UseFullGen5Graphics()) return;
+    static const bool enabled = [] {
+        auto* marker = std::fopen("/data/user/0/app.lsx4.android/files/lsx4-home/diag-ps5-agc-state-trace", "rb");
+        if (!marker) return false;
+        std::fclose(marker);
+        return true;
+    }();
+    if (!enabled) return;
+    static std::mutex trace_mutex;
+    const std::lock_guard lock{trace_mutex};
+    static std::uint32_t count{};
+    if (count >= 256u) return;
+    ++count;
+    char path[180]{};
+    std::snprintf(path, sizeof(path), "/data/user/0/app.lsx4.android/files/lsx4-home/ps5-agc-state-%d.log", getpid());
+    if (auto* output = std::fopen(path, "ab")) {
+        std::fprintf(output, "n=%u thread=%ld packet=%llx header=%08x", count,
+                     static_cast<long>(syscall(SYS_gettid)),
+                     static_cast<unsigned long long>(packet), header);
+        for (const auto reg : {0x202u,0x200u,0u,0x203u,0x8eu,0x8fu,0xdu,0x1c4u,
+                               0x1c5u,0x31cu,0x3b8u,0x31fu,0x398u}) {
+            const auto value = cx.find(reg);
+            if (value != cx.end()) std::fprintf(output, " %03x=%08x",reg,value->second);
+            else std::fprintf(output, " %03x=absent",reg);
+        }
+
+
+        if (!words.empty()) {
+            std::fprintf(output, " table_words=");
+            for (const auto word : words) std::fprintf(output, "%08x,", word);
+            std::fprintf(output, " pairs=%zu", pairs.size());
+            for (const auto& pair : pairs) {
+                const auto offset = pair[0] & ~0x70000000u;
+                if (offset == 0x202u || offset == 0x200u || offset == 0u ||
+                    offset == 0x1c5u || offset == 0x31cu || offset == 0x3b8u ||
+                    offset > 0xffffu) {
+                    std::fprintf(output, " raw_pair=%08x:%08x", pair[0], pair[1]);
+                }
+            }
+        }
+        std::fputc('\n',output);
+        std::fclose(output);
+    }
+#endif
+}
+
+#ifdef __ANDROID__
+struct AndroidSubmitThreadRole {
+    using Placement = cpu_set_t;
+    bool Capture(Placement& mask) const {
+        return sched_getaffinity(0, sizeof(mask), &mask) == 0;
+    }
+    void EnterGraphics() const {
+        (void)Common::ApplyCurrentThreadAffinity(Common::ThreadAffinityClass::GraphicsDriver);
+    }
+    void Restore(const Placement& mask) const {
+        if (sched_setaffinity(0, sizeof(mask), &mask) != 0) {
+            static std::atomic<unsigned> failures{};
+            if (failures.fetch_add(1, std::memory_order_relaxed) < 8)
+                __android_log_print(ANDROID_LOG_WARN, "LSX4-PS5",
+                    "submit-thread-role restore failed errno=%d", errno);
+        }
+    }
+};
+
+bool DiagnosticSubmitThreadRoleEnabled() {
+    if (g_ps5_marker_title_ready.load(std::memory_order_acquire) &&
+            Lsx4::Ps5Desktop::BuiltinPs5GameplaySwitchEnabled(
+                g_ps5_marker_title, "diag-ps5-submit-graphics-role")) return true;
+
+
+    static const bool enabled = [] {
+        auto* file = std::fopen("/data/user/0/app.lsx4.android/files/lsx4-home/diag-ps5-submit-graphics-role", "rb");
+        if (!file) return false;
+        std::fclose(file);
+        return true;
+    }();
+    return enabled;
+}
+#endif
 
 
 
@@ -496,6 +899,11 @@ struct AgcDiagnosticDraw {
     std::uint32_t texture_height{};
     std::uint32_t texture_tile_mode{};
     std::uint32_t texture_format{};
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+
+
+    bool texture_guesses_omitted{};
+#endif
     std::uint32_t render_target_width{};
     std::uint32_t render_target_height{};
     std::uint32_t render_target_format{};
@@ -518,19 +926,23 @@ struct AgcDiagnosticDraw {
     std::uint32_t cx_color_attrib3{};
     std::uint32_t sh_ps_program_lo{};
     std::uint32_t sh_ps_program_hi{};
+    Lsx4::Ps5Desktop::AgcCpuShaderKind cpu_shader_kind{};
     std::uint32_t sh_es_program_lo{};
     std::uint32_t sh_es_program_hi{};
-    std::array<std::uint32_t, 16> sh_vs_user_data{};
-    std::array<std::uint32_t, 16> sh_gs_user_data{};
-    std::array<std::uint32_t, 16> sh_es_user_data{};
-    std::array<std::uint32_t, 16> sh_export_user_data{};
-    std::array<std::uint32_t, 16> sh_ps_user_data{};
+    Lsx4::Ps5Desktop::Gen5GraphicsUserData sh_vs_user_data{};
+    Lsx4::Ps5Desktop::Gen5GraphicsUserData sh_gs_user_data{};
+    Lsx4::Ps5Desktop::Gen5GraphicsUserData sh_es_user_data{};
+    Lsx4::Ps5Desktop::Gen5GraphicsUserData sh_export_user_data{};
+    Lsx4::Ps5Desktop::Gen5GraphicsUserData sh_ps_user_data{};
 };
 
 struct LoaderBindingContext {
     std::uint64_t owner_handle{};
     std::vector<Funnel::Ps5Desktop::LoadedSymbol> exports;
     bool rebind_only{};
+    bool scoped_imports{};
+    std::vector<Funnel::Ps5Desktop::LoadedSymbol> scoped_exports;
+    std::vector<Funnel::Ps5Desktop::LoadedSymbol> scoped_data_exports;
 };
 
 struct AprCommandBufferState {
@@ -538,6 +950,14 @@ struct AprCommandBufferState {
     std::uint64_t size{};
     std::uint64_t write_offset{};
     std::uint64_t command_count{};
+    Lsx4::Ps5Desktop::AprCompactState compact;
+};
+
+struct AmmGuestMapping {
+    std::uint64_t address{}, byte_count{}, direct_offset{};
+    std::uint32_t guest_protection{};
+    bool automatic{};
+    std::uint32_t gpu_protection{};
 };
 
 struct AprCompletionEvent {
@@ -550,6 +970,11 @@ struct AprCompletionEvent {
 struct RuntimeState {
     std::mutex mutex;
     bool initialized{};
+    std::atomic<bool> scoped_imports{};
+    std::atomic<bool> scoped_dispatch_failed{};
+    std::atomic<bool> rebind_poisoned{};
+    std::size_t active_executions{};
+    std::condition_variable executions_drained;
     std::uint64_t guest_address_limit{0x10000000000ull};
     std::uint64_t preferred_image_base{Ps5ImageBase};
     Lsx4Ps5RuntimeCallbacks callbacks{};
@@ -559,6 +984,9 @@ struct RuntimeState {
     std::unordered_map<std::uint64_t, HleBinding> hle_bindings;
     std::vector<DirectAllocation> direct_allocations;
     std::vector<OwnedGuestMapping> owned_guest_mappings;
+    int amm_physical_fd{-1};
+    std::vector<AmmGuestMapping> amm_guest_mappings;
+    std::size_t active_gpu_memory_contexts{};
     std::unordered_map<std::uint64_t, LibcHeapAllocation>
         libc_heap_allocations;
     std::vector<std::thread> guest_host_threads;
@@ -584,6 +1012,10 @@ struct RuntimeState {
     std::condition_variable guest_event_queue_condition;
     bool guest_vblank_thread_started{};
     std::atomic<bool> diagnostic_second_event_queue_created{false};
+
+
+
+    std::mutex guest_login_event_mutex;
     std::atomic<bool> guest_login_event_delivered{false};
     std::vector<GuestStdioFile> stdio_files;
     std::vector<GuestStdioHandlePage> stdio_handle_pages;
@@ -594,6 +1026,9 @@ struct RuntimeState {
         apr_file_ids_by_path;
     std::unordered_map<std::uint32_t, std::uint64_t>
         apr_submissions;
+    std::shared_ptr<Lsx4::Ps5Desktop::AmprCommandEngine> apr_engine;
+    std::unordered_map<std::uint32_t,
+        std::shared_ptr<Lsx4::Ps5Desktop::AmprCommandEngine::Completion>> apr_async_submissions;
     std::unordered_map<
         std::uint64_t,
         std::vector<std::pair<std::uint64_t, std::uint64_t>>>
@@ -622,6 +1057,7 @@ struct RuntimeState {
 #endif
     std::uint64_t agc_register_defaults{};
     std::uint64_t agc_internal_register_defaults{};
+    std::array<std::array<std::uint64_t, 14>, 2> agc_versioned_register_defaults{};
     std::atomic<std::int32_t> msg_dialog_status{0};
     std::atomic<std::int32_t> save_data_dialog_status{0};
     std::atomic<std::int32_t> save_data_dialog_mode{0};
@@ -653,17 +1089,22 @@ struct RuntimeState {
     std::uint64_t agc_last_draw_signature{};
     std::vector<std::uint64_t> agc_logged_draw_signatures;
     std::uint32_t agc_draw_signature_logs{};
+#if defined(LSX4_PS5_DESKTOP_PATH) && defined(LSX4_PS5_COMPACT_AGC_REGISTERS)
+    Lsx4::Ps5Desktop::Gen5RegisterBank agc_cx_registers, agc_sh_registers, agc_uc_registers;
+#else
     std::unordered_map<std::uint32_t, std::uint32_t>
         agc_cx_registers;
     std::unordered_map<std::uint32_t, std::uint32_t>
         agc_sh_registers;
     std::unordered_map<std::uint32_t, std::uint32_t>
         agc_uc_registers;
+#endif
     std::uint64_t agc_index_buffer_address{};
     std::uint32_t agc_index_buffer_count{};
     std::uint32_t agc_index_size{};
     std::uint32_t agc_instance_count{1};
     std::uint64_t agc_dispatch_indirect_args_base{};
+    Lsx4::Ps5Desktop::NativeAgcQueues agc_native_queues;
     std::uint64_t agc_invalid_flip_count{};
     std::chrono::steady_clock::time_point agc_next_flip{};
     std::chrono::steady_clock::time_point agc_cpu_next_render{};
@@ -692,10 +1133,162 @@ struct RuntimeState {
     std::uint64_t hle_slab_slot{};
     std::uint8_t* hle_data{};
     std::size_t next_mutex_object_offset{Ps5MutexObjectPoolOffset};
+
+    std::vector<std::uint64_t> free_mutex_objects;
     std::string status{"PS5 runtime is not initialized"};
 };
 
 RuntimeState g_runtime;
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+Lsx4::Ps5Desktop::Gen5ObjectLookupEpoch g_ps5_mutex_lookup_epoch;
+std::atomic<bool> g_ps5_mutex_lookup_cache_selected{};
+#endif
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+Lsx4::Ps5Desktop::AmmImmutablePageWatch g_ps5_immutable_pages;
+using Ps5WatchView = Lsx4::Ps5Desktop::AmmImmutablePageWatch::View;
+std::vector<Ps5WatchView> g_ps5_private_watch_views;
+std::uint64_t g_ps5_next_private_watch_id{Ps5DirectMemorySize};
+using Ps5OutputCoordinator = Lsx4::Ps5Desktop::Gen5GpuOutputCoordinator<
+    Lsx4::Ps5Desktop::Gen5GpuOutputMailbox, 256>;
+Ps5OutputCoordinator g_ps5_gpu_outputs;
+Lsx4::Ps5Desktop::Gen5GpuContentProofStatistics g_ps5_gpu_content_proof_stats;
+
+
+std::array<std::atomic<std::uint64_t>,11> g_gen5_output_topology_coverage{};
+std::array<std::atomic<std::uint64_t>,3> g_gen5_canonical_handoff_coverage{};
+Lsx4::Ps5Desktop::Gen5PrivateOutputMappings g_ps5_output_mappings;
+Lsx4::Ps5Desktop::Gen5GpuOnlyAmmPins g_ps5_gpu_only_amm_pins;
+std::shared_ptr<Lsx4::Ps5Desktop::Gen5ProtectedCanonicalIo> g_ps5_output_io;
+std::atomic<bool> g_ps5_outputs_started{};
+bool g_ps5_outputs_admit{};
+std::shared_ptr<Lsx4::Ps5Desktop::Gen5CanonicalPublicationWorkspace> g_ps5_queued_publication_workspace;
+
+
+
+bool Ps5OutputBeforeMutationLocked(std::uint64_t address, std::uint64_t bytes) {
+    if (g_ps5_gpu_only_amm_pins.ConflictsVirtual(address, bytes)) return false;
+    for (const auto& mapping : g_runtime.amm_guest_mappings)
+        if (Lsx4::Ps5Desktop::Gen5GpuOnlyAmmPins::Overlap(
+                address, bytes, mapping.address, mapping.byte_count)) {
+
+
+            g_ps5_gpu_only_amm_pins.DisableAdmission();
+            break;
+        }
+    if (!g_ps5_outputs_started.load(std::memory_order_acquire)) return true;
+    if (!g_ps5_output_mappings.Exclude(address, bytes)) return true;
+    if (!g_ps5_gpu_outputs.ObserveVirtual(address, bytes) ||
+            !g_ps5_gpu_outputs.RevokeReleasedVirtual(address, bytes)) return false;
+    g_ps5_output_mappings.Erase(address, bytes);
+    return true;
+}
+bool Ps5OutputBeforeHostExposureLocked(std::uint64_t address, std::uint64_t bytes) {
+    if (!g_ps5_outputs_started.load(std::memory_order_acquire) ||
+            !g_ps5_output_mappings.Expose(address, bytes)) return true;
+
+
+    return g_ps5_gpu_outputs.ObserveVirtual(address, bytes);
+}
+bool Ps5OutputDisableAdmissionLocked() {
+    g_ps5_outputs_admit = false;
+    g_ps5_output_mappings.ExcludeAll();
+    return !g_ps5_outputs_started.load(std::memory_order_acquire) || g_ps5_gpu_outputs.ObserveAll();
+}
+bool Ps5ProtectWatchedPage(void*, std::uint64_t address, std::size_t bytes,
+                           std::uint32_t protection) noexcept {
+    static_assert(PROT_READ == 1 && PROT_WRITE == 2 && PROT_EXEC == 4);
+    return syscall(SYS_mprotect, reinterpret_cast<void*>(address), bytes, protection) == 0;
+}
+
+
+
+bool Ps5PublishWatchViewsLocked(std::span<const AmmGuestMapping> mappings) {
+    if (!g_ps5_immutable_pages.Enabled()) return g_ps5_immutable_pages.Disable();
+    try {
+        std::vector<Lsx4::Ps5Desktop::AmmImmutablePageWatch::View> views;
+        views.reserve(mappings.size() + g_ps5_private_watch_views.size());
+        for (const auto& m : mappings)
+            views.push_back({m.address, m.byte_count, m.direct_offset, m.guest_protection});
+        views.insert(views.end(), g_ps5_private_watch_views.begin(), g_ps5_private_watch_views.end());
+        if (g_ps5_immutable_pages.ReplaceViews(views)) return true;
+    } catch (...) {}
+    g_ps5_immutable_pages.Disable();
+    return false;
+}
+
+bool Ps5PrivateWatchOverlapsLocked(std::uint64_t address, std::uint64_t bytes) {
+    if (!bytes || address > UINT64_MAX - bytes) return false;
+    return std::any_of(g_ps5_private_watch_views.begin(), g_ps5_private_watch_views.end(),
+        [&](const auto& v) { return address < v.address + v.bytes && v.address < address + bytes; });
+}
+
+void Ps5WatchNewPrivateRegionLocked(std::uint64_t address, std::uint64_t bytes,
+                                   std::uint32_t protection) {
+
+
+
+    constexpr auto limit = Lsx4::Ps5Desktop::AmmImmutablePageWatch::MaxPhysicalBytes;
+    if (!g_ps5_immutable_pages.Enabled() || !(protection & 1u) || (protection & 4u) ||
+            !bytes || g_ps5_next_private_watch_id > limit ||
+            bytes > limit - g_ps5_next_private_watch_id) return;
+    const auto id = g_ps5_next_private_watch_id;
+    g_ps5_next_private_watch_id += bytes;
+    try {
+        g_ps5_private_watch_views.push_back({address, bytes, id, protection});
+    } catch (...) { return; }
+    (void)Ps5PublishWatchViewsLocked(g_runtime.amm_guest_mappings);
+}
+
+bool Ps5ForgetPrivateWatchRegionLocked(std::uint64_t address, std::uint64_t bytes) {
+    if (g_ps5_immutable_pages.NeedsRestore() && !g_ps5_immutable_pages.Disable()) return false;
+    if (!Ps5PrivateWatchOverlapsLocked(address, bytes)) return true;
+
+
+    const auto found = std::find_if(g_ps5_private_watch_views.begin(), g_ps5_private_watch_views.end(),
+        [&](const auto& v) { return v.address == address && v.bytes == bytes; });
+    if (found == g_ps5_private_watch_views.end()) return g_ps5_immutable_pages.Disable();
+    if (!g_ps5_immutable_pages.ExposeVirtual(address, bytes,
+            Lsx4::Ps5Desktop::AmmImmutablePageWatch::ExposureReason::RetiredMapping)) return false;
+    const auto removed = *found;
+    g_ps5_private_watch_views.erase(found);
+    if (Ps5PublishWatchViewsLocked(g_runtime.amm_guest_mappings)) return true;
+
+
+    if (!g_ps5_immutable_pages.NeedsRestore()) return true;
+    try { g_ps5_private_watch_views.push_back(removed); } catch (...) { return false; }
+    return false;
+}
+#endif
+Lsx4::Ps5Desktop::NpWebApi2Offline g_np_webapi2;
+thread_local std::size_t g_ps5_execution_depth{};
+
+
+
+
+class Ps5ExecutionLease {
+public:
+    Ps5ExecutionLease() = default;
+    Ps5ExecutionLease(const Ps5ExecutionLease&) = delete;
+    Ps5ExecutionLease& operator=(const Ps5ExecutionLease&) = delete;
+    void EnterLocked() {
+        ++g_runtime.active_executions;
+        ++g_ps5_execution_depth;
+        active_ = true;
+    }
+    ~Ps5ExecutionLease() {
+        if (!active_) {
+            return;
+        }
+        --g_ps5_execution_depth;
+        {
+            const std::lock_guard lock{g_runtime.mutex};
+            --g_runtime.active_executions;
+        }
+        g_runtime.executions_drained.notify_all();
+    }
+private:
+    bool active_{};
+};
 
 
 
@@ -729,14 +1322,10 @@ std::atomic<std::uint32_t> g_runtime_pause_parked{};
 }
 
 void ClearRuntimePauseForShutdown() noexcept {
-    {
-        std::scoped_lock lock{g_runtime_pause_mutex};
-        if (g_runtime_pause_requested.exchange(false, std::memory_order_acq_rel)) {
-            g_runtime_resume_transitions.fetch_add(1u, std::memory_order_relaxed);
-        }
+    if (g_runtime_pause_requested.exchange(false, std::memory_order_acq_rel)) {
+        g_runtime_resume_transitions.fetch_add(1u, std::memory_order_relaxed);
     }
     g_runtime_pause_changed.notify_all();
-    Lsx4::Ps5Desktop::SetPs5AudioSessionPaused(false);
 }
 
 enum class Ps5GuestCpuBackend : std::uint32_t {
@@ -748,10 +1337,13 @@ std::mutex g_guest_cpu_backend_mutex;
 std::atomic<Ps5GuestCpuBackend> g_requested_guest_cpu_backend{Ps5GuestCpuBackend::Current};
 std::atomic<Ps5GuestCpuBackend> g_effective_guest_cpu_backend{Ps5GuestCpuBackend::Current};
 std::atomic<bool> g_guest_cpu_backend_selection_locked{};
+
+
+Lsx4::Ps5Desktop::CurrentCpuProfile g_ps5_current_cpu_profile;
 std::mutex g_ps5_fex_activation_mutex;
 std::vector<Lsx4FexExecutableRangeV5> g_ps5_fex_published_ranges;
 std::uint64_t g_ps5_fex_range_generation{1};
-std::atomic<std::uint64_t> g_ps5_fex_published_mapping_generation{};
+std::atomic<std::uint64_t> g_ps5_fex_published_executable_mapping_generation{};
 std::atomic<std::uint64_t> g_ps5_fex_callback_id{1};
 thread_local std::uint32_t g_ps5_fex_bound_depth{};
 thread_local std::uint64_t g_ps5_fex_bound_guest_thread{};
@@ -796,6 +1388,8 @@ std::string EscapeBackendStatusJson(const std::string_view value) {
     return escaped;
 }
 
+std::uint32_t Ps5ManagedUnsupportedRequestedMask() noexcept;
+
 void RefreshGuestCpuBackendStatusLocked() {
     const auto requested =
         g_requested_guest_cpu_backend.load(std::memory_order_acquire);
@@ -829,6 +1423,8 @@ void RefreshGuestCpuBackendStatusLocked() {
                    std::memory_order_acquire)
                    ? "true"
                    : "false")
+           << R"(,"managedUnsupportedRequestedMask":)"
+           << Ps5ManagedUnsupportedRequestedMask()
            << "}";
     g_guest_cpu_backend_status = status.str();
 }
@@ -880,6 +1476,15 @@ thread_local std::uint64_t g_current_guest_thread_handle{};
 thread_local std::uint64_t g_current_guest_fs_base{};
 std::mutex g_module_load_mutex;
 std::mutex g_agc_submit_mutex;
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+
+
+std::mutex g_gen5_command_admission_mutex;
+thread_local bool g_gen5_direct_submit{};
+bool DrainGen5CommandWorker();
+void ShutdownGen5CommandWorker();
+void FlushDeferredGen5Colors();
+#endif
 std::atomic<std::uint64_t> g_translation_session_generation{1};
 std::atomic<std::uint32_t> g_ps5_pad_buttons{};
 std::array<std::atomic<std::uint8_t>, 6> g_ps5_pad_axes{
@@ -890,8 +1495,102 @@ const auto g_ps5_process_start =
     std::chrono::steady_clock::now();
 std::atomic<std::uint64_t> g_ps5_pad_timestamp{};
 std::atomic<std::uint64_t> g_hle_binding_generation{1};
+
+std::atomic<std::uint64_t> g_callbacks_generation{1};
+
+
+
+struct GraphicsEqEventRegistration {
+    std::uint64_t event_queue{};
+    std::int32_t id{};
+    std::uint64_t user_data{};
+};
+std::vector<GraphicsEqEventRegistration> g_graphics_eq_events;
+
+
+
+struct GpuLabelTrace {
+    std::uint64_t address{};
+    std::uint64_t value{};
+    std::uint32_t kind{};
+    std::uint32_t control{};
+    std::uint32_t status{};
+    std::int64_t ms{};
+};
+std::array<GpuLabelTrace, 64> g_gpu_label_traces;
+std::atomic<std::uint32_t> g_gpu_label_trace_next{};
+std::atomic<std::uint64_t> g_gpu_label_trace_counts[3]{};
+std::atomic<std::uint64_t> g_dcb_completion_events{};
+
+
+struct DcbSubmitTrace {
+    std::uint64_t command{};
+    std::uint32_t dwords{};
+    std::uint32_t parsed{};
+    std::uint32_t queue{};
+    std::uint32_t completed{};
+    std::int64_t ms{};
+};
+std::array<DcbSubmitTrace, 48> g_dcb_submit_traces;
+std::atomic<std::uint64_t> g_skipped_native_draws{};
+
+std::atomic<std::uint64_t> g_last_skipped_native_draw{};
+std::atomic<std::uint32_t> g_dcb_submit_trace_next{};
+
+class DcbSubmitTraceScope {
+public:
+    DcbSubmitTraceScope(const std::uint64_t command, const std::uint32_t dwords,
+                        const std::uint32_t queue) {
+        trace_.command = command;
+        trace_.dwords = dwords;
+        trace_.queue = queue;
+        trace_.ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+    }
+    void Complete(const std::uint32_t parsed) {
+        trace_.parsed = parsed;
+        trace_.completed = 1u;
+    }
+    void Fail(const std::uint32_t line, const std::uint32_t parsed) {
+        trace_.parsed = parsed;
+        trace_.queue |= line << 8u;
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+
+
+        static std::atomic<unsigned> reports{};
+        if (reports.fetch_add(1u, std::memory_order_relaxed) < 8u)
+            __android_log_print(ANDROID_LOG_ERROR, "LSX4-PS5",
+                "command-rejected line=%u offset=%u dwords=%u queue=%u",
+                line, parsed, trace_.dwords, trace_.queue & 0xffu);
+#endif
+    }
+    ~DcbSubmitTraceScope() {
+        const auto slot = g_dcb_submit_trace_next.fetch_add(1u, std::memory_order_relaxed) %
+                          g_dcb_submit_traces.size();
+        g_dcb_submit_traces[slot] = trace_;
+    }
+    DcbSubmitTraceScope(const DcbSubmitTraceScope&) = delete;
+    DcbSubmitTraceScope& operator=(const DcbSubmitTraceScope&) = delete;
+
+private:
+    DcbSubmitTrace trace_{};
+};
+
+void TraceGpuLabel(const std::uint32_t kind, const std::uint32_t control,
+                   const std::uint64_t address, const std::uint64_t value,
+                   const std::uint32_t status) {
+    g_gpu_label_trace_counts[std::min<std::uint32_t>(status, 2u)].fetch_add(
+        1u, std::memory_order_relaxed);
+    const auto slot = g_gpu_label_trace_next.fetch_add(1u, std::memory_order_relaxed) %
+                      g_gpu_label_traces.size();
+    g_gpu_label_traces[slot] = {
+        .address = address, .value = value, .kind = kind, .control = control,
+        .status = status,
+        .ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                  std::chrono::steady_clock::now().time_since_epoch()).count()};
+}
 std::atomic<std::uint64_t> g_event_flag_generation{1};
-std::array<std::atomic_bool, 20> g_ps5_managed_optimizations{};
+std::array<std::atomic_bool, 22> g_ps5_managed_optimizations{};
 std::atomic<std::uint64_t> g_ps5_managed_optimization_epoch{1};
 std::atomic<std::uint64_t> g_ps5_readback_cache_hits{};
 std::atomic<std::uint64_t> g_ps5_readback_cache_misses{};
@@ -926,6 +1625,26 @@ bool g_ps5_diagnostic_fault_handlers_installed{};
     return option < g_ps5_managed_optimizations.size() &&
         g_ps5_managed_optimizations[option].load(
             std::memory_order_acquire);
+}
+
+
+
+
+
+[[nodiscard]] bool Ps5ManagedOptimizationHasBackendConsumer(const int option) noexcept {
+    if (option == 3 || option == 20 || option == 21) return false;
+    if (g_effective_guest_cpu_backend.load(std::memory_order_acquire) !=
+            Ps5GuestCpuBackend::FexExperimental) return true;
+    return option != 4 && option != 5 && option != 13 && option != 14 && option != 19;
+}
+
+std::uint32_t Ps5ManagedUnsupportedRequestedMask() noexcept {
+    std::uint32_t mask{};
+    for (int option = 1; option < static_cast<int>(g_ps5_managed_optimizations.size()); ++option) {
+        if (Ps5ManagedOptimizationEnabled(option) && !Ps5ManagedOptimizationHasBackendConsumer(option))
+            mask |= std::uint32_t{1} << option;
+    }
+    return mask;
 }
 
 void ResetPs5ManagedOptimizationStats(const int option) noexcept {
@@ -1248,9 +1967,25 @@ bool RangeContains(const RegisteredMapping& mapping,
 
 bool HasAccessLocked(const std::uint64_t address,
                      const std::uint64_t byte_count,
-                     const std::uint32_t access) {
+                     const std::uint32_t access
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+                     , Lsx4::Ps5Desktop::AmmImmutablePageWatch::ExposureReason reason =
+                         Lsx4::Ps5Desktop::AmmImmutablePageWatch::ExposureReason::Unknown
+#endif
+                     ) {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    const auto* mapping = RangeIsRepresentable(address, byte_count)
+        ? g_runtime.mappings.Find(address, byte_count, access) : nullptr;
+    const bool admitted = mapping &&
+        Lsx4::Ps5Desktop::Gen5CommandAdmitsOwner(mapping->owner_token);
+    if (admitted && !Ps5OutputBeforeHostExposureLocked(address, byte_count)) return false;
+    if (admitted && (access & LSX4_PS5_GUEST_WRITE) &&
+            !g_ps5_immutable_pages.ExposeVirtual(address, byte_count, reason)) return false;
+    return admitted;
+#else
     return RangeIsRepresentable(address, byte_count) &&
            g_runtime.mappings.Find(address, byte_count, access) != nullptr;
+#endif
 }
 
 struct GuestAccessCacheEntry {
@@ -1258,17 +1993,24 @@ struct GuestAccessCacheEntry {
     std::uint64_t address{};
     std::uint64_t byte_count{};
     std::uint32_t protection{};
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    std::uint64_t owner_token{};
+#endif
 };
 
 
 
 
-thread_local std::array<GuestAccessCacheEntry, 32>
-    g_guest_access_cache{};
-thread_local std::size_t g_guest_access_cache_cursor{};
-thread_local GuestAccessCacheEntry g_guest_access_cache_last{};
-thread_local std::array<GuestAccessCacheEntry, 256>
-    g_guest_access_page_cache{};
+
+
+
+struct GuestAccessCaches {
+    std::array<GuestAccessCacheEntry, 32> entries{};
+    std::size_t cursor{};
+    GuestAccessCacheEntry last{};
+    std::array<GuestAccessCacheEntry, 256> pages{};
+};
+thread_local GuestAccessCaches g_guest_access_caches{};
 
 bool Ps5TraceHleEnabled() {
     static const bool enabled = [] {
@@ -1297,6 +2039,9 @@ bool GuestAccessCacheEnabled() {
     const auto generation = g_runtime.mappings.Generation();
     const auto contains = [&](const GuestAccessCacheEntry& cached) {
         return cached.generation != 0 &&
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+               Lsx4::Ps5Desktop::Gen5CommandAdmitsOwner(cached.owner_token) &&
+#endif
                cached.generation == generation &&
                (cached.protection & access) == access &&
                address >= cached.address &&
@@ -1306,18 +2051,18 @@ bool GuestAccessCacheEnabled() {
     };
     const auto page_cache_index =
         ((address >> 14u) ^ (address >> 22u)) &
-        (g_guest_access_page_cache.size() - 1u);
+        (g_guest_access_caches.pages.size() - 1u);
     auto& page_cached =
-        g_guest_access_page_cache[page_cache_index];
+        g_guest_access_caches.pages[page_cache_index];
     if (contains(page_cached)) {
-        g_guest_access_cache_last = page_cached;
+        g_guest_access_caches.last = page_cached;
         if (generation_out != nullptr) {
             *generation_out = generation;
         }
         return true;
     }
-    if (contains(g_guest_access_cache_last)) {
-        page_cached = g_guest_access_cache_last;
+    if (contains(g_guest_access_caches.last)) {
+        page_cached = g_guest_access_caches.last;
         if (generation_out != nullptr) {
             *generation_out = generation;
         }
@@ -1341,6 +2086,9 @@ bool HasCachedAccess(const std::uint64_t address,
     const auto generation = g_runtime.mappings.Generation();
     const auto contains = [&](const GuestAccessCacheEntry& cached) {
         return cached.generation != 0 &&
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+               Lsx4::Ps5Desktop::Gen5CommandAdmitsOwner(cached.owner_token) &&
+#endif
                cached.generation == generation &&
                (cached.protection & access) == access &&
                address >= cached.address &&
@@ -1350,12 +2098,12 @@ bool HasCachedAccess(const std::uint64_t address,
     };
     const auto page_cache_index =
         ((address >> 14u) ^ (address >> 22u)) &
-        (g_guest_access_page_cache.size() - 1u);
+        (g_guest_access_caches.pages.size() - 1u);
     auto& page_cached =
-        g_guest_access_page_cache[page_cache_index];
-    for (const auto& cached : g_guest_access_cache) {
+        g_guest_access_caches.pages[page_cache_index];
+    for (const auto& cached : g_guest_access_caches.entries) {
         if (contains(cached)) {
-            g_guest_access_cache_last = cached;
+            g_guest_access_caches.last = cached;
             page_cached = cached;
             if (generation_out != nullptr) {
                 *generation_out = generation;
@@ -1366,7 +2114,8 @@ bool HasCachedAccess(const std::uint64_t address,
     return false;
 }
 
-bool CacheGuestAccess(const std::uint64_t address,
+
+bool CacheGuestAccessLocked(const std::uint64_t address,
                       const std::uint64_t byte_count,
                       const std::uint32_t access,
                       std::uint64_t* const generation_out = nullptr) {
@@ -1377,11 +2126,14 @@ bool CacheGuestAccess(const std::uint64_t address,
     if (!RangeIsRepresentable(address, byte_count)) {
         return false;
     }
-    const std::lock_guard lock{g_runtime.mutex};
     const auto generation = g_runtime.mappings.Generation();
     const auto* const mapping =
         g_runtime.mappings.Find(address, byte_count, access);
-    if (mapping == nullptr) {
+    if (mapping == nullptr
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+        || !Lsx4::Ps5Desktop::Gen5CommandAdmitsOwner(mapping->owner_token)
+#endif
+    ) {
         return false;
     }
     const GuestAccessCacheEntry cached{
@@ -1389,27 +2141,138 @@ bool CacheGuestAccess(const std::uint64_t address,
         .address = mapping->address,
         .byte_count = mapping->byte_count,
         .protection = mapping->protection,
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+        .owner_token = mapping->owner_token,
+#endif
     };
-    g_guest_access_cache[
-        g_guest_access_cache_cursor++ %
-        g_guest_access_cache.size()] = cached;
-    g_guest_access_cache_last = cached;
+    g_guest_access_caches.entries[
+        g_guest_access_caches.cursor++ %
+        g_guest_access_caches.entries.size()] = cached;
+    g_guest_access_caches.last = cached;
     const auto page_cache_index =
         ((address >> 14u) ^ (address >> 22u)) &
-        (g_guest_access_page_cache.size() - 1u);
-    g_guest_access_page_cache[page_cache_index] = cached;
+        (g_guest_access_caches.pages.size() - 1u);
+    g_guest_access_caches.pages[page_cache_index] = cached;
     if (generation_out != nullptr) {
         *generation_out = generation;
     }
     return true;
 }
 
+bool CacheGuestAccess(const std::uint64_t address,
+                      const std::uint64_t byte_count,
+                      const std::uint32_t access,
+                      std::uint64_t* const generation_out = nullptr) {
+    const std::lock_guard lock{g_runtime.mutex};
+    return CacheGuestAccessLocked(address, byte_count, access, generation_out);
+}
+
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+
+
+
+
+
+
+
+bool HasLocalGuestAccessLocked(const std::uint64_t address,
+                               const std::uint64_t byte_count,
+                               const std::uint32_t access) {
+    return CacheGuestAccessLocked(address, byte_count, access);
+}
+#endif
+
+
+bool GuestCopyLeaseEnabled() {
+    static std::atomic<std::int64_t> checked_at{-1};
+    static std::atomic<bool> enabled{true};
+    static std::atomic<bool> amortized{false};
+    thread_local std::uint32_t clock_countdown{};
+
+
+
+
+
+    if (amortized.load(std::memory_order_relaxed) && clock_countdown != 0) {
+        --clock_countdown;
+        return enabled.load(std::memory_order_relaxed);
+    }
+    clock_countdown = 63u;
+    const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    const auto last = checked_at.load(std::memory_order_relaxed);
+    if (last < 0 || now - last >= 2000) {
+        checked_at.store(now, std::memory_order_relaxed);
+        enabled.store(::access("/data/user/0/app.lsx4.android/files/lsx4-home/"
+                               "claude-ps5-locked-guest-copy", F_OK) != 0,
+                      std::memory_order_relaxed);
+#ifdef __ANDROID__
+        amortized.store(Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+                            "diag-ps5-amortized-copy-poll-scoped"),
+                        std::memory_order_relaxed);
+#endif
+    }
+    return enabled.load(std::memory_order_relaxed);
+}
+
+
+
+bool TryLeasedGuestCopy(const std::uint64_t address, void* const destination,
+                        const void* const source, const std::size_t byte_count,
+                        const std::uint32_t access) {
+    if (!GuestCopyLeaseEnabled()) return false;
+    GuestMappingRegistry::BeginCopy();
+    const bool leased = HasFastCachedAccess(address, byte_count, access);
+    if (leased) std::memcpy(destination, source, byte_count);
+    GuestMappingRegistry::EndCopy();
+    return leased;
+}
+
+
+
+
+
+
+
+bool TryLeasedGuestGather(const std::uint64_t* const addresses,
+                          const std::uint32_t count,
+                          const std::uint32_t lane_bytes,
+                          void* const destination) {
+    if (addresses == nullptr || destination == nullptr || count < 2u || count > 8u ||
+        (lane_bytes != 4u && lane_bytes != 8u) || count * lane_bytes > 32u) return false;
+    auto first = UINT64_MAX;
+    std::uint64_t end{};
+    for (std::uint32_t lane = 0; lane < count; ++lane) {
+        const auto address = addresses[lane];
+        if (!Lsx4::Translation::IsGuestAddressRange(address, lane_bytes) ||
+            address > UINT64_MAX - lane_bytes) return false;
+        first = std::min(first, address);
+        end = std::max(end, address + lane_bytes);
+    }
+
+    if (end - first > 65536u || !GuestCopyLeaseEnabled()) return false;
+    GuestMappingRegistry::BeginCopy();
+    const bool leased = HasFastCachedAccess(first, end - first, LSX4_PS5_GUEST_READ);
+    if (leased) for (std::uint32_t lane = 0; lane < count; ++lane) {
+        std::memcpy(static_cast<std::uint8_t*>(destination) + lane * lane_bytes,
+                    reinterpret_cast<const void*>(addresses[lane]), lane_bytes);
+    }
+    GuestMappingRegistry::EndCopy();
+    return leased;
+}
+
 bool CopyGuestBytes(const std::uint64_t address, void* const destination,
                     const void* const source, const std::size_t byte_count,
                     const std::uint32_t access) {
+    if (TryLeasedGuestCopy(address, destination, source, byte_count, access)) {
+        return true;
+    }
+
+
+    const std::lock_guard lock{g_runtime.mutex};
     if (!HasFastCachedAccess(
             address, byte_count, access) &&
-        !CacheGuestAccess(address, byte_count, access)) {
+        !CacheGuestAccessLocked(address, byte_count, access)) {
         return false;
     }
     std::memcpy(destination, source, byte_count);
@@ -1436,6 +2299,13 @@ bool RegisterMappingLocked(const std::uint64_t address,
         return false;
     }
 
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+
+
+    if (!Ps5OutputBeforeMutationLocked(address, byte_count)) return false;
+    if (Ps5PrivateWatchOverlapsLocked(address, byte_count) &&
+            !g_ps5_immutable_pages.Disable()) return false;
+#endif
     (void)g_runtime.mappings.EraseAt(address, byte_count);
     g_runtime.mappings.Insert({
         .address = address,
@@ -1451,6 +2321,20 @@ std::size_t HostPageSize() {
     const long queried = sysconf(_SC_PAGESIZE);
     return queried > 0 ? static_cast<std::size_t>(queried) : 0x1000u;
 }
+
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+void Ps5TrackFreshPrivateOutputRegionLocked(std::uint64_t address, std::uint64_t bytes,
+                                          std::uint32_t protection) {
+
+
+
+    if (!g_ps5_outputs_admit || protection != 3u) return;
+    const auto* registered = g_runtime.mappings.Find(address, bytes, 3u);
+    if (registered && registered->protection == 3u)
+        (void)g_ps5_output_mappings.AddNewPrivate(address, bytes,
+            registered->owner_token, HostPageSize());
+}
+#endif
 
 std::uint8_t* AllocateLowGuestRegionLocked(
     const std::uint64_t first_hint, const std::uint64_t stride,
@@ -1855,13 +2739,17 @@ std::uint64_t EnsureHleSlabLocked() {
 
 std::uint64_t CreateHleStubLocked(
     const std::uint64_t owner_handle, const char* const symbol,
-    const std::uint64_t native_function) {
+    const std::uint64_t native_function,
+    const Funnel::Ps5Desktop::LoaderSymbolScope* const scope = nullptr) {
     const std::string_view requested =
         symbol != nullptr ? std::string_view{symbol} : std::string_view{};
     const auto existing = std::ranges::find_if(
         g_runtime.hle_bindings, [&](const auto& pair) {
             return pair.second.owner_handle == owner_handle &&
-                   pair.second.symbol == requested;
+                   pair.second.symbol == requested &&
+                   (scope != nullptr ? pair.second.scope == *scope :
+                    (pair.second.scope.module.empty() &&
+                     pair.second.scope.library.empty()));
         });
     if (existing != g_runtime.hle_bindings.end()) {
         if (native_function != 0 &&
@@ -1902,7 +2790,8 @@ std::uint64_t CreateHleStubLocked(
     g_runtime.hle_slab_used += Ps5HleStubSize;
     g_runtime.hle_bindings.emplace(
         thunk, HleBinding{
-                   owner_handle, native_function, std::string{requested}});
+                   owner_handle, native_function, std::string{requested},
+                   scope != nullptr ? *scope : Funnel::Ps5Desktop::LoaderSymbolScope{}});
     g_hle_binding_generation.fetch_add(
         1, std::memory_order_release);
     return thunk;
@@ -1928,8 +2817,14 @@ int LoaderUnregisterMapping(void*, const std::uint64_t address,
     return removed != 0 ? 0 : -1;
 }
 
+bool IsPs5FontNid(std::string_view nid);
+
 bool PreferPs5BuiltinHle(const std::string_view symbol) {
-    constexpr std::array<std::string_view, 19> symbols{
+    if (Lsx4::Ps5Desktop::AvPlayer::IsSymbol(symbol)) return true;
+    if (Lsx4::Ps5Desktop::Json2::IsSymbol(symbol)) return true;
+    if (IsPs5FontNid(symbol)) return true;
+    constexpr std::array<std::string_view, 29> symbols{
+        "+r3rMFwItV4",
         "gQX+4GDQjpM",
         "tIhsqj0qsFE",
         "2X5agFjKxMc",
@@ -1942,6 +2837,17 @@ bool PreferPs5BuiltinHle(const std::string_view symbol) {
         "Qazy8LmXTvw",
         "uodLYyUip20",
         "lbB+UlZqVG0",
+
+
+        "KdP-nULpuGw",
+        "LxcEU+ICu8U",
+        "AHxyhN96dy4",
+        "St9nbxSoezk",
+        "AEuF3F2f8TA",
+        "8Q60JLJ6Rv4",
+        "-LFO7jhD5CE",
+        "MpxhMh8QFro",
+        "MUjC4lbHrK4",
         "bzQExy189ZI",
         "8G2LB+A3rzg",
         "tsvEmnenz48",
@@ -2048,6 +2954,94 @@ int LoaderBindImport(void* const opaque_context,
     return Funnel::Ps5Desktop::LoaderBindDeferred;
 }
 
+int LoaderBindScopedImport(void* const opaque_context,
+                            const char* const symbol,
+                            const Funnel::Ps5Desktop::LoaderSymbolScope* const scope,
+                            const std::uint32_t flags,
+                            std::uint64_t* const value,
+                            std::uint64_t* const symbol_size) {
+    using namespace Funnel::Ps5Desktop;
+    using namespace Lsx4::Ps5Desktop;
+    if (symbol == nullptr || scope == nullptr || value == nullptr ||
+        symbol_size == nullptr || scope->module.empty() || scope->library.empty()) {
+        return LoaderBindError;
+    }
+    *value = 0;
+    *symbol_size = 0;
+    const auto* context = static_cast<const LoaderBindingContext*>(opaque_context);
+    if (context == nullptr || !context->scoped_imports) {
+        return LoaderBindError;
+    }
+    const auto runtime_data = FindScopedGuestExport(context->scoped_data_exports,
+                                                    symbol, *scope, flags);
+    if (runtime_data.status == ScopedExportStatus::Ambiguous) return LoaderBindError;
+    if (runtime_data.status == ScopedExportStatus::Found) {
+        *value = runtime_data.symbol->address;
+        *symbol_size = runtime_data.symbol->size;
+        return LoaderBindResolved;
+    }
+    const bool host_admitted = IsKnownPs5HleProviderImport(symbol, *scope, flags);
+#ifdef __ANDROID__
+    if (!host_admitted && !context->rebind_only) {
+        const std::string_view nid{symbol};
+        const bool known_nid = std::ranges::any_of(KnownPs5HleProviderImports,
+            [&](const auto& entry) { return entry.nid == nid; });
+        static std::atomic<std::uint32_t> scope_mismatch_logs{};
+        if (known_nid && scope_mismatch_logs.fetch_add(1u, std::memory_order_relaxed) < 64u) {
+            __android_log_print(ANDROID_LOG_WARN, "LSX4-PS5",
+                "scoped import not admitted nid=%s module=%s v0x%x library=%s v%u flags=0x%x",
+                symbol, scope->module.c_str(), scope->module_version, scope->library.c_str(),
+                scope->library_version, flags);
+        }
+    }
+#endif
+    if (!(host_admitted && PreferPs5BuiltinHle(symbol))) {
+        const auto match = FindScopedGuestExport(context->scoped_exports,
+                                                symbol, *scope, flags);
+        if (match.status == ScopedExportStatus::Ambiguous) {
+            return LoaderBindError;
+        }
+        if (match.status == ScopedExportStatus::Found) {
+            *value = match.symbol->address;
+            *symbol_size = match.symbol->size;
+            return LoaderBindResolved;
+        }
+    }
+
+
+    if (context->rebind_only || !host_admitted) {
+        return LoaderBindDeferred;
+    }
+    const std::lock_guard lock{g_runtime.mutex};
+    if (!g_runtime.initialized) {
+        return LoaderBindError;
+    }
+    *value = CreateHleStubLocked(context->owner_handle, symbol, 0, scope);
+    return *value != 0 ? LoaderBindResolved : LoaderBindError;
+}
+
+int LoaderBindTlsImport(void* const opaque_context, const char* const symbol,
+                        const Funnel::Ps5Desktop::LoaderSymbolScope* const scope,
+                        const std::uint32_t flags,
+                        Funnel::Ps5Desktop::LoaderTlsSymbol* const value) {
+    using namespace Funnel::Ps5Desktop;
+    using namespace Lsx4::Ps5Desktop;
+    if (value == nullptr) return LoaderBindError;
+    *value = {};
+    const auto* context = static_cast<const LoaderBindingContext*>(opaque_context);
+    if (context == nullptr || !context->scoped_imports || symbol == nullptr ||
+        scope == nullptr || scope->module.empty() || scope->library.empty()) {
+        return LoaderBindError;
+    }
+
+
+    const auto match = FindScopedTlsExport(context->scoped_exports, symbol, *scope, flags);
+    if (match.status == ScopedExportStatus::Ambiguous) return LoaderBindError;
+    if (match.status != ScopedExportStatus::Found) return LoaderBindDeferred;
+    *value = match.symbol->tls;
+    return LoaderBindResolved;
+}
+
 Funnel::Ps5Desktop::LoaderHost Ps5LoaderHost(
     LoaderBindingContext* const context = nullptr) {
     return {
@@ -2055,6 +3049,10 @@ Funnel::Ps5Desktop::LoaderHost Ps5LoaderHost(
         .register_mapping = &LoaderRegisterMapping,
         .unregister_mapping = &LoaderUnregisterMapping,
         .bind_import = &LoaderBindImport,
+        .bind_scoped_import = context != nullptr && context->scoped_imports
+            ? &LoaderBindScopedImport : nullptr,
+        .bind_tls_import = context != nullptr && context->scoped_imports
+            ? &LoaderBindTlsImport : nullptr,
     };
 }
 
@@ -2095,6 +3093,7 @@ LoaderBindingContext SnapshotLoaderContext(
         .rebind_only = rebind_only,
     };
     const std::lock_guard lock{g_runtime.mutex};
+    context.scoped_imports = g_runtime.scoped_imports;
     if (g_runtime.hle_data != nullptr) {
         const auto base =
             reinterpret_cast<std::uint64_t>(g_runtime.hle_data);
@@ -2110,17 +3109,31 @@ LoaderBindingContext SnapshotLoaderContext(
         context.exports.push_back({
             "ZT4ODD2Ts9o", base + Ps5LibcInternalNeedFlagOffset,
             sizeof(std::uint32_t)});
+        if (context.scoped_imports) {
+            for (const auto& owned_data : context.exports) {
+                (void)Lsx4::Ps5Desktop::AppendScopedRuntimeDataExport(
+                    context.scoped_data_exports, owned_data);
+            }
+        }
+    }
+
+
+
+
+    std::unordered_set<std::string> exported_names;
+    for (const auto& symbol : context.exports) {
+        exported_names.insert(symbol.name);
     }
     for (const auto& program : g_runtime.programs) {
         if (!ProgramBelongsToOwner(program, owner_handle)) {
             continue;
         }
         for (const auto& symbol : program.image.exported_symbols) {
-            if (!std::ranges::any_of(
-                    context.exports,
-                    [&](const Funnel::Ps5Desktop::LoadedSymbol& existing) {
-                        return existing.name == symbol.name;
-                    })) {
+            if (context.scoped_imports) {
+
+                context.scoped_exports.push_back(symbol);
+            }
+            if (exported_names.emplace(symbol.name).second) {
                 context.exports.push_back(symbol);
             }
         }
@@ -2133,14 +3146,27 @@ bool RebindProgramFamily(const std::uint64_t owner_handle,
     auto context = SnapshotLoaderContext(owner_handle, true);
     const auto host = Ps5LoaderHost(&context);
     const std::lock_guard lock{g_runtime.mutex};
+    if (!g_runtime.initialized ||
+        g_runtime.shutdown_requested.load(std::memory_order_acquire)) {
+        error = "PS5 import rebinding refused during shutdown";
+        return false;
+    }
+    std::vector<Funnel::Ps5Desktop::LoadedImage*> images;
     for (auto& program : g_runtime.programs) {
-        if (ProgramBelongsToOwner(program, owner_handle) &&
-            !Funnel::Ps5Desktop::RebindNextGenImports(
-                host, program.image, error)) {
-            return false;
+        if (ProgramBelongsToOwner(program, owner_handle)) {
+            images.push_back(&program.image);
         }
     }
-    return true;
+    const auto outcome = Funnel::Ps5Desktop::RebindNextGenImportFamilyDetailed(
+        host, images, error);
+    if (outcome == Funnel::Ps5Desktop::ImportRebindOutcome::MappingStateUnsafe) {
+
+
+        g_runtime.rebind_poisoned.store(true, std::memory_order_release);
+        g_runtime.shutdown_requested.store(true, std::memory_order_release);
+        g_runtime.status = "PS5 relocation mapping state unsafe; full reset required: " + error;
+    }
+    return outcome == Funnel::Ps5Desktop::ImportRebindOutcome::Success;
 }
 
 bool FillGameProbeLocked(const std::uint64_t owner_handle,
@@ -2166,6 +3192,8 @@ bool FillGameProbeLocked(const std::uint64_t owner_handle,
     std::vector<std::string> deferred_functions;
     std::vector<std::string> unresolved_data;
     std::vector<std::string> missing_dependencies;
+    bool required_functions_pending{};
+    bool required_data_pending{};
     for (const auto& program : g_runtime.programs) {
         if (!ProgramBelongsToOwner(program, owner_handle)) {
             continue;
@@ -2181,6 +3209,16 @@ bool FillGameProbeLocked(const std::uint64_t owner_handle,
             static_cast<std::uint32_t>(
                 program.image.dependencies.size());
         for (const auto& import : program.image.deferred_imports) {
+            const bool optional_scoped = g_runtime.scoped_imports &&
+                (!import.scope.module.empty() || !import.scope.library.empty()) &&
+                (import.flags & Funnel::Ps5Desktop::LoaderImportWeak) != 0 &&
+                (import.flags & Funnel::Ps5Desktop::LoaderImportTls) == 0;
+            const bool data_import = (import.flags &
+                (Funnel::Ps5Desktop::LoaderImportData |
+                 Funnel::Ps5Desktop::LoaderImportTls)) != 0;
+            if (!optional_scoped) {
+                (data_import ? required_data_pending : required_functions_pending) = true;
+            }
             auto& names =
                 (import.flags &
                  (Funnel::Ps5Desktop::LoaderImportData |
@@ -2220,15 +3258,16 @@ bool FillGameProbeLocked(const std::uint64_t owner_handle,
         g_runtime.callbacks.invoke_hle != nullptr ||
         g_runtime.callbacks.bind_import != nullptr ||
         g_runtime.callbacks.resolve_hle != nullptr;
-    const auto imports_can_defer =
+    const auto imports_can_defer = !g_runtime.scoped_imports &&
 #ifdef __ANDROID__
         true;
 #else
         has_hle_dispatch;
 #endif
-    if (owner->module_scan_complete && owner->failed_modules == 0 &&
-        (unresolved_data.empty() || imports_can_defer) &&
-        (deferred_functions.empty() || imports_can_defer) &&
+    if (!g_runtime.rebind_poisoned.load(std::memory_order_acquire) &&
+        owner->module_scan_complete && owner->failed_modules == 0 &&
+        (!required_data_pending || imports_can_defer) &&
+        (!required_functions_pending || imports_can_defer) &&
         (missing_dependencies.empty() || imports_can_defer)) {
         report.flags |= LSX4_PS5_GAME_READY_TO_LAUNCH;
     }
@@ -2355,8 +3394,22 @@ void DumpProgramFamilyForDiagnostics(
 }
 
 Lsx4Ps5RuntimeCallbacks SnapshotCallbacks() {
+
+
+
+    struct Cached {
+        std::uint64_t generation{};
+        Lsx4Ps5RuntimeCallbacks callbacks{};
+    };
+    thread_local Cached cached;
+    if (cached.generation != 0 &&
+        cached.generation == g_callbacks_generation.load(std::memory_order_acquire)) {
+        return cached.callbacks;
+    }
     const std::lock_guard lock{g_runtime.mutex};
-    return g_runtime.callbacks;
+    cached.callbacks = g_runtime.callbacks;
+    cached.generation = g_callbacks_generation.load(std::memory_order_relaxed);
+    return cached.callbacks;
 }
 
 bool IsPowerOfTwo(const std::uint64_t value) noexcept {
@@ -2376,7 +3429,11 @@ bool AlignUp(const std::uint64_t value, const std::uint64_t alignment,
 
 bool GuestWriteU64Locked(const std::uint64_t address,
                          const std::uint64_t value) {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    if (!HasLocalGuestAccessLocked(
+#else
     if (!HasAccessLocked(
+#endif
             address, sizeof(value), LSX4_PS5_GUEST_WRITE)) {
         return false;
     }
@@ -2386,7 +3443,11 @@ bool GuestWriteU64Locked(const std::uint64_t address,
 
 bool GuestReadU64Locked(const std::uint64_t address,
                         std::uint64_t& value) {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    if (!HasLocalGuestAccessLocked(
+#else
     if (!HasAccessLocked(
+#endif
             address, sizeof(value), LSX4_PS5_GUEST_READ)) {
         return false;
     }
@@ -2413,6 +3474,9 @@ bool TryWriteGuestBytes(
     const std::size_t byte_count) {
     if (source == nullptr || byte_count == 0) {
         return byte_count == 0;
+    }
+    if (byte_count >= 4096u) {
+        Lsx4::Ps5Desktop::Ps5AccountBytes(Lsx4::Ps5Desktop::Ps5Accounting::GuestWriteBytes, byte_count);
     }
     const auto copied = CopyGuestBytes(
         address, reinterpret_cast<void*>(address), source, byte_count,
@@ -2519,6 +3583,23 @@ struct ActiveSubmitResourceSnapshot {
         return true;
     }
 
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    std::span<const std::uint8_t> CapturedBytes(const std::uint64_t address,
+                                             const std::size_t byte_count) const {
+        const auto contained =
+            [&](const Range& range) {
+                return address >= range.address &&
+                    address - range.address <= range.bytes.size() &&
+                    byte_count <= range.bytes.size() -
+                        static_cast<std::size_t>(
+                            address - range.address);
+            };
+        const auto found = std::ranges::find_if(ranges, contained);
+        if (found == ranges.end()) return {};
+        return {found->bytes.data()+static_cast<std::size_t>(address-found->address), byte_count};
+    }
+#endif
+
     bool ReadCaptured(const std::uint64_t address,
                       void* const destination,
                       const std::size_t byte_count) const {
@@ -2610,6 +3691,10 @@ private:
 void ObserveActiveSubmitWrite(
     const std::uint64_t address, const void* const source,
     const std::size_t byte_count) noexcept {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    if (auto* job = Lsx4::Ps5Desktop::g_active_gen5_command_job)
+        job->ObserveWrite(address, source, byte_count);
+#endif
     if (g_active_submit_resource_snapshot != nullptr) {
         g_active_submit_resource_snapshot->ObserveWrite(
             address, source, byte_count);
@@ -2653,6 +3738,13 @@ bool TryReadGuestBytes(
     if (destination == nullptr || byte_count == 0) {
         return byte_count == 0;
     }
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    if (auto* job = Lsx4::Ps5Desktop::g_active_gen5_command_job)
+        if (auto read = job->Read(address, destination, byte_count)) return *read;
+#endif
+    if (byte_count >= 4096u) {
+        Lsx4::Ps5Desktop::Ps5AccountBytes(Lsx4::Ps5Desktop::Ps5Accounting::GuestReadBytes, byte_count);
+    }
     if (const auto* const snapshot =
             g_active_submit_resource_snapshot;
         snapshot != nullptr &&
@@ -2661,20 +3753,1344 @@ bool TryReadGuestBytes(
         return true;
     }
     const auto& span = g_active_guest_read_span;
-    if (span.generation != 0 &&
-        span.generation == g_runtime.mappings.Generation() &&
-        address >= span.address &&
-        byte_count <= span.byte_count &&
-        address - span.address <= span.byte_count - byte_count) {
-        std::memcpy(
-            destination, reinterpret_cast<const void*>(address),
-            byte_count);
-        return true;
+    if (span.generation != 0 && GuestCopyLeaseEnabled()) {
+        GuestMappingRegistry::BeginCopy();
+        const bool leased = span.generation == g_runtime.mappings.Generation() &&
+            address >= span.address && byte_count <= span.byte_count &&
+            address - span.address <= span.byte_count - byte_count;
+        if (leased) {
+            std::memcpy(destination, reinterpret_cast<const void*>(address), byte_count);
+        }
+        GuestMappingRegistry::EndCopy();
+        if (leased) return true;
+    }
+    if (span.generation != 0) {
+        const std::lock_guard lock{g_runtime.mutex};
+        if (span.generation == g_runtime.mappings.Generation() &&
+            address >= span.address &&
+            byte_count <= span.byte_count &&
+            address - span.address <= span.byte_count - byte_count) {
+            std::memcpy(
+                destination, reinterpret_cast<const void*>(address),
+                byte_count);
+            return true;
+        }
     }
     return CopyGuestBytes(
         address, destination, reinterpret_cast<const void*>(address),
         byte_count, LSX4_PS5_GUEST_READ);
 }
+
+
+
+
+
+
+bool TransferGpuOnlyAmmLocked(std::uint64_t address, void* bytes,
+                             std::size_t size, bool write) {
+    if (address == 0 || bytes == nullptr || size == 0 ||
+        address > UINT64_MAX - size || g_runtime.amm_physical_fd < 0) return false;
+    const auto view = std::find_if(g_runtime.amm_guest_mappings.begin(),
+        g_runtime.amm_guest_mappings.end(), [&](const auto& mapping) {
+            return mapping.guest_protection == 0 && address >= mapping.address &&
+                size <= mapping.byte_count &&
+                address - mapping.address <= mapping.byte_count - size;
+        });
+    const auto required = write ? 0x20u : 0x10u;
+    if (view == g_runtime.amm_guest_mappings.end() ||
+        (view->gpu_protection & required) == 0) return false;
+    const auto displacement = address - view->address;
+    if (view->direct_offset > UINT64_MAX - displacement) return false;
+    const auto offset = view->direct_offset + displacement;
+    if (offset > Ps5DirectMemorySize || size > Ps5DirectMemorySize - offset) return false;
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    if (write && !g_ps5_immutable_pages.ExposePhysical(offset, size)) return false;
+#endif
+    std::size_t completed{};
+    while (completed < size) {
+        const auto count = std::min(size - completed,
+            static_cast<std::size_t>(std::numeric_limits<ssize_t>::max()));
+        const auto transferred = write
+            ? pwrite(g_runtime.amm_physical_fd, static_cast<const std::uint8_t*>(bytes) + completed,
+                     count, static_cast<off_t>(offset + completed))
+            : pread(g_runtime.amm_physical_fd, static_cast<std::uint8_t*>(bytes) + completed,
+                    count, static_cast<off_t>(offset + completed));
+        if (transferred < 0 && errno == EINTR) continue;
+        if (transferred <= 0 || static_cast<std::size_t>(transferred) > count) return false;
+        completed += static_cast<std::size_t>(transferred);
+    }
+    return true;
+}
+
+
+
+
+bool Ps5DirectClearDiagnosticPreserved() {
+#if defined(__ANDROID__)
+    static const bool compare = [] {
+        auto* file = std::fopen("/data/user/0/app.lsx4.android/files/lsx4-home/diag-ps5-direct-clear-compare", "rb");
+        if (!file) return false;
+        std::fclose(file); return true;
+    }();
+    if (compare) {
+        auto* file = std::fopen("/data/user/0/app.lsx4.android/files/lsx4-home/diag-ps5-preserve-direct-clear", "rb");
+        if (!file) return false;
+        std::fclose(file); return true;
+    }
+#endif
+    return false;
+}
+
+bool Ps5GpuCopyLeaseSelected(const bool legacy_enabled) {
+#ifdef __ANDROID__
+    return legacy_enabled || Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+        "diag-ps5-gpu-copy-lease-scoped");
+#else
+    return legacy_enabled;
+#endif
+}
+
+class GpuGuestMemoryContext {
+public:
+    GpuGuestMemoryContext() {
+        const std::lock_guard lock{g_runtime.mutex};
+        if (!g_runtime.shutdown_requested.load(std::memory_order_acquire)) {
+            admitted_generation_ = g_runtime.mappings.Generation();
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+            if (const auto submitted = Lsx4::Ps5Desktop::Gen5CommandAdmissionGeneration())
+                admitted_generation_ = std::min(admitted_generation_, submitted);
+#endif
+            ++g_runtime.active_gpu_memory_contexts;
+        }
+    }
+
+    ~GpuGuestMemoryContext() {
+        if (admitted_generation_ != 0u) {
+            const std::lock_guard lock{g_runtime.mutex};
+            --g_runtime.active_gpu_memory_contexts;
+        }
+    }
+    GpuGuestMemoryContext(const GpuGuestMemoryContext&) = delete;
+    GpuGuestMemoryContext& operator=(const GpuGuestMemoryContext&) = delete;
+
+
+
+
+    static bool ReadDword(void* opaque, std::uint64_t address, std::uint32_t* output) {
+        if (output == nullptr) return false;
+        std::uint32_t next{};
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+        if (const auto read = ReadShaderEpochWord(opaque, address, &next)) {
+            if (!*read) return false;
+            *output = next;
+            return true;
+        }
+#endif
+        if (!Read(opaque, address, &next, sizeof(next))) return false;
+        *output = next;
+        return true;
+    }
+
+    static bool Read(void* opaque, std::uint64_t address, void* output, std::size_t size) {
+        if (opaque == nullptr || output == nullptr || size == 0u) return size == 0u && opaque != nullptr;
+        const bool lease_copy = size >= 4096u && CopyLeaseEnabled();
+        auto& context = *static_cast<GpuGuestMemoryContext*>(opaque);
+        const std::lock_guard copy_lock{copy_mutex_};
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+        const bool cached_read = CachedHostReadSelected();
+        if (cached_read && ReadCachedHost(context, address, output, size)) return true;
+#endif
+        std::unique_lock lock{g_runtime.mutex};
+        const auto* mapping = g_runtime.mappings.Find(address, size, LSX4_PS5_GUEST_READ);
+        if (mapping == nullptr) {
+            const auto* gpu_mapping = g_runtime.mappings.Find(address, size, 0u);
+            return context.Owns(gpu_mapping) && gpu_mapping->protection == 0u &&
+                TransferGpuOnlyAmmLocked(address, output, size, false);
+        }
+        if (!context.Owns(mapping)) return false;
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+
+
+        if (cached_read) (void)CacheGuestAccessLocked(address, size, LSX4_PS5_GUEST_READ);
+#endif
+        const CopyLease lease{lock, lease_copy};
+        if (g_active_submit_resource_snapshot != nullptr &&
+            g_active_submit_resource_snapshot->ReadCaptured(address, output, size)) return true;
+        std::memcpy(output, reinterpret_cast<const void*>(address), size);
+        return true;
+    }
+
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    class ShaderReadEpoch {
+    public:
+        GpuGuestMemoryContext& context;
+        std::unique_lock<std::mutex> copy{copy_mutex_, std::defer_lock};
+        std::unique_lock<std::mutex> runtime{g_runtime.mutex, std::defer_lock};
+        std::size_t words{};
+        bool active{};
+        explicit ShaderReadEpoch(GpuGuestMemoryContext& owner) : context{owner} {}
+        ~ShaderReadEpoch() { Finish(); }
+        ShaderReadEpoch(const ShaderReadEpoch&) = delete;
+        ShaderReadEpoch& operator=(const ShaderReadEpoch&) = delete;
+        static bool Begin(void* opaque) {
+            if (!opaque || active_shader_read_epoch_) return false;
+            auto& epoch = *static_cast<ShaderReadEpoch*>(opaque);
+            if (epoch.active) return false;
+            if (!epoch.context.admitted_generation_ ||
+                g_runtime.shutdown_requested.load(std::memory_order_acquire)) return false;
+            epoch.words = 0; epoch.active = true; active_shader_read_epoch_ = &epoch;
+            return true;
+        }
+        static void End(void* opaque) {
+            if (opaque) static_cast<ShaderReadEpoch*>(opaque)->Finish();
+        }
+        void Finish(bool cutoff = false) {
+            if (!active) return;
+            active_shader_read_epoch_ = nullptr; active = false;
+            if (runtime.owns_lock()) runtime.unlock();
+            if (copy.owns_lock()) copy.unlock();
+            if (!words) return;
+            static std::atomic<std::uint64_t> groups{}, total_words{}, cutoffs{};
+            const auto word_count = total_words.fetch_add(words, std::memory_order_relaxed) + words;
+            const auto cutoff_count = cutoffs.fetch_add(cutoff ? 1u : 0u, std::memory_order_relaxed) + (cutoff ? 1u : 0u);
+            const auto count = groups.fetch_add(1u, std::memory_order_relaxed) + 1u;
+            if (count == 1u || count % 4096u == 0u)
+                __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GFX",
+                    "shader-read-epoch groups=%llu words=%llu cutoffs=%llu exact-word-admission=1",
+                    static_cast<unsigned long long>(count), static_cast<unsigned long long>(word_count),
+                    static_cast<unsigned long long>(cutoff_count));
+        }
+    };
+    static inline thread_local ShaderReadEpoch* active_shader_read_epoch_{};
+
+    static std::optional<bool> ReadShaderEpochWord(void* opaque, std::uint64_t address,
+                                                  std::uint32_t* output) {
+        auto* epoch = active_shader_read_epoch_;
+        if (!epoch) return std::nullopt;
+
+
+        if (opaque != &epoch->context || epoch->words >= 64u) {
+            epoch->Finish(true); return std::nullopt;
+        }
+        if (!output || !address || address > UINT64_MAX - sizeof(std::uint32_t)) return false;
+        if (!epoch->runtime.owns_lock() && CachedHostReadSelected()) {
+            const std::lock_guard copy_lock{copy_mutex_};
+            if (ReadCachedHost(epoch->context, address, output, sizeof(std::uint32_t))) {
+                ++epoch->words;
+                return true;
+            }
+        }
+        if (!epoch->runtime.owns_lock()) { epoch->copy.lock(); epoch->runtime.lock(); }
+        const auto* mapping = g_runtime.mappings.Find(address, sizeof(std::uint32_t), LSX4_PS5_GUEST_READ);
+        if (!mapping) {
+            const auto* gpu_mapping = g_runtime.mappings.Find(address, sizeof(std::uint32_t), 0u);
+            if (!epoch->context.Owns(gpu_mapping) || gpu_mapping->protection != 0u ||
+                !TransferGpuOnlyAmmLocked(address, output, sizeof(std::uint32_t), false)) return false;
+        } else {
+            if (!epoch->context.Owns(mapping)) return false;
+            if (CachedHostReadSelected())
+                (void)CacheGuestAccessLocked(address, sizeof(std::uint32_t), LSX4_PS5_GUEST_READ);
+            if (!g_active_submit_resource_snapshot ||
+                !g_active_submit_resource_snapshot->ReadCaptured(address, output, sizeof(std::uint32_t)))
+                std::memcpy(output, reinterpret_cast<const void*>(address), sizeof(std::uint32_t));
+        }
+        ++epoch->words;
+        return true;
+    }
+
+    static bool ShaderDependencyBatchSelected() {
+        PollInitialInputWatchGate();
+        static std::atomic<int> selected{-1};
+        auto value = selected.load(std::memory_order_acquire);
+        if (value < 0 && g_ps5_marker_title_ready.load(std::memory_order_acquire)) {
+            value = Ps5ReferenceFlowTitle() &&
+                Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+                    "diag-ps5-resident-attachment-flow-scoped") ? 1 : 0;
+            selected.store(value, std::memory_order_release);
+        }
+        return value == 1;
+    }
+
+    static bool FreshUploadFlowSelected() {
+        static std::atomic<int> selected{-1};
+        auto value = selected.load(std::memory_order_acquire);
+        if (value < 0 && g_ps5_marker_title_ready.load(std::memory_order_acquire)) {
+            value = ShaderDependencyBatchSelected() &&
+                Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+                    "diag-ps5-fresh-gpu-input-scoped") ? 1 : 0;
+            selected.store(value, std::memory_order_release);
+        }
+        return value == 1;
+    }
+
+    static void PollInitialInputWatchGate() {
+        if (!g_ps5_immutable_pages.InitialArmingWasDeferred()) return;
+
+
+        static thread_local std::uint32_t polls{};
+        if ((++polls & 1023u) != 0u) return;
+        if (g_ps5_immutable_pages.InitialArmingAllowed()) {
+            if ((polls & 16383u) != 0u) return;
+            const auto& s = g_ps5_immutable_pages.stats;
+            const auto& r = g_ps5_immutable_pages.region_stats;
+            __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GFX",
+                "initial-input-watch state armed=%llu invalidated=%llu faults=%llu excluded=%llu refused-excluded=%llu refused-dirty=%llu refused-execute=%llu refused-protection=%llu refused-unmapped=%llu compared=%llu skipped=%llu clean-hits=%llu",
+                static_cast<unsigned long long>(s.armed_pages.load()),
+                static_cast<unsigned long long>(s.invalidated_pages.load()),
+                static_cast<unsigned long long>(s.faults.load()),
+                static_cast<unsigned long long>(s.initial_exclusions.load()),
+                static_cast<unsigned long long>(s.refused_excluded.load()),
+                static_cast<unsigned long long>(s.refused_dirty.load()),
+                static_cast<unsigned long long>(s.refused_execute.load()),
+                static_cast<unsigned long long>(s.refused_protection.load()),
+                static_cast<unsigned long long>(s.refused_unmapped.load()),
+                static_cast<unsigned long long>(r.compared_bytes.load()),
+                static_cast<unsigned long long>(r.skipped_bytes.load()),
+                static_cast<unsigned long long>(r.clean_epoch_hits.load()));
+            __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GFX",
+                "initial-input-watch origins unknown=%llu retired-map=%llu gpu-output=%llu physical-write=%llu fex-borrow=%llu fex-stack=%llu",
+                static_cast<unsigned long long>(s.exclusion_origins[0].load()),
+                static_cast<unsigned long long>(s.exclusion_origins[1].load()),
+                static_cast<unsigned long long>(s.exclusion_origins[2].load()),
+                static_cast<unsigned long long>(s.exclusion_origins[3].load()),
+                static_cast<unsigned long long>(s.exclusion_origins[4].load()),
+                static_cast<unsigned long long>(s.exclusion_origins[5].load()));
+            return;
+        }
+        if (!Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+                "diag-ps5-input-watch-begin-scoped")) return;
+        g_ps5_immutable_pages.AllowInitialArming();
+        __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GFX",
+            "initial-input-watch opened=1 armed=%llu invalidated=%llu compared=%llu skipped=%llu rearm=0",
+            static_cast<unsigned long long>(g_ps5_immutable_pages.stats.armed_pages.load()),
+            static_cast<unsigned long long>(g_ps5_immutable_pages.stats.invalidated_pages.load()),
+            static_cast<unsigned long long>(g_ps5_immutable_pages.region_stats.compared_bytes.load()),
+            static_cast<unsigned long long>(g_ps5_immutable_pages.region_stats.skipped_bytes.load()));
+    }
+
+    static bool SparseShaderLookupSelected() {
+        static std::atomic<int> selected{-1};
+        auto value = selected.load(std::memory_order_acquire);
+        if (value < 0 && g_ps5_marker_title_ready.load(std::memory_order_acquire)) {
+            value = ShaderDependencyBatchSelected() &&
+                Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+                    "diag-ps5-sparse-shader-lookup-scoped") ? 1 : 0;
+            selected.store(value, std::memory_order_release);
+        }
+        return value == 1;
+    }
+
+    static bool ClockHleDispatchSelected() {
+        static std::atomic<int> selected{-1};
+        auto value = selected.load(std::memory_order_acquire);
+        if (value < 0 && g_ps5_marker_title_ready.load(std::memory_order_acquire)) {
+            value = ThreadHleDispatchSelected() &&
+                Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+                    "diag-ps5-direct-clock-hle-scoped") ? 1 : 0;
+            selected.store(value, std::memory_order_release);
+        }
+        return value == 1;
+    }
+
+    static bool ImmutableShaderArtifactsSelected() {
+        static std::atomic<int> selected{-1};
+        auto value = selected.load(std::memory_order_acquire);
+        if (value < 0 && g_ps5_marker_title_ready.load(std::memory_order_acquire)) {
+            value = ShaderDependencyBatchSelected() &&
+                Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+                    "diag-ps5-immutable-shader-artifacts-scoped") ? 1 : 0;
+            selected.store(value,std::memory_order_release);
+        }
+        return value == 1;
+    }
+
+    static bool AgcHleDispatchSelected() {
+        static std::atomic<int> selected{-1};
+        auto value = selected.load(std::memory_order_acquire);
+        if (value < 0 && g_ps5_marker_title_ready.load(std::memory_order_acquire)) {
+            value = ThreadHleDispatchSelected() &&
+                Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+                    "diag-ps5-direct-agc-hle-scoped") ? 1 : 0;
+            selected.store(value, std::memory_order_release);
+        }
+        return value == 1;
+    }
+
+    static bool ThreadHleDispatchSelected() {
+        static std::atomic<int> selected{-1};
+        auto value = selected.load(std::memory_order_acquire);
+        if (value < 0 && g_ps5_marker_title_ready.load(std::memory_order_acquire)) {
+            value = ShaderDependencyBatchSelected() &&
+                Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+                    "diag-ps5-direct-thread-hle-scoped") ? 1 : 0;
+            selected.store(value, std::memory_order_release);
+        }
+        return value == 1;
+    }
+
+    static bool SynchronousInputWatchSelected() {
+        static std::atomic<int> selected{-1};
+        auto value = selected.load(std::memory_order_acquire);
+        if (value < 0 && g_ps5_marker_title_ready.load(std::memory_order_acquire)) {
+            value = ShaderDependencyBatchSelected() &&
+                Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+                    "diag-ps5-synchronous-input-watch-scoped") ? 1 : 0;
+            selected.store(value, std::memory_order_release);
+        }
+        return value == 1;
+    }
+
+    static bool ReadDwords(void* opaque, const std::uint64_t* addresses,
+                           std::uint32_t* output, std::size_t count) {
+        if (!opaque || !addresses || !output || !count ||
+            count > Lsx4::Ps5Desktop::ShaderCompileDependencies::MaxBatchWords) return false;
+        auto& context = *static_cast<GpuGuestMemoryContext*>(opaque);
+        std::array<bool, Lsx4::Ps5Desktop::ShaderCompileDependencies::MaxBatchWords> gpu_only{};
+        const std::lock_guard copy_lock{copy_mutex_};
+        const std::lock_guard lock{g_runtime.mutex};
+
+
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto address = addresses[i];
+            if (!address || address > UINT64_MAX - sizeof(std::uint32_t)) return false;
+            const auto* mapping = g_runtime.mappings.Find(address, sizeof(std::uint32_t), LSX4_PS5_GUEST_READ);
+            if (mapping) {
+                if (!context.Owns(mapping)) return false;
+            } else {
+                const auto* gpu_mapping = g_runtime.mappings.Find(address, sizeof(std::uint32_t), 0u);
+                if (!context.Owns(gpu_mapping) || gpu_mapping->protection != 0u) return false;
+                gpu_only[i] = true;
+            }
+        }
+        for (std::size_t i = 0; i < count; ++i) {
+            if (gpu_only[i]) {
+                if (!TransferGpuOnlyAmmLocked(addresses[i], output + i, sizeof(std::uint32_t), false))
+                    return false;
+            } else if (!g_active_submit_resource_snapshot ||
+                       !g_active_submit_resource_snapshot->ReadCaptured(addresses[i], output + i,
+                                                                        sizeof(std::uint32_t))) {
+                std::memcpy(output + i, reinterpret_cast<const void*>(addresses[i]), sizeof(std::uint32_t));
+            }
+        }
+        static std::atomic<std::uint64_t> batches{}, words{};
+        const auto total_words = words.fetch_add(count, std::memory_order_relaxed) + count;
+        const auto total_batches = batches.fetch_add(1u, std::memory_order_relaxed) + 1u;
+        if (total_batches == 1u || total_batches % 16384u == 0u)
+            __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GFX",
+                "shader-dependency-batch batches=%llu words=%llu exact-word-admission=1",
+                static_cast<unsigned long long>(total_batches), static_cast<unsigned long long>(total_words));
+        return true;
+    }
+
+    static bool ProtectedOutputSnapshotOverlap(std::uint64_t address, std::size_t bytes) {
+        using M = Lsx4::Ps5Desktop::Gen5PrivateOutputMappings;
+        if (const auto* job = Lsx4::Ps5Desktop::g_active_gen5_command_job;
+                job && M::Overlap(address, bytes, job->address, job->Bytes())) return true;
+        if (g_active_submit_resource_snapshot)
+            for (const auto& range : g_active_submit_resource_snapshot->ranges)
+                if (M::Overlap(address, bytes, range.address, range.bytes.size())) return true;
+        return false;
+    }
+    static Lsx4::Ps5Desktop::Gen5DeferOutputResult DeferRetiredOutput(void* opaque,
+            std::uint64_t address, std::shared_ptr<const Lsx4::Ps5Desktop::Gen5CanonicalImageUpdate> plan,
+            std::span<const std::uint8_t> linear, Lsx4::Ps5Desktop::Gen5ProtectedOutputTicket& output) {
+        using namespace Lsx4::Ps5Desktop;
+        output = {};
+        if (!opaque || !plan || !g_ps5_outputs_started.load(std::memory_order_acquire))
+            return Gen5DeferOutputResult::Fallback;
+        const auto bytes = plan->Geometry().guest_bytes;
+        auto& context = *static_cast<GpuGuestMemoryContext*>(opaque);
+        const std::lock_guard copy_lock{copy_mutex_};
+        const std::lock_guard lock{g_runtime.mutex};
+        if (g_ps5_gpu_outputs.Failed()) return Gen5DeferOutputResult::Fatal;
+        if (!g_ps5_outputs_admit || ProtectedOutputSnapshotOverlap(address, bytes))
+            return Gen5DeferOutputResult::Fallback;
+        const auto* registered = g_runtime.mappings.Find(address, bytes, 3u);
+        if (!context.Owns(registered) || registered->protection != 3u)
+            return Gen5DeferOutputResult::Fallback;
+        const auto mapping = g_ps5_output_mappings.Find(address, bytes, registered->owner_token);
+        if (!mapping) return Gen5DeferOutputResult::Fallback;
+
+
+
+        if (!g_ps5_immutable_pages.RelinquishVirtual(address, bytes))
+            return Gen5DeferOutputResult::Fatal;
+
+
+        const Gen5GpuOutputAuthority::Range range{address, bytes,
+            address - mapping->view.address, mapping->view.physical_owner};
+        const auto receipt = Gen5ProtectedCanonicalIo::AdmitPrivate(g_ps5_output_io, range, mapping);
+        using Job = Gen5RetiredOutputJob<Ps5OutputCoordinator, Gen5ProtectedCanonicalIo::Receipt>;
+        const auto job = Job::Capture(true, std::move(plan), receipt, linear);
+        if (!job) return Gen5DeferOutputResult::Fallback;
+        const auto ticket = g_ps5_gpu_outputs.Prepare(range, {&mapping->view, 1}, HostPageSize(), job);
+        if (!ticket) return g_ps5_gpu_outputs.Failed()
+            ? Gen5DeferOutputResult::Fatal : Gen5DeferOutputResult::Fallback;
+        output = {ticket.gate, ticket.version, address, bytes, registered->owner_token};
+        return Gen5DeferOutputResult::Protected;
+    }
+    static Lsx4::Ps5Desktop::Gen5DeferOutputResult DeferGpuOutput(void* opaque,
+            std::uint64_t address, std::shared_ptr<const Lsx4::Ps5Desktop::Gen5CanonicalImageUpdate> plan,
+            std::shared_ptr<Lsx4::Ps5Desktop::Gen5DeferredOutputSource> source,
+            Lsx4::Ps5Desktop::Gen5ProtectedOutputTicket& output) {
+        using namespace Lsx4::Ps5Desktop;
+        output = {};
+        if (!opaque || !plan || !source || !g_ps5_outputs_started.load(std::memory_order_acquire))
+            return Gen5DeferOutputResult::Fallback;
+        const auto bytes = plan->Geometry().guest_bytes;
+        auto& context = *static_cast<GpuGuestMemoryContext*>(opaque);
+        const std::lock_guard copy_lock{copy_mutex_};
+        const std::lock_guard lock{g_runtime.mutex};
+        if (g_ps5_gpu_outputs.Failed()) return Gen5DeferOutputResult::Fatal;
+        if (!g_ps5_outputs_admit || ProtectedOutputSnapshotOverlap(address, bytes))
+            return Gen5DeferOutputResult::Fallback;
+        const auto* registered = g_runtime.mappings.Find(address, bytes, 3u);
+        if (!context.Owns(registered) || registered->protection != 3u)
+            return Gen5DeferOutputResult::Fallback;
+        const auto mapping = g_ps5_output_mappings.Find(address, bytes, registered->owner_token);
+        if (!mapping) return Gen5DeferOutputResult::Fallback;
+        if (!g_ps5_immutable_pages.RelinquishVirtual(address, bytes)) return Gen5DeferOutputResult::Fatal;
+        const Gen5GpuOutputAuthority::Range range{address, bytes,
+            address - mapping->view.address, mapping->view.physical_owner};
+        const auto receipt = Gen5ProtectedCanonicalIo::AdmitPrivate(g_ps5_output_io, range, mapping);
+        using Job = Gen5DeferredOutputJob<Ps5OutputCoordinator, Gen5ProtectedCanonicalIo::Receipt>;
+        const auto job = Job::Create(true, std::move(plan), receipt, std::move(source));
+        if (!job) return Gen5DeferOutputResult::Fallback;
+        const auto ticket = g_ps5_gpu_outputs.Prepare(range, {&mapping->view, 1}, HostPageSize(), job);
+        if (!ticket) return g_ps5_gpu_outputs.Failed() ? Gen5DeferOutputResult::Fatal : Gen5DeferOutputResult::Fallback;
+        output = {ticket.gate, ticket.version, address, bytes, registered->owner_token};
+        return Gen5DeferOutputResult::Protected;
+    }
+    static Lsx4::Ps5Desktop::Gen5ImageCreditReliefResult RelieveImageCreditPressure(void* opaque) {
+        using Result=Lsx4::Ps5Desktop::Gen5ImageCreditReliefResult;
+        if(!opaque || !g_ps5_outputs_started.load(std::memory_order_acquire))return Result::NoWork;
+        auto& context=*static_cast<GpuGuestMemoryContext*>(opaque);
+        const std::lock_guard copy_lock{copy_mutex_};
+        const std::lock_guard lock{g_runtime.mutex};
+        if(g_ps5_gpu_outputs.Failed())return Result::Failed;
+        if(!g_ps5_outputs_admit || !context.admitted_generation_ ||
+                g_runtime.shutdown_requested.load(std::memory_order_acquire))return Result::NoWork;
+        const auto result=g_ps5_gpu_outputs.PublishOldestRetainedForImagePressure();
+        using Native=Ps5OutputCoordinator::ImagePressureResult;
+        return result==Native::Failed?Result::Failed:result==Native::Published?Result::Published:Result::NoWork;
+    }
+    static bool CapturePrivateProducer(void* opaque, std::uint64_t address,
+            std::span<std::uint8_t> initial,
+            Lsx4::Ps5Desktop::Gen5PrivateOutputMappings::ProducerReceipt& output) {
+        output = {};
+        const auto refuse = [address, bytes=initial.size()](unsigned reason, unsigned rights=0u) {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+            static std::array<std::atomic<unsigned>,5> seen{};
+            if (reason < seen.size() && seen[reason].fetch_add(1u,std::memory_order_relaxed)<4u)
+                __android_log_print(ANDROID_LOG_INFO,"LSX4-PS5-GFX",
+                    "private-producer refusal reason=%u address=%llx bytes=%zu rights=%u",
+                    reason,(unsigned long long)address,bytes,rights);
+#endif
+            return false;
+        };
+        if (!opaque || !initial.data() || initial.empty() ||
+                !g_ps5_outputs_started.load(std::memory_order_acquire)) return refuse(1u);
+        auto& context = *static_cast<GpuGuestMemoryContext*>(opaque);
+        const std::lock_guard copy_lock{copy_mutex_};
+        const std::lock_guard lock{g_runtime.mutex};
+        if (!g_ps5_outputs_admit || g_ps5_gpu_outputs.Failed() ||
+                ProtectedOutputSnapshotOverlap(address, initial.size())) return refuse(2u);
+        const auto* registered = g_runtime.mappings.Find(address, initial.size(), 3u);
+        if (!context.Owns(registered) || registered->protection != 3u) return refuse(3u,registered ? registered->protection : 0u);
+        auto receipt = g_ps5_output_mappings.CaptureProducer(
+            address, initial.size(), registered->owner_token, HostPageSize());
+        if (!receipt) return refuse(4u,registered->protection);
+
+
+
+#if defined(__ANDROID__)
+        {
+
+            static std::uint64_t calls{}, pages{}, slow_pages{}, total_ns{}, max_ns{};
+            const auto now = [] { timespec t{}; clock_gettime(CLOCK_MONOTONIC, &t);
+                return std::uint64_t(t.tv_sec) * 1000000000u + std::uint64_t(t.tv_nsec); };
+            const std::size_t page = 4096u;
+            for (std::size_t offset = 0; offset < initial.size(); offset += page) {
+                const auto chunk = std::min(page, initial.size() - offset);
+                const auto t0 = now();
+                std::memcpy(initial.data() + offset, reinterpret_cast<const void*>(address + offset), chunk);
+                const auto dt = now() - t0;
+                ++pages; total_ns += dt; if (dt > 20000u) ++slow_pages; if (dt > max_ns) max_ns = dt;
+            }
+            if (++calls % 256u == 0u) {
+                __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GFX",
+                    "claude-capture-pages calls=256 pages=%llu slow>20us=%llu total-ms=%llu max-us=%llu bytes=%zu",
+                    (unsigned long long)pages, (unsigned long long)slow_pages,
+                    (unsigned long long)(total_ns / 1000000u), (unsigned long long)(max_ns / 1000u), initial.size());
+                pages = slow_pages = total_ns = max_ns = 0;
+            }
+        }
+#else
+        std::memcpy(initial.data(), reinterpret_cast<const void*>(address), initial.size());
+#endif
+        output = std::move(receipt);
+        return true;
+    }
+    static bool CaptureOverwriteProducer(void* opaque, std::uint64_t address,
+            std::size_t bytes,
+            Lsx4::Ps5Desktop::Gen5PrivateOutputMappings::ProducerReceipt& output) {
+        output = {};
+        if (!opaque || !bytes || !g_ps5_outputs_started.load(std::memory_order_acquire)) return false;
+        auto& context = *static_cast<GpuGuestMemoryContext*>(opaque);
+        const std::lock_guard copy_lock{copy_mutex_};
+        const std::lock_guard lock{g_runtime.mutex};
+        if (!g_ps5_outputs_admit || g_ps5_gpu_outputs.Failed() ||
+                ProtectedOutputSnapshotOverlap(address, bytes)) return false;
+        const auto* registered = g_runtime.mappings.Find(address, bytes, 3u);
+        if (!context.Owns(registered) || registered->protection != 3u) return false;
+
+
+
+
+        output = g_ps5_output_mappings.CaptureProducer(
+            address, bytes, registered->owner_token, HostPageSize());
+        return bool(output);
+    }
+    static bool ComparePrivateProducer(void* opaque, std::uint64_t address,
+            std::span<const std::uint8_t> expected,
+            Lsx4::Ps5Desktop::Gen5PrivateOutputMappings::ProducerReceipt& output) {
+        output = {};
+        if (!opaque || !expected.data() || expected.empty() ||
+                !g_ps5_outputs_started.load(std::memory_order_acquire)) return false;
+        auto& context = *static_cast<GpuGuestMemoryContext*>(opaque);
+        const std::lock_guard copy_lock{copy_mutex_};
+        const std::lock_guard lock{g_runtime.mutex};
+        if (!g_ps5_outputs_admit || g_ps5_gpu_outputs.Failed() ||
+                ProtectedOutputSnapshotOverlap(address, expected.size())) return false;
+        const auto* registered = g_runtime.mappings.Find(address, expected.size(), 3u);
+        if (!context.Owns(registered) || registered->protection != 3u) return false;
+        auto receipt = g_ps5_output_mappings.CaptureProducer(
+            address, expected.size(), registered->owner_token, HostPageSize());
+        if (!receipt) return false;
+
+
+
+        if (std::memcmp(reinterpret_cast<const void*>(address), expected.data(), expected.size())) return false;
+        output = std::move(receipt);
+        return true;
+    }
+    static bool InheritPrivateProducer(void* opaque,
+            const Lsx4::Ps5Desktop::Gen5ProtectedOutputTicket& input,
+            Lsx4::Ps5Desktop::Gen5PrivateOutputMappings::ProducerReceipt& output) {
+        using namespace Lsx4::Ps5Desktop;
+        output = {};
+        if (!opaque || !input || !g_ps5_outputs_started.load(std::memory_order_acquire)) return false;
+        auto& context = *static_cast<GpuGuestMemoryContext*>(opaque);
+        const std::lock_guard copy_lock{copy_mutex_};
+        const std::lock_guard lock{g_runtime.mutex};
+        const auto* registered = g_runtime.mappings.Find(input.address, input.bytes, 3u);
+        if (!g_ps5_outputs_admit || g_ps5_gpu_outputs.Failed() ||
+                !context.Owns(registered) || registered->protection != 3u ||
+                registered->owner_token != input.mapping_owner ||
+                ProtectedOutputSnapshotOverlap(input.address, input.bytes) ||
+                !g_ps5_gpu_outputs.AwaitGpuVersionCurrent({
+                    const_cast<Gen5GpuOutputAuthority*>(static_cast<const Gen5GpuOutputAuthority*>(input.gate)),
+                    input.version})) return false;
+        output = g_ps5_output_mappings.CaptureProtectedProducer(input, HostPageSize());
+        return bool(output);
+    }
+    static Lsx4::Ps5Desktop::Gen5DeferOutputResult CommitQueuedOutputs(void* opaque,
+            std::span<const Lsx4::Ps5Desktop::Gen5QueuedOutputRequest> requests,
+            std::span<Lsx4::Ps5Desktop::Gen5ProtectedOutputTicket> outputs) {
+        using namespace Lsx4::Ps5Desktop;
+        const auto fatal = [](unsigned reason, std::size_t index = 0u) {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+            static std::atomic<unsigned> logged{};
+            if (logged.fetch_add(1u, std::memory_order_relaxed) < 8u)
+                __android_log_print(ANDROID_LOG_ERROR, "LSX4-PS5-GFX",
+                    "queued-commit fatal reason=%u index=%zu", reason, index);
+#endif
+            return Gen5DeferOutputResult::Fatal;
+        };
+        const auto refuse = [](const unsigned reason) {
+
+            g_gen5_queued_commit_refusals[reason].fetch_add(1u, std::memory_order_relaxed);
+            return Gen5DeferOutputResult::Fallback;
+        };
+        std::fill(outputs.begin(), outputs.end(), Gen5ProtectedOutputTicket{});
+        if (!opaque || requests.empty() || requests.size() > Gen5MaxQueuedOutputs || outputs.size() != requests.size() ||
+                !g_ps5_outputs_started.load(std::memory_order_acquire)) return refuse(0u);
+        auto& context = *static_cast<GpuGuestMemoryContext*>(opaque);
+        const std::lock_guard copy_lock{copy_mutex_};
+        const std::lock_guard lock{g_runtime.mutex};
+        if (g_ps5_gpu_outputs.Failed() || !g_ps5_outputs_admit) return fatal(1u);
+        using Job = Gen5QueuedOutputJob<Ps5OutputCoordinator, Gen5ProtectedCanonicalIo::Receipt>;
+        std::array<std::shared_ptr<Job>, Gen5MaxQueuedOutputs> jobs;
+        std::array<std::shared_ptr<const Gen5ProtectedCanonicalIo::Receipt>, Gen5MaxQueuedOutputs> canonical;
+        std::array<Gen5PrivateOutputMappings::Pin, Gen5MaxQueuedOutputs> mappings;
+        const auto available = g_ps5_gpu_outputs.AvailableBytesForBatch();
+        std::size_t required{};
+        bool budget_fits = true;
+        for (std::size_t i = 0; i < requests.size(); ++i) {
+            const auto& r = requests[i];
+            if (!r.producer || !r.plan || !r.source ||
+                    r.producer.Range().bytes != r.plan->Geometry().guest_bytes)
+                return refuse(1u);
+            const auto estimate = Job::EstimateOwnedBytes(*r.plan,*r.source,g_ps5_queued_publication_workspace);
+            if (!estimate || required > available || estimate > available - required)
+                budget_fits = false;
+            else required += estimate;
+            const auto& range = r.producer.Range();
+            const auto* registered = g_runtime.mappings.Find(range.address, range.bytes, 3u);
+
+
+            if (!context.Owns(registered) || registered->protection != 3u ||
+                    !g_ps5_output_mappings.RevalidateProducer(r.producer, registered->owner_token) ||
+                    ProtectedOutputSnapshotOverlap(range.address, range.bytes))
+                return fatal(2u, i);
+            if (const auto& input = r.producer.InitialGpuTicket(); input &&
+                    !g_ps5_gpu_outputs.AwaitGpuVersionCurrent({
+                        const_cast<Gen5GpuOutputAuthority*>(static_cast<const Gen5GpuOutputAuthority*>(input.gate)),
+                        input.version})) {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+                const auto observed = g_ps5_gpu_outputs.InspectTicket({
+                    const_cast<Gen5GpuOutputAuthority*>(static_cast<const Gen5GpuOutputAuthority*>(input.gate)), input.version});
+                __android_log_print(ANDROID_LOG_ERROR, "LSX4-PS5-GFX",
+                    "queued-commit stale input=%llx bytes=%llu expected=%llu found=%u observed=%llu phase=%u",
+                    (unsigned long long)input.address, (unsigned long long)input.bytes,
+                    (unsigned long long)input.version, unsigned(observed.found),
+                    (unsigned long long)observed.version, unsigned(observed.phase));
+#endif
+                return fatal(3u, i);
+            }
+            for (std::size_t earlier = 0; earlier < i; ++earlier) {
+                const auto& other = requests[earlier].producer.Range();
+                if (Gen5PrivateOutputMappings::Overlap(range.address, range.bytes, other.address, other.bytes))
+                    return refuse(2u);
+            }
+            mappings[i] = g_ps5_output_mappings.Find(range.address, range.bytes, registered->owner_token);
+            canonical[i] = Gen5ProtectedCanonicalIo::AdmitPrivate(
+                g_ps5_output_io, range, r.producer.MetadataPin());
+            if (!canonical[i]) return refuse(3u);
+        }
+
+
+        if (!budget_fits) return refuse(4u);
+
+
+        for (std::size_t i=0; i<requests.size(); ++i) {
+            const auto& r = requests[i];
+            jobs[i] = Job::Create(r.plan, canonical[i], r.source, r.split,g_ps5_queued_publication_workspace);
+            if (!jobs[i]) return refuse(5u);
+        }
+        std::array<Ps5OutputCoordinator::BatchRequest, Gen5MaxQueuedOutputs> batch;
+        for (std::size_t i=0; i<requests.size(); ++i) {
+            const auto& producer = requests[i].producer;
+            const auto& input = producer.InitialGpuTicket();
+            batch[i] = {producer.Range(),{&mappings[i]->view,1},HostPageSize(),jobs[i],bool(input)};
+            if (g_ps5_gpu_outputs.ExactInheritedCanonicalHandoffEnabled()) {
+                batch[i].mapping_owner = producer.RegistryOwner();
+                batch[i].mapping_identity = mappings[i].get();
+                if (input) {
+                    if (input.address != producer.Range().address || input.bytes != producer.Range().bytes ||
+                            input.mapping_owner != producer.RegistryOwner()) return fatal(4u, i);
+                    batch[i].inherited = {{
+                        const_cast<Gen5GpuOutputAuthority*>(static_cast<const Gen5GpuOutputAuthority*>(input.gate)),
+                        input.version},producer.Range(),input.mapping_owner,producer.MetadataPin().get()};
+                }
+            }
+        }
+        const bool batch_ready=g_ps5_gpu_outputs.CanPrepareQueuedBatch(
+            std::span<const Ps5OutputCoordinator::BatchRequest>(batch).first(requests.size()));
+        const auto record_handoff = [] {
+            const auto counts=g_ps5_gpu_outputs.CanonicalHandoffCoverage();
+            for (std::size_t i=0;i<counts.size();++i)
+                g_gen5_canonical_handoff_coverage[i].store(counts[i],std::memory_order_relaxed);
+        };
+        record_handoff();
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+        const auto exact_handoffs = g_ps5_gpu_outputs.ExactInheritedCanonicalHandoffs();
+        static std::uint64_t logged_exact_handoffs{};
+        if (exact_handoffs && (!logged_exact_handoffs || exact_handoffs - logged_exact_handoffs >= 1024u)) {
+            logged_exact_handoffs = exact_handoffs;
+            __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GFX",
+                "exact-inherited-handoff releases=%llu disjoint-inputs=validated canonical-download=0",
+                static_cast<unsigned long long>(exact_handoffs));
+        }
+#endif
+        if (!batch_ready) {
+            const auto reason = static_cast<std::size_t>(g_ps5_gpu_outputs.LastBatchRefusal());
+            if (reason < 6) g_gen5_output_topology_coverage[reason].fetch_add(1,std::memory_order_relaxed);
+            const auto topology = g_ps5_gpu_outputs.TopologyStats();
+            g_gen5_output_topology_coverage[6].store(topology.capacity,std::memory_order_relaxed);
+            g_gen5_output_topology_coverage[7].store(topology.used,std::memory_order_relaxed);
+            g_gen5_output_topology_coverage[8].store(topology.live_jobs,std::memory_order_relaxed);
+            g_gen5_output_topology_coverage[9].store(topology.metadata_bytes,std::memory_order_relaxed);
+            g_gen5_output_topology_coverage[10].store(topology.live_job_limit,std::memory_order_relaxed);
+            if (g_ps5_gpu_outputs.Failed()) return fatal(5u);
+            return refuse(6u);
+        }
+
+
+
+        for (const auto& r : requests)
+            if (!g_ps5_immutable_pages.RelinquishVirtual(r.producer.Range().address, r.producer.Range().bytes))
+                return fatal(6u);
+        bool armed{};
+        for (std::size_t i = 0; i < requests.size(); ++i) {
+            const auto& r = requests[i];
+            const auto ticket = g_ps5_gpu_outputs.Prepare(r.producer.Range(),
+                {&mappings[i]->view, 1}, HostPageSize(), jobs[i]);
+            if (!ticket) return armed || g_ps5_gpu_outputs.Failed()
+                ? fatal(7u, i) : refuse(7u);
+            outputs[i] = {ticket.gate, ticket.version, r.producer.Range().address,
+                r.producer.Range().bytes, r.producer.RegistryOwner()};
+            armed = true;
+        }
+        record_handoff();
+        return Gen5DeferOutputResult::Protected;
+    }
+    static bool CheckPrivateRange(void* opaque, std::uint64_t address, std::size_t bytes) {
+        if (!opaque || !address || !bytes || address > UINT64_MAX - bytes ||
+                !g_ps5_outputs_started.load(std::memory_order_acquire)) return false;
+        auto& context = *static_cast<GpuGuestMemoryContext*>(opaque);
+        const std::lock_guard copy_lock{copy_mutex_};
+        const std::lock_guard lock{g_runtime.mutex};
+        if (!g_ps5_outputs_admit || g_ps5_gpu_outputs.Failed() ||
+                ProtectedOutputSnapshotOverlap(address, bytes)) return false;
+        const auto* registered = g_runtime.mappings.Find(address, bytes, 3u);
+        if (!context.Owns(registered) || registered->protection != 3u) return false;
+
+
+
+        return bool(g_ps5_output_mappings.Find(address, bytes, registered->owner_token));
+    }
+#if defined(LSX4_PS5_REFERENCE_DISJOINT_CP_WRITES)
+    static bool StorePrivateCommandPacket(void* opaque,std::uint64_t address,const void* input,
+            std::size_t bytes,std::size_t words,bool increment) {
+        if(!opaque || !input || !address || !bytes || bytes>65536u ||
+                address>UINT64_MAX-bytes || !g_ps5_outputs_started.load(std::memory_order_acquire))return false;
+        if(words) {
+            if(words>16384u || address%alignof(std::uint32_t) ||
+                    bytes!=(increment?words*sizeof(std::uint32_t):sizeof(std::uint32_t)))return false;
+        } else if((bytes!=4u && bytes!=8u) || address%bytes)return false;
+        auto& context=*static_cast<GpuGuestMemoryContext*>(opaque);
+        const std::lock_guard copy_lock{copy_mutex_};
+        const std::lock_guard lock{g_runtime.mutex};
+
+
+
+        if(!g_ps5_outputs_admit || g_ps5_gpu_outputs.Failed() ||
+                ProtectedOutputSnapshotOverlap(address,bytes))return false;
+        const auto* registered=g_runtime.mappings.Find(address,bytes,3u);
+        if(!context.Owns(registered) || registered->protection!=3u)return false;
+#if defined(LSX4_PS5_PRIVATE_CP_HOST_WRITES)
+#if defined(LSX4_PS5_UNALIASED_CP_HOST_WRITES)
+        bool single_amm_backing{};
+        if(!g_ps5_output_mappings.HasPrivateBackingForCommandWrite(
+                address,bytes,registered->owner_token)) {
+            const auto* view=g_runtime.amm_physical_fd<0?nullptr:
+                g_ps5_gpu_only_amm_pins.UniqueCpuWriteView(
+                    std::span<const AmmGuestMapping>{g_runtime.amm_guest_mappings},
+                    address,bytes,Ps5DirectMemorySize);
+
+
+            if(!view || !registered->internal || !registered->owner_token ||
+                    registered->address!=view->address ||
+                    registered->byte_count!=view->byte_count)return false;
+            single_amm_backing=true;
+        }
+#else
+        if(!g_ps5_output_mappings.HasPrivateBackingForCommandWrite(
+                address,bytes,registered->owner_token))return false;
+#endif
+#else
+        if(!g_ps5_output_mappings.Find(address,bytes,registered->owner_token))return false;
+#endif
+        if(!Lsx4::Ps5Desktop::Gen5PrepareCanonicalHostWrite(
+                g_ps5_gpu_outputs,g_ps5_immutable_pages,address,bytes))
+            throw std::runtime_error("PS5 private command packet target did not retire");
+        if(words) {
+            auto* output=reinterpret_cast<volatile std::uint32_t*>(address);
+            const auto* values=static_cast<const std::uint32_t*>(input);
+            for(std::size_t i=0;i<words;++i) { *output=values[i];if(increment)++output; }
+        } else std::memcpy(reinterpret_cast<void*>(address),input,bytes);
+#ifdef __ANDROID__
+        static std::atomic<std::uint64_t> private_writes{};
+        const auto n=private_writes.fetch_add(1u,std::memory_order_relaxed)+1u;
+        if((n&(n-1u))==0u)
+            __android_log_print(ANDROID_LOG_INFO,"LSX4-PS5-GFX",
+                "private-command-write published=%llu bytes=%zu pending-pass=kept mapping=original-private gpu-gate=original"
+#if defined(LSX4_PS5_PRIVATE_CP_HOST_WRITES)
+                " short-host-write=1 gpu-residency-admission=unchanged"
+#endif
+#if defined(LSX4_PS5_UNALIASED_CP_HOST_WRITES)
+                " single-amm-backing=%u"
+#endif
+                ,
+                static_cast<unsigned long long>(n),bytes
+#if defined(LSX4_PS5_UNALIASED_CP_HOST_WRITES)
+                ,unsigned(single_amm_backing)
+#endif
+                );
+#endif
+        return true;
+    }
+#endif
+    static std::shared_ptr<const void> AcquireGpuOnlyRange(
+            void* opaque, std::uint64_t address, std::size_t bytes) {
+        if (!opaque || !address || !bytes || address > UINT64_MAX - bytes ||
+                !g_ps5_outputs_started.load(std::memory_order_acquire)) return {};
+        auto& context = *static_cast<GpuGuestMemoryContext*>(opaque);
+        const std::lock_guard copy_lock{copy_mutex_};
+        const std::lock_guard lock{g_runtime.mutex};
+        if (!g_ps5_outputs_admit || g_ps5_gpu_outputs.Failed() ||
+                g_runtime.amm_physical_fd < 0 || ProtectedOutputSnapshotOverlap(address, bytes)) return {};
+        const auto* registered = g_runtime.mappings.Find(address, bytes, 0u);
+        if (!context.Owns(registered) || registered->protection != 0u) return {};
+        return g_ps5_gpu_only_amm_pins.Acquire(std::span<const AmmGuestMapping>{g_runtime.amm_guest_mappings},
+            address, bytes, registered->owner_token, Ps5DirectMemorySize);
+    }
+    static bool CheckProtectedOutput(void* opaque, const Lsx4::Ps5Desktop::Gen5ProtectedOutputTicket& ticket) {
+        if (!opaque || !ticket || !g_ps5_outputs_started.load(std::memory_order_acquire)) return false;
+        auto& context = *static_cast<GpuGuestMemoryContext*>(opaque);
+        const std::lock_guard lock{g_runtime.mutex};
+        const auto* registered = g_runtime.mappings.Find(ticket.address, ticket.bytes, 3u);
+        if (!context.Owns(registered) || registered->owner_token != ticket.mapping_owner ||
+                ProtectedOutputSnapshotOverlap(ticket.address, ticket.bytes)) return false;
+        return g_ps5_gpu_outputs.AwaitGpuVersionCurrent({
+            const_cast<Lsx4::Ps5Desktop::Gen5GpuOutputAuthority*>(
+                static_cast<const Lsx4::Ps5Desktop::Gen5GpuOutputAuthority*>(ticket.gate)), ticket.version});
+    }
+
+
+
+
+
+    static bool Compare(void* opaque, std::uint64_t address,
+                        std::span<const std::uint8_t> expected) {
+        const auto size = expected.size();
+        if (!opaque || !address || !expected.data() || !size ||
+            address > UINT64_MAX - size) return false;
+        const bool lease_copy = size >= 4096u && CopyLeaseEnabled();
+        auto& context = *static_cast<GpuGuestMemoryContext*>(opaque);
+        const std::lock_guard copy_lock{copy_mutex_};
+        std::unique_lock lock{g_runtime.mutex};
+        const auto* mapping = g_runtime.mappings.Find(address, size, LSX4_PS5_GUEST_READ);
+        if (!context.Owns(mapping)) return false;
+        const CopyLease lease{lock, lease_copy};
+        auto source = g_active_submit_resource_snapshot != nullptr
+            ? g_active_submit_resource_snapshot->CapturedBytes(address, size)
+            : std::span<const std::uint8_t>{};
+        if (source.empty()) source = {reinterpret_cast<const std::uint8_t*>(address), size};
+        return std::memcmp(expected.data(), source.data(), size) == 0;
+    }
+
+
+    struct ClaudeCompareStats { std::array<std::uint64_t, 6> calls, bytes; std::uint64_t n; };
+    static void ClaudeNoteCompare(unsigned route, std::size_t size) {
+        static ClaudeCompareStats claude_compare_stats{};
+        auto& st = claude_compare_stats;
+        ++st.calls[route]; st.bytes[route] += size;
+        if (++st.n % 16384u) return;
+        const auto& s = g_ps5_immutable_pages.stats;
+        const auto& r = g_ps5_immutable_pages.region_stats;
+        __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GFX",
+            "claude-compare routes(calls/MiB) snapshot=%llu/%llu regions=%llu/%llu region-fallback=%llu/%llu gpu-output=%llu/%llu plain=%llu/%llu "
+            "| regions compared=%lluMiB skipped=%lluMiB hits=%llu | armed=%llu invalidated=%llu faults=%llu excluded=%llu refused ex=%llu dirty=%llu prot=%llu unmapped=%llu "
+            "| origins unk=%llu retired=%llu gpu=%llu phys=%llu fexb=%llu fexs=%llu",
+            (unsigned long long)st.calls[0], (unsigned long long)(st.bytes[0] >> 20),
+            (unsigned long long)st.calls[1], (unsigned long long)(st.bytes[1] >> 20),
+            (unsigned long long)st.calls[2], (unsigned long long)(st.bytes[2] >> 20),
+            (unsigned long long)st.calls[3], (unsigned long long)(st.bytes[3] >> 20),
+            (unsigned long long)st.calls[4], (unsigned long long)(st.bytes[4] >> 20),
+            (unsigned long long)(r.compared_bytes.load() >> 20), (unsigned long long)(r.skipped_bytes.load() >> 20),
+            (unsigned long long)r.hits.load(),
+            (unsigned long long)s.armed_pages.load(), (unsigned long long)s.invalidated_pages.load(),
+            (unsigned long long)s.faults.load(), (unsigned long long)s.initial_exclusions.load(),
+            (unsigned long long)s.refused_excluded.load(), (unsigned long long)s.refused_dirty.load(),
+            (unsigned long long)s.refused_protection.load(), (unsigned long long)s.refused_unmapped.load(),
+            (unsigned long long)s.exclusion_origins[0].load(), (unsigned long long)s.exclusion_origins[1].load(),
+            (unsigned long long)s.exclusion_origins[2].load(), (unsigned long long)s.exclusion_origins[3].load(),
+            (unsigned long long)s.exclusion_origins[4].load(), (unsigned long long)s.exclusion_origins[5].load());
+        st = {};
+    }
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    template<bool FreshUpload = false>
+#endif
+    static bool CompareRetained(void* opaque, std::uint64_t address,
+            std::span<const std::uint8_t> expected,
+            Lsx4::Ps5Desktop::Gen5MemoryContentProof& proof) {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+        const bool fresh_upload = FreshUpload && FreshUploadFlowSelected();
+#endif
+        if (!g_ps5_immutable_pages.Enabled()) {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+            if (fresh_upload) return false;
+#endif
+            return Compare(opaque, address, expected);
+        }
+        const auto size = expected.size();
+        if (!opaque || !address || !expected.data() || !size || address > UINT64_MAX - size) return false;
+        auto& context = *static_cast<GpuGuestMemoryContext*>(opaque);
+#if defined(__ANDROID__) && defined(LSX4_PS5_LOCK_STAGE_DIAGNOSTIC)
+        Lsx4::Ps5Desktop::Ps5StageScope copy_admission{Lsx4::Ps5Desktop::Ps5StageKey::GpuCopyAdmission};
+#endif
+        const std::lock_guard copy_lock{copy_mutex_};
+#if defined(__ANDROID__) && defined(LSX4_PS5_LOCK_STAGE_DIAGNOSTIC)
+        (void)copy_admission.Finish();
+        Lsx4::Ps5Desktop::Ps5StageScope metadata_admission{Lsx4::Ps5Desktop::Ps5StageKey::RuntimeMetadataAdmission};
+#endif
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+        std::unique_lock lock{g_runtime.mutex};
+#else
+        const std::lock_guard lock{g_runtime.mutex};
+#endif
+#if defined(__ANDROID__) && defined(LSX4_PS5_LOCK_STAGE_DIAGNOSTIC)
+        (void)metadata_admission.Finish();
+#endif
+        const auto* mapping = g_runtime.mappings.Find(address, size, LSX4_PS5_GUEST_READ);
+        if (!context.Owns(mapping)) return false;
+        const auto captured = g_active_submit_resource_snapshot != nullptr
+            ? g_active_submit_resource_snapshot->CapturedBytes(address, size)
+            : std::span<const std::uint8_t>{};
+        if (!captured.empty()) {
+            ClaudeNoteCompare(0u, size);
+            proof = {};
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+            if (fresh_upload) return false;
+#endif
+            return std::memcmp(expected.data(), captured.data(), size) == 0;
+        }
+
+
+
+        if (!g_ps5_gpu_outputs.CurrentGpuVersionOverlaps(address, size)) {
+            if (proof.gpu_gate) proof = {};
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+            if (Lsx4::Ps5Desktop::Ps5ClaudeHotPathSelected()) {
+                std::optional<CopyLease> comparison_lease;
+                const bool release_metadata = size >= 4096u && CopyLeaseEnabled();
+                if (const auto result = g_ps5_immutable_pages.CompareRegions(address, expected, proof,
+                        [&](std::uint64_t source, std::span<const std::uint8_t> value) {
+
+
+
+
+
+                            if (!comparison_lease)
+                                comparison_lease.emplace(lock, release_metadata);
+                            return std::memcmp(value.data(), reinterpret_cast<const void*>(source), value.size()) == 0;
+                        }, ShaderDependencyBatchSelected(), fresh_upload)) { ClaudeNoteCompare(1u, size); return *result; }
+                ClaudeNoteCompare(2u, size);
+                if (fresh_upload) return false;
+                if (comparison_lease)
+                    return std::memcmp(expected.data(), reinterpret_cast<const void*>(address), size) == 0;
+            } else if (fresh_upload) return false;
+            else
+#endif
+            if (const auto result = g_ps5_immutable_pages.Compare(address, expected, proof)) return *result;
+        } else {
+            ClaudeNoteCompare(3u, size);
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+            if (const auto equal = Lsx4::Ps5Desktop::CompareGen5GpuReadableContent(
+                    g_ps5_gpu_outputs, address, expected, proof,
+                    [&] { return std::memcmp(expected.data(), reinterpret_cast<const void*>(address), size) == 0; },
+                    g_ps5_gpu_content_proof_stats)) return *equal;
+#endif
+            proof = {};
+        }
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+
+
+
+        const CopyLease lease{lock, size >= 4096u && CopyLeaseEnabled() &&
+            Lsx4::Ps5Desktop::Ps5ClaudeHotPathSelected()};
+#endif
+        return std::memcmp(expected.data(), reinterpret_cast<const void*>(address), size) == 0;
+    }
+
+    template<bool FreshUpload = false>
+    static bool CompareRetainedWindow(void* opaque, std::uint64_t parent_address,
+            std::size_t parent_bytes, std::size_t offset,
+            std::span<const std::uint8_t> expected,
+            Lsx4::Ps5Desktop::Gen5MemoryContentProof& proof) {
+        const bool fresh_upload = FreshUpload && FreshUploadFlowSelected();
+        if (!opaque || !parent_address || !parent_bytes || expected.empty() || !expected.data() ||
+                parent_address > UINT64_MAX - parent_bytes || offset > parent_bytes ||
+                expected.size() > parent_bytes - offset || !g_ps5_immutable_pages.Enabled()) return false;
+        auto& context = *static_cast<GpuGuestMemoryContext*>(opaque);
+#if defined(__ANDROID__) && defined(LSX4_PS5_LOCK_STAGE_DIAGNOSTIC)
+        Lsx4::Ps5Desktop::Ps5StageScope copy_admission{Lsx4::Ps5Desktop::Ps5StageKey::GpuCopyAdmission};
+#endif
+        const std::lock_guard copy_lock{copy_mutex_};
+#if defined(__ANDROID__) && defined(LSX4_PS5_LOCK_STAGE_DIAGNOSTIC)
+        (void)copy_admission.Finish();
+        Lsx4::Ps5Desktop::Ps5StageScope metadata_admission{Lsx4::Ps5Desktop::Ps5StageKey::RuntimeMetadataAdmission};
+#endif
+        std::unique_lock lock{g_runtime.mutex};
+#if defined(__ANDROID__) && defined(LSX4_PS5_LOCK_STAGE_DIAGNOSTIC)
+        (void)metadata_admission.Finish();
+#endif
+        const auto* mapping = g_runtime.mappings.Find(parent_address, parent_bytes, LSX4_PS5_GUEST_READ);
+        if (!context.Owns(mapping)) return false;
+
+
+        if (g_ps5_gpu_outputs.CurrentGpuVersionOverlaps(parent_address, parent_bytes)) return false;
+        const auto captured = g_active_submit_resource_snapshot != nullptr
+            ? g_active_submit_resource_snapshot->CapturedBytes(parent_address, parent_bytes)
+            : std::span<const std::uint8_t>{};
+        if (!captured.empty()) {
+            proof = {};
+            if (fresh_upload) return false;
+            return captured.size() == parent_bytes && std::memcmp(expected.data(),
+                captured.data() + offset, expected.size()) == 0;
+        }
+        const auto address = parent_address + offset;
+        if (proof.gpu_gate) proof = {};
+        std::optional<CopyLease> comparison_lease;
+        const bool release_metadata = parent_bytes >= 4096u && CopyLeaseEnabled();
+        if (const auto result = g_ps5_immutable_pages.CompareRegions(address, expected, proof,
+                [&](std::uint64_t source, std::span<const std::uint8_t> value) {
+
+
+                    if (!comparison_lease) comparison_lease.emplace(lock, release_metadata);
+                    return std::memcmp(value.data(), reinterpret_cast<const void*>(source), value.size()) == 0;
+                }, ShaderDependencyBatchSelected(), fresh_upload)) return *result;
+        if (fresh_upload) return false;
+        if (!comparison_lease) comparison_lease.emplace(lock, release_metadata);
+        return std::memcmp(expected.data(), reinterpret_cast<const void*>(address), expected.size()) == 0;
+    }
+
+    static bool ReadSourceWindow(void* opaque, std::uint64_t parent_address,
+            std::size_t parent_bytes, std::size_t offset, void* output, std::size_t bytes) {
+        if (!opaque || !parent_address || !parent_bytes || !output || !bytes ||
+                parent_address > UINT64_MAX - parent_bytes || offset > parent_bytes ||
+                bytes > parent_bytes - offset) return false;
+        auto& context = *static_cast<GpuGuestMemoryContext*>(opaque);
+        const std::lock_guard copy_lock{copy_mutex_};
+        std::unique_lock lock{g_runtime.mutex};
+        const auto* mapping = g_runtime.mappings.Find(parent_address, parent_bytes, LSX4_PS5_GUEST_READ);
+        if (!context.Owns(mapping)) return false;
+
+
+        if (g_ps5_gpu_outputs.CurrentGpuVersionOverlaps(parent_address, parent_bytes)) return false;
+        const auto captured = g_active_submit_resource_snapshot != nullptr
+            ? g_active_submit_resource_snapshot->CapturedBytes(parent_address, parent_bytes)
+            : std::span<const std::uint8_t>{};
+        const CopyLease lease{lock, parent_bytes >= 4096u && CopyLeaseEnabled()};
+        const auto* source = captured.empty() ? reinterpret_cast<const std::uint8_t*>(parent_address)
+                                              : captured.data();
+        std::memcpy(output, source + offset, bytes);
+        return true;
+    }
+
+
+
+
+    static bool UpdateCanonicalImage(void* opaque, std::uint64_t address,
+            const Lsx4::Ps5Desktop::Gen5CanonicalImageUpdate& plan,
+            std::span<const std::uint8_t> linear, std::span<std::uint8_t> snapshot,
+            Lsx4::Ps5Desktop::Gen5CanonicalImageUpdate::Split split) {
+        using Plan = Lsx4::Ps5Desktop::Gen5CanonicalImageUpdate;
+        const auto size = plan.Geometry().guest_bytes;
+        if (!opaque || !address || !size || address > UINT64_MAX - size) return false;
+        auto destination = std::span<std::uint8_t>{reinterpret_cast<std::uint8_t*>(address), size};
+        if (!plan.ValidSpans(linear, destination) || (!snapshot.empty() &&
+                (snapshot.size() != size || !Plan::Disjoint(snapshot.data(), size, destination.data(), size) ||
+                 !Plan::Disjoint(snapshot.data(), size, linear.data(), linear.size())))) return false;
+        const bool lease_copy = size >= 4096u && CopyLeaseEnabled();
+        auto& context = *static_cast<GpuGuestMemoryContext*>(opaque);
+        const std::lock_guard copy_lock{copy_mutex_};
+        std::unique_lock lock{g_runtime.mutex};
+        const auto* mapping = g_runtime.mappings.Find(address, size,
+            LSX4_PS5_GUEST_READ | LSX4_PS5_GUEST_WRITE);
+        if (!context.Owns(mapping)) return false;
+        if (g_active_submit_resource_snapshot &&
+                !g_active_submit_resource_snapshot->CapturedBytes(address, size).empty()) return false;
+        static const bool prepare_host_write = Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+            "diag-ps5-reference-combat-flow-scoped");
+        if (prepare_host_write && !Lsx4::Ps5Desktop::Gen5PrepareCanonicalHostWrite(
+                g_ps5_gpu_outputs,g_ps5_immutable_pages,address,size)) return false;
+        const CopyLease lease{lock, lease_copy};
+
+
+        plan.ApplyAdmitted(linear, destination, split);
+        ObserveActiveSubmitWrite(address, destination.data(), size);
+        if (!snapshot.empty()) std::memcpy(snapshot.data(), destination.data(), size);
+        return true;
+    }
+
+
+
+
+
+
+    static bool ReadPreserved(void* opaque, std::uint64_t address,
+            std::span<std::uint8_t> output,
+            std::span<const Lsx4::Ps5Desktop::Gen5PendingRetileRun> active,
+            std::span<std::uint8_t> oracle) {
+        using namespace Lsx4::Ps5Desktop;
+        const auto size = output.size();
+        if (!opaque || !address || address > UINT64_MAX-size ||
+            !Gen5PreservedRangesValid(size, active) ||
+            !Gen5ByteRangesDisjoint(reinterpret_cast<const void*>(address), size,
+                                   output.data(), size) ||
+            (!oracle.empty() && (oracle.size() != size ||
+                !Gen5ByteRangesDisjoint(reinterpret_cast<const void*>(address), size,
+                                       oracle.data(), size)))) return false;
+        const bool lease_copy = size >= 4096u && CopyLeaseEnabled();
+        auto& context = *static_cast<GpuGuestMemoryContext*>(opaque);
+        const std::lock_guard copy_lock{copy_mutex_};
+        std::unique_lock lock{g_runtime.mutex};
+        const auto* mapping = g_runtime.mappings.Find(address, size, LSX4_PS5_GUEST_READ);
+        if (!context.Owns(mapping)) return false;
+        const CopyLease lease{lock, lease_copy};
+        auto source = g_active_submit_resource_snapshot != nullptr
+            ? g_active_submit_resource_snapshot->CapturedBytes(address, size)
+            : std::span<const std::uint8_t>{};
+        if (source.empty()) source = {reinterpret_cast<const std::uint8_t*>(address), size};
+        return Gen5ReadPreservedRangesFromSource(source, output, active, oracle);
+    }
+#endif
+
+    static bool Write(void* opaque, std::uint64_t address, const void* input, std::size_t size) {
+        if (opaque == nullptr || input == nullptr || size == 0u) return size == 0u && opaque != nullptr;
+        const bool lease_copy = size >= 4096u && CopyLeaseEnabled();
+        auto& context = *static_cast<GpuGuestMemoryContext*>(opaque);
+        const std::lock_guard copy_lock{copy_mutex_};
+        {
+            std::unique_lock lock{g_runtime.mutex};
+            const auto* mapping = g_runtime.mappings.Find(address, size, LSX4_PS5_GUEST_WRITE);
+            if (mapping == nullptr) {
+                const auto* gpu_mapping = g_runtime.mappings.Find(address, size, 0u);
+                if (!context.Owns(gpu_mapping) || gpu_mapping->protection != 0u ||
+                    !TransferGpuOnlyAmmLocked(address, const_cast<void*>(input), size, true)) return false;
+            } else {
+                if (!context.Owns(mapping)) return false;
+                const CopyLease lease{lock, lease_copy};
+                std::memcpy(reinterpret_cast<void*>(address), input, size);
+            }
+        }
+        ObserveActiveSubmitWrite(address, input, size);
+        return true;
+    }
+
+
+
+
+
+
+    static bool Fill(void* opaque, std::uint64_t address, const void* texel,
+                     std::size_t texel_size, std::size_t size) {
+        if (Ps5DirectClearDiagnosticPreserved()) return false;
+        if (!opaque || !texel || !texel_size || texel_size > 16u || !size ||
+            size % texel_size || address > UINT64_MAX - size) return false;
+        std::array<std::uint8_t,16> seed{};
+        std::memcpy(seed.data(),texel,texel_size);
+        const bool lease_copy = size >= 4096u && CopyLeaseEnabled();
+        auto& context = *static_cast<GpuGuestMemoryContext*>(opaque);
+        const std::lock_guard copy_lock{copy_mutex_};
+        std::unique_lock lock{g_runtime.mutex};
+        const auto* mapping = g_runtime.mappings.Find(
+            address,size,LSX4_PS5_GUEST_READ | LSX4_PS5_GUEST_WRITE);
+        if (!context.Owns(mapping)) return false;
+        const CopyLease lease{lock, lease_copy};
+        auto destination = std::span<std::uint8_t>{
+            reinterpret_cast<std::uint8_t*>(address),size};
+        if (!Lsx4::Ps5Desktop::FillGen5ClearTexels(destination,
+                {seed.data(),texel_size})) return false;
+
+
+        ObserveActiveSubmitWrite(address,destination.data(),size);
+        return true;
+    }
+
+private:
+
+
+
+    static inline std::mutex copy_mutex_;
+
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    static bool CachedHostReadSelected() {
+        static std::atomic<int> selected{-1};
+        auto value = selected.load(std::memory_order_acquire);
+        if (value < 0 && g_ps5_marker_title_ready.load(std::memory_order_acquire)) {
+            value = ShaderDependencyBatchSelected() &&
+                Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+                    "diag-ps5-cached-host-read-scoped") ? 1 : 0;
+            selected.store(value, std::memory_order_release);
+        }
+        return value == 1;
+    }
+
+
+
+
+
+
+
+    static bool ReadCachedHost(GpuGuestMemoryContext& context, std::uint64_t address,
+                               void* output, std::size_t size) {
+        GuestMappingRegistry::BeginCopy();
+        struct EndCopy {
+            ~EndCopy() { GuestMappingRegistry::EndCopy(); }
+        } end_copy;
+        if (!HasFastCachedAccess(address, size, LSX4_PS5_GUEST_READ) ||
+                context.admitted_generation_ == 0u ||
+                g_guest_access_caches.last.owner_token == 0u ||
+                g_guest_access_caches.last.owner_token > context.admitted_generation_ ||
+                g_runtime.shutdown_requested.load(std::memory_order_acquire)) return false;
+
+
+        if (!g_active_submit_resource_snapshot ||
+                !g_active_submit_resource_snapshot->ReadCaptured(address, output, size))
+            std::memcpy(output, reinterpret_cast<const void*>(address), size);
+        return true;
+    }
+#endif
+
+    static bool CopyLeaseEnabled() {
+        static std::atomic<std::int64_t> checked_at{-1};
+        static std::atomic<bool> enabled{false};
+        const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+        const auto last = checked_at.load(std::memory_order_relaxed);
+        if (last < 0 || now - last >= 2000) {
+            checked_at.store(now, std::memory_order_relaxed);
+            enabled.store(Ps5GpuCopyLeaseSelected(
+                              ::access("/data/user/0/app.lsx4.android/files/lsx4-home/"
+                                       "diag-ps5-gpu-copy-lease", F_OK) == 0),
+                          std::memory_order_relaxed);
+        }
+        return enabled.load(std::memory_order_relaxed);
+    }
+
+    class CopyLease {
+    public:
+        CopyLease(std::unique_lock<std::mutex>& lock, bool enabled)
+            : leased_{enabled} {
+
+
+
+
+            if (leased_) {
+                GuestMappingRegistry::BeginCopy();
+                lock.unlock();
+            }
+        }
+        ~CopyLease() {
+            if (leased_) GuestMappingRegistry::EndCopy();
+        }
+        CopyLease(const CopyLease&) = delete;
+        CopyLease& operator=(const CopyLease&) = delete;
+    private:
+        bool leased_;
+    };
+
+    bool Owns(const RegisteredMapping* mapping) const {
+        return admitted_generation_ != 0u && mapping != nullptr && mapping->owner_token != 0u &&
+            mapping->owner_token <= admitted_generation_ &&
+            !g_runtime.shutdown_requested.load(std::memory_order_acquire);
+    }
+    std::uint64_t admitted_generation_{};
+};
 
 #ifdef __ANDROID__
 void LogDreamingForeachState(
@@ -2841,6 +5257,21 @@ bool TryReadGuestCString(
     return false;
 }
 
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+void ReportPs5TestAssetOpenFailure(const std::string_view path) {
+    struct RestoreErrno { int saved{errno}; ~RestoreErrno() { errno = saved; } } restore;
+    if (path.find("/Media/") == std::string_view::npos ||
+            !Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled("diag-ps5-missing-test-assets-scoped")) return;
+    static std::mutex diagnostic_mutex;
+    static std::unordered_set<std::string> reported;
+    const std::lock_guard lock{diagnostic_mutex};
+    if (reported.size() < 64u && reported.insert(std::string{path}).second)
+        __android_log_print(ANDROID_LOG_WARN, "LSX4-PS5-FS",
+            "test-asset-open-failed path=%.*s errno=%d result-unchanged=1",
+            static_cast<int>(path.size()), path.data(), restore.saved);
+}
+#endif
+
 bool TryResolveGuestPath(
     const std::string_view guest_path,
     std::filesystem::path& host_path) {
@@ -2949,6 +5380,19 @@ bool TryResolveGuestPath(
         const std::lock_guard lock{g_runtime.mutex};
         g_runtime.resolved_guest_paths.insert_or_assign(
             std::string{guest_path}, host_path);
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    } else if (guest_path.starts_with("/app0/Media/") &&
+            Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled("diag-ps5-missing-test-assets-scoped")) {
+
+
+        static std::mutex diagnostic_mutex;
+        static std::unordered_set<std::string> reported;
+        const std::lock_guard lock{diagnostic_mutex};
+        if (reported.size() < 64u && reported.insert(std::string{guest_path}).second)
+            __android_log_print(ANDROID_LOG_WARN, "LSX4-PS5-FS",
+                "missing-test-asset guest=%.*s error=%d result-unchanged=1",
+                static_cast<int>(guest_path.size()), guest_path.data(), error.value());
+#endif
     }
     return true;
 }
@@ -2958,6 +5402,7 @@ struct Ps5FexEntryStorage {
     std::vector<Lsx4FexExecutableRangeV5> executable_ranges;
     Lsx4FexExecutableRangeSnapshotV5 range_snapshot{};
     std::uint64_t mapping_generation{};
+    std::uint64_t executable_mapping_generation{};
 };
 
 std::uint32_t Ps5ProtectionToPosix(const std::uint32_t protection) {
@@ -3012,6 +5457,7 @@ bool BuildPs5FexEntryStorage(Ps5FexEntryStorage& storage,
             reinterpret_cast<std::uint64_t>(g_runtime.hle_slab);
         hle_slab_used = g_runtime.hle_slab_used;
         storage.mapping_generation = g_runtime.mappings.Generation();
+        storage.executable_mapping_generation = g_runtime.mappings.ExecutableGeneration();
     }
     if (mappings.empty()) {
         error = "PS5 FEX snapshot has no guest mappings";
@@ -3043,19 +5489,25 @@ bool BuildPs5FexEntryStorage(Ps5FexEntryStorage& storage,
         return false;
     }
 
-    std::vector<std::uint64_t> boundaries;
-    boundaries.reserve(mappings.size() * 2);
+    struct MappingEvent {
+        std::uint64_t address{};
+        std::uint32_t protection{};
+        bool hle_slab{};
+        bool entering{};
+    };
+    std::vector<MappingEvent> events;
+    events.reserve(mappings.size() * 2);
     for (const auto& mapping : mappings) {
         if (!RangeIsRepresentable(mapping.address, mapping.byte_count)) {
             error = "PS5 FEX snapshot contains an invalid mapping";
             return false;
         }
-        boundaries.push_back(mapping.address);
-        boundaries.push_back(mapping.address + mapping.byte_count);
+        const auto protection = Ps5ProtectionToPosix(mapping.protection);
+        const bool hle_slab = mapping.label == "ps5-hle-thunks";
+        events.push_back({mapping.address, protection, hle_slab, true});
+        events.push_back({mapping.address + mapping.byte_count, protection, hle_slab, false});
     }
-    std::ranges::sort(boundaries);
-    boundaries.erase(std::unique(boundaries.begin(), boundaries.end()),
-                     boundaries.end());
+    std::ranges::sort(events, {}, &MappingEvent::address);
 
     struct CanonicalRange {
         std::uint64_t address{};
@@ -3064,23 +5516,38 @@ bool BuildPs5FexEntryStorage(Ps5FexEntryStorage& storage,
         bool hle_slab{};
     };
     std::vector<CanonicalRange> canonical;
-    canonical.reserve(boundaries.size());
-    for (std::size_t index = 1; index < boundaries.size(); ++index) {
-        const auto begin = boundaries[index - 1];
-        const auto end = boundaries[index];
-        if (begin == end) {
-            continue;
-        }
-        std::uint32_t protection{};
-        bool hle_slab{};
-        for (const auto& mapping : mappings) {
-            if (begin >= mapping.address &&
-                end <= mapping.address + mapping.byte_count) {
-                protection |= Ps5ProtectionToPosix(mapping.protection);
-                hle_slab = hle_slab ||
-                           mapping.label == "ps5-hle-thunks";
+    canonical.reserve(events.size());
+
+
+
+    constexpr std::array ProtectionBits{
+        std::uint32_t{PROT_READ}, std::uint32_t{PROT_WRITE}, std::uint32_t{PROT_EXEC}};
+    std::array<std::size_t, ProtectionBits.size()> active_protection{};
+    std::size_t active_hle{};
+    for (std::size_t index = 0; index < events.size();) {
+        const auto begin = events[index].address;
+        do {
+            const auto& event = events[index++];
+            for (std::size_t bit = 0; bit < ProtectionBits.size(); ++bit) {
+                if ((event.protection & ProtectionBits[bit]) != 0) {
+                    if (event.entering) ++active_protection[bit];
+                    else --active_protection[bit];
+                }
             }
+            if (event.hle_slab) {
+                if (event.entering) ++active_hle;
+                else --active_hle;
+            }
+        } while (index < events.size() && events[index].address == begin);
+        if (index == events.size()) {
+            break;
         }
+        const auto end = events[index].address;
+        std::uint32_t protection{};
+        for (std::size_t bit = 0; bit < ProtectionBits.size(); ++bit) {
+            if (active_protection[bit] != 0) protection |= ProtectionBits[bit];
+        }
+        const bool hle_slab = active_hle != 0;
         if (protection == 0) {
             continue;
         }
@@ -3155,6 +5622,19 @@ struct Ps5FexGuestMemoryLease {
     std::unique_lock<std::mutex> lock;
 };
 
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+bool HasPs5FexSynchronousAccessLocked(std::uint64_t address, std::uint64_t size,
+                                    std::uint32_t access) {
+    const auto* mapping = RangeIsRepresentable(address, size)
+        ? g_runtime.mappings.Find(address, size, access) : nullptr;
+    if (!mapping || !Lsx4::Ps5Desktop::Gen5CommandAdmitsOwner(mapping->owner_token) ||
+            !Ps5OutputBeforeHostExposureLocked(address, size)) return false;
+    if ((access & LSX4_PS5_GUEST_WRITE) &&
+            !g_ps5_immutable_pages.BeforeSynchronousWriteVirtual(address, size)) return false;
+    return true;
+}
+#endif
+
 std::int32_t AcquirePs5FexGuestMemoryLease(
     void*, const std::uint64_t guest_address, const std::uint64_t size,
     const std::uint32_t access_flags, std::uint64_t* const lease_token) {
@@ -3180,10 +5660,30 @@ std::int32_t AcquirePs5FexGuestMemoryLease(
     if ((access_flags & LSX4_FEX_GUEST_MEMORY_ACCESS_WRITE) != 0) {
         protection |= LSX4_PS5_GUEST_WRITE;
     }
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    const bool synchronous = (access_flags & LSX4_FEX_GUEST_MEMORY_ACCESS_NO_HOST_REENTRY) &&
+        GpuGuestMemoryContext::SynchronousInputWatchSelected();
+    const bool admitted = synchronous
+        ? HasPs5FexSynchronousAccessLocked(guest_address, size, protection)
+        : HasAccessLocked(guest_address, size, protection,
+            Lsx4::Ps5Desktop::AmmImmutablePageWatch::ExposureReason::FexBorrowedPointer);
+    if (!admitted) {
+#else
     if (g_runtime.mappings.Find(guest_address, size, protection) == nullptr) {
+#endif
         delete lease;
         return LSX4_FEX_STATUS_NOT_FOUND;
     }
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    if (synchronous) {
+        static std::atomic<std::uint64_t> leases{};
+        const auto count = leases.fetch_add(1, std::memory_order_relaxed) + 1;
+        if (count == 1u || count % 65536u == 0u)
+            __android_log_print(ANDROID_LOG_INFO, "LSX4Native",
+                "synchronous-input-watch leases=%llu no-host-reentry=1 mapping-lock-held=1 one-shot=1",
+                static_cast<unsigned long long>(count));
+    }
+#endif
     *lease_token = reinterpret_cast<std::uint64_t>(lease);
     return LSX4_FEX_STATUS_OK;
 }
@@ -3195,6 +5695,9 @@ void ReleasePs5FexGuestMemoryLease(
 
 void SetRuntimeStatus(std::string status);
 bool SynchronizePs5FexExecutableRangesLocked(std::string& error);
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+std::uint64_t InvokeAndroidFallbackHle(void*, const Lsx4Ps5HleCall*);
+#endif
 
 std::int32_t DispatchPs5FexHle(void*, const Lsx4FexHleCallFrameV3* const call,
                                Lsx4FexHleResultFrameV3* const result) {
@@ -3211,7 +5714,7 @@ std::int32_t DispatchPs5FexHle(void*, const Lsx4FexHleCallFrameV3* const call,
         const auto value = Lsx4::Translation::InvokeRuntimeHle(request);
         const auto exit_request =
             std::exchange(g_ps5_fex_guest_exit_request, previous_exit_request);
-        if (g_runtime.mappings.Generation() != g_ps5_fex_published_mapping_generation) {
+        if (g_runtime.mappings.ExecutableGeneration() != g_ps5_fex_published_executable_mapping_generation) {
             std::string range_error;
             const std::lock_guard activation_lock{g_ps5_fex_activation_mutex};
             if (!SynchronizePs5FexExecutableRangesLocked(range_error)) {
@@ -3231,6 +5734,16 @@ std::int32_t DispatchPs5FexHle(void*, const Lsx4FexHleCallFrameV3* const call,
             result->rax = exit_request.code;
         }
         return LSX4_FEX_STATUS_OK;
+    } catch (const std::exception& exception) {
+        g_ps5_fex_guest_exit_request = previous_exit_request;
+        result->status = LSX4_FEX_STATUS_BACKEND_FAILURE;
+#ifdef __ANDROID__
+        __android_log_print(ANDROID_LOG_ERROR, "LSX4-PS5-FEX",
+            "HLE exception call=%llu function=0x%llx detail=%s",
+            static_cast<unsigned long long>(call->call_id),
+            static_cast<unsigned long long>(request.function), exception.what());
+#endif
+        return LSX4_FEX_STATUS_BACKEND_FAILURE;
     } catch (...) {
         g_ps5_fex_guest_exit_request = previous_exit_request;
         result->status = LSX4_FEX_STATUS_BACKEND_FAILURE;
@@ -3263,6 +5776,12 @@ void FatalPs5Fex(void*, const std::int32_t status,
 #endif
 }
 
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+std::int32_t TryDispatchPs5FexPureRaxHle(
+    void*, std::uint64_t, std::uint64_t, std::uint64_t,
+    const std::uint64_t[LSX4_FEX_HLE_GPR_ARGUMENT_COUNT], std::uint64_t*);
+#endif
+
 const Lsx4FexHostCallbacksV3& Ps5FexHostCallbacks() {
     static const Lsx4FexHostCallbacksV3 callbacks{
         .struct_size = sizeof(Lsx4FexHostCallbacksV3),
@@ -3277,6 +5796,19 @@ const Lsx4FexHostCallbacksV3& Ps5FexHostCallbacks() {
         .release_guest_memory_lease =
             &ReleasePs5FexGuestMemoryLease,
     };
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+
+
+    if (Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+            "diag-ps5-fex-pure-rax-scoped")) {
+        static const Lsx4FexHostCallbacksV3 pure_rax_callbacks = [] {
+            auto selected = callbacks;
+            selected.try_dispatch_leaf_hle = &TryDispatchPs5FexPureRaxHle;
+            return selected;
+        }();
+        return pure_rax_callbacks;
+    }
+#endif
     return callbacks;
 }
 
@@ -3292,8 +5824,128 @@ void ChainPs5FexSignal(const int signal, siginfo_t* const information,
                        void* const raw_context,
                        const struct sigaction& previous);
 
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+
+
+struct Ps5ProtectedFaultCaller {
+    std::atomic<std::uint64_t> link{};
+    std::atomic<std::uint64_t> count{};
+};
+std::array<Ps5ProtectedFaultCaller, 64> g_ps5_protected_fault_callers{};
+
+void RecordPs5ProtectedFaultCaller(const ucontext_t* const context) noexcept {
+    const auto link = static_cast<std::uint64_t>(context->uc_mcontext.regs[30]);
+    for (unsigned probe = 0; probe < 64u; ++probe) {
+        auto& slot = g_ps5_protected_fault_callers[(link / 4u + probe) % 64u];
+        auto expected = std::uint64_t{};
+        if (slot.link.load(std::memory_order_relaxed) == link ||
+                slot.link.compare_exchange_strong(expected, link, std::memory_order_relaxed) ||
+                expected == link) {
+            slot.count.fetch_add(1u, std::memory_order_relaxed);
+            return;
+        }
+    }
+}
+
+
+
+
+struct Ps5ProtectedFaultChain {
+    std::atomic<std::uint64_t> hash{};
+    std::array<std::atomic<std::uint64_t>, 5> frames{};
+    std::atomic<std::uint64_t> count{}, nanoseconds{};
+};
+std::array<Ps5ProtectedFaultChain, 128> g_ps5_protected_fault_chains{};
+std::atomic<std::uint64_t> g_ps5_fault_text_begin{}, g_ps5_fault_text_end{};
+
+void RecordPs5ProtectedFaultChain(const ucontext_t* const context, const std::uint64_t waited) noexcept {
+    const auto begin = g_ps5_fault_text_begin.load(std::memory_order_acquire);
+    const auto end = g_ps5_fault_text_end.load(std::memory_order_acquire);
+    if (!begin || !end) return;
+    const auto mask = end >= (UINT64_C(1) << 39) ? (UINT64_C(1) << 48) - 1u : (UINT64_C(1) << 39) - 1u;
+    std::array<std::uint64_t, 5> frames{};
+    frames[0] = static_cast<std::uint64_t>(context->uc_mcontext.regs[30]) & mask;
+    const auto sp = static_cast<std::uint64_t>(context->uc_mcontext.sp);
+    auto fp = static_cast<std::uint64_t>(context->uc_mcontext.regs[29]);
+    if (frames[0] >= begin && frames[0] < end)
+        for (unsigned depth = 1; depth < frames.size(); ++depth) {
+            if (fp % 16u || fp < sp || fp >= sp + 512u * 1024u) break;
+            const auto* record = reinterpret_cast<const std::uint64_t*>(fp);
+            const auto link = record[1] & mask;
+            if (link < begin || link >= end) break;
+            frames[depth] = link;
+            if (record[0] <= fp) break;
+            fp = record[0];
+        }
+    std::uint64_t hash = UINT64_C(0x9e3779b97f4a7c15);
+    for (const auto frame : frames) hash = (hash ^ frame) * UINT64_C(0x100000001b3);
+    hash |= 1u;
+    for (unsigned probe = 0; probe < g_ps5_protected_fault_chains.size(); ++probe) {
+        auto& slot = g_ps5_protected_fault_chains[(hash + probe) % g_ps5_protected_fault_chains.size()];
+        auto expected = std::uint64_t{};
+        if (slot.hash.load(std::memory_order_acquire) == hash) {
+        } else if (slot.hash.compare_exchange_strong(expected, hash, std::memory_order_acq_rel)) {
+            for (unsigned depth = 0; depth < frames.size(); ++depth)
+                slot.frames[depth].store(frames[depth], std::memory_order_relaxed);
+        } else if (expected != hash) {
+            continue;
+        }
+        slot.count.fetch_add(1u, std::memory_order_relaxed);
+        slot.nanoseconds.fetch_add(waited, std::memory_order_relaxed);
+        return;
+    }
+}
+
+void LocatePs5FaultText(const void* const anchor) noexcept {
+    std::array<std::uint64_t, 3> range{reinterpret_cast<std::uint64_t>(anchor), 0u, 0u};
+    dl_iterate_phdr([](dl_phdr_info* const info, std::size_t, void* const data) -> int {
+        auto& out = *static_cast<std::array<std::uint64_t, 3>*>(data);
+        for (unsigned index = 0; index < info->dlpi_phnum; ++index) {
+            const auto& header = info->dlpi_phdr[index];
+            if (header.p_type != PT_LOAD || !(header.p_flags & PF_X)) continue;
+            const auto first = static_cast<std::uint64_t>(info->dlpi_addr + header.p_vaddr);
+            if (out[0] >= first && out[0] < first + header.p_memsz) {
+                out[1] = first;
+                out[2] = first + header.p_memsz;
+                return 1;
+            }
+        }
+        return 0;
+    }, &range);
+    if (!range[1]) return;
+    g_ps5_fault_text_end.store(range[2], std::memory_order_release);
+    g_ps5_fault_text_begin.store(range[1], std::memory_order_release);
+}
+#endif
+
 void Ps5FexSignalHandler(const int signal, siginfo_t* const information,
                          void* const raw_context) {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    if (signal == SIGSEGV && information && raw_context && information->si_code == SEGV_ACCERR &&
+            g_ps5_outputs_started.load(std::memory_order_acquire)) {
+        const auto fault = Lsx4::Ps5Desktop::DecodeArm64DataFault(
+            static_cast<const ucontext_t*>(raw_context)->uc_mcontext.__reserved);
+        timespec before{};
+        (void)clock_gettime(CLOCK_MONOTONIC, &before);
+        if (fault != Lsx4::Ps5Desktop::Arm64DataFault::Unknown &&
+                g_ps5_gpu_outputs.HandleCpuFault(reinterpret_cast<std::uint64_t>(information->si_addr),
+                    fault == Lsx4::Ps5Desktop::Arm64DataFault::Write)) {
+            timespec after{};
+            (void)clock_gettime(CLOCK_MONOTONIC, &after);
+            const auto waited = static_cast<std::int64_t>(after.tv_sec - before.tv_sec) * 1000000000 +
+                (after.tv_nsec - before.tv_nsec);
+            RecordPs5ProtectedFaultCaller(static_cast<const ucontext_t*>(raw_context));
+            RecordPs5ProtectedFaultChain(static_cast<const ucontext_t*>(raw_context),
+                waited > 0 ? static_cast<std::uint64_t>(waited) : 0u);
+            return;
+        }
+    }
+    if (signal == SIGSEGV && information && raw_context && information->si_code == SEGV_ACCERR &&
+            Lsx4::Ps5Desktop::IsArm64DataWriteFault(
+                static_cast<const ucontext_t*>(raw_context)->uc_mcontext.__reserved) &&
+            g_ps5_immutable_pages.HandleWriteFault(
+                reinterpret_cast<std::uint64_t>(information->si_addr))) return;
+#endif
     const auto* const api = Executor::Fex::ActiveApiForSignal();
     if (api != nullptr && api->handle_host_signal != nullptr &&
         api->handle_host_signal(api->backend_context, signal, information,
@@ -3381,12 +6033,21 @@ bool SynchronizePs5FexExecutableRangesLocked(std::string& error) {
         error = "PS5 FEX active API is unavailable";
         return false;
     }
+
+
+
+
+    if (const auto published = g_ps5_fex_published_executable_mapping_generation.load(
+            std::memory_order_acquire);
+        published != 0 && g_runtime.mappings.ExecutableGeneration() == published) {
+        return true;
+    }
     Ps5FexEntryStorage storage{};
     if (!BuildPs5FexEntryStorage(storage, error)) {
         return false;
     }
-    if (storage.mapping_generation ==
-        g_ps5_fex_published_mapping_generation) {
+    if (storage.executable_mapping_generation ==
+        g_ps5_fex_published_executable_mapping_generation) {
         return true;
     }
     const auto delta = Executor::Ps5Fex::PlanExecutableRangeUpdate(
@@ -3394,8 +6055,8 @@ bool SynchronizePs5FexExecutableRangesLocked(std::string& error) {
     const auto& removed = delta.removed;
     const auto& added = delta.added;
     if (removed.empty() && added.empty()) {
-        g_ps5_fex_published_mapping_generation =
-            storage.mapping_generation;
+        g_ps5_fex_published_executable_mapping_generation =
+            storage.executable_mapping_generation;
         return true;
     }
     auto generation = g_ps5_fex_range_generation;
@@ -3446,8 +6107,8 @@ bool SynchronizePs5FexExecutableRangesLocked(std::string& error) {
             g_ps5_fex_published_ranges, {},
             &Lsx4FexExecutableRangeV5::address);
     }
-    g_ps5_fex_published_mapping_generation =
-        storage.mapping_generation;
+    g_ps5_fex_published_executable_mapping_generation =
+        storage.executable_mapping_generation;
     return true;
 }
 
@@ -3478,6 +6139,16 @@ bool EnsurePs5FexActive(std::string& error) {
         error = "PS5 FEX signal handler preparation failed";
         return false;
     }
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    const bool scalar_tso_trial = g_ps5_marker_title == "PPSA28997" &&
+        Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled("diag-ps5-scalar-tso-trial-scoped");
+    const Lsx4::Ps5Desktop::Gen5FexMemoryTrialEnvironment memory_trial{scalar_tso_trial};
+    if (!memory_trial.Ready()) {
+        error = "PS5 FEX trial environment setup failed";
+        RollbackPs5FexSignalHandlers();
+        return false;
+    }
+#endif
     if (!Executor::Fex::StageActivation(
             Ps5FexHostCallbacks(), &storage.range_snapshot)) {
         const auto failed = Executor::Fex::Status();
@@ -3495,8 +6166,97 @@ bool EnsurePs5FexActive(std::string& error) {
     }
     g_ps5_fex_published_ranges = storage.executable_ranges;
     g_ps5_fex_range_generation = storage.range_snapshot.generation;
-    g_ps5_fex_published_mapping_generation =
-        storage.mapping_generation;
+    g_ps5_fex_published_executable_mapping_generation =
+        storage.executable_mapping_generation;
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    if (Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled("diag-ps5-protected-output-scoped")) {
+        const std::lock_guard runtime_lock{g_runtime.mutex};
+
+
+        if (!g_ps5_outputs_started &&
+                g_runtime.callbacks.invoke_hle == &InvokeAndroidFallbackHle) {
+            g_ps5_output_io = Lsx4::Ps5Desktop::Gen5ProtectedCanonicalIo::OpenForCurrentProcess();
+            const bool sparse_exposure = Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+                "diag-ps5-sparse-host-exposure-scoped");
+
+
+            const bool queued_boundary_budget = Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+                "diag-ps5-claude-queued-boundary-scoped");
+            const bool cpu_read_residency = Ps5ReferenceFlowTitle() &&
+                Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled("diag-ps5-queued-output-flow-scoped") &&
+                Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled("diag-ps5-cpu-read-residency-scoped");
+            const bool topology_history = cpu_read_residency &&
+                Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled("diag-ps5-resident-buffer-flow-scoped");
+            const bool exact_inherited_handoff = topology_history && Ps5ReferenceFlowTitle() &&
+                Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+                    "diag-ps5-exact-inherited-handoff-scoped");
+
+
+
+            if(!g_ps5_queued_publication_workspace && exact_inherited_handoff &&
+                    Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled("diag-ps5-reference-combat-flow-scoped"))
+                g_ps5_queued_publication_workspace=Lsx4::Ps5Desktop::Gen5CanonicalPublicationWorkspace::Create(
+                    Lsx4::Ps5Desktop::Gen5CanonicalPublicationWorkspace::MaxBytes);
+            const auto frame_budget=Lsx4::Ps5Desktop::Gen5FrameResourceBudget::Read(
+                queued_boundary_budget&&exact_inherited_handoff&&
+                Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled("diag-ps5-reference-combat-flow-scoped")&&
+                Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled("diag-ps5-reference-memory-combination-scoped"));
+            const std::size_t original_output_budget=queued_boundary_budget
+                ?frame_budget.PublicationBytes():64u*1024u*1024u;
+            const auto fixed_workspace_bytes=g_ps5_queued_publication_workspace
+                ?g_ps5_queued_publication_workspace->OwnedBytes():0u;
+            if (g_ps5_output_io && g_ps5_output_mappings.ConfigureSparseExposure(sparse_exposure) &&
+                    g_ps5_gpu_outputs.ConfigureCpuReadResidency(cpu_read_residency) &&
+                    g_ps5_gpu_outputs.ConfigureTopologyHistory(topology_history ? 2048u : 256u) &&
+                    g_ps5_gpu_outputs.ConfigureExactInheritedCanonicalHandoff(exact_inherited_handoff) &&
+                    fixed_workspace_bytes<original_output_budget &&
+                    g_ps5_gpu_outputs.Start(nullptr, &Ps5ProtectWatchedPage,
+                    original_output_budget-fixed_workspace_bytes)) {
+                g_ps5_outputs_admit = true;
+                g_ps5_outputs_started.store(true, std::memory_order_release);
+                __android_log_print(ANDROID_LOG_INFO,"LSX4-PS5-GFX",
+                    "queued-publication-workspace fixed-bytes=%zu original-total-budget=%zu preallocated=1 shared-publisher=1",
+                    fixed_workspace_bytes,original_output_budget);
+                const bool output_relief = Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+                    "diag-ps5-claude-output-relief-scoped");
+                g_ps5_gpu_outputs.EnableBudgetRelief(output_relief);
+                __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GFX",
+                    "cpu-read-residency selected=%u policy=canonical-read-keeps-gpu-version-write-revokes diagnostic-only=1",
+                    unsigned(cpu_read_residency));
+                __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GFX",
+                    "exact-inherited-handoff selected=%u restart-only=1 missing-witness=refuse self-dependency=refuse",
+                    unsigned(exact_inherited_handoff));
+                const auto topology = g_ps5_gpu_outputs.TopologyStats();
+                __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GFX",
+                    "output-topology-history selected=%u records=%zu live-job-limit=%zu charged-metadata=%zu immutable-delayed-fault-records=1",
+                    unsigned(topology_history),topology.capacity,topology.live_job_limit,topology.metadata_bytes);
+                __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GFX",
+                    "protected-output budget-relief selected=%u budget=%uMiB policy=oldest-resident-publish",
+                    unsigned(output_relief),unsigned(original_output_budget/(1024u*1024u)));
+                __android_log_print(ANDROID_LOG_INFO,"LSX4-PS5-GFX",
+                    "frame-resource-budget runtime-qualified=%u publication-bytes=%zu restart-only=1",
+                    unsigned(frame_budget.Qualified()),original_output_budget);
+            }
+            __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GFX",
+                "protected-output runtime-private-probe=%u started=%u",
+                unsigned(bool(g_ps5_output_io)), unsigned(g_ps5_outputs_started.load()));
+            __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GFX",
+                "sparse-host-exposure selected=%u bound=128 policy=conservative-gap-union",
+                unsigned(g_ps5_output_mappings.SparseExposureEnabled()));
+        }
+    }
+    if (Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled("diag-ps5-immutable-page-watch-scoped")) {
+        const std::lock_guard runtime_lock{g_runtime.mutex};
+
+
+        if (g_runtime.amm_guest_mappings.empty() &&
+                g_runtime.callbacks.invoke_hle == &InvokeAndroidFallbackHle)
+            (void)g_ps5_immutable_pages.Enable(Ps5DirectMemorySize * 2u, HostPageSize(),
+                                            &Ps5ProtectWatchedPage, nullptr,
+                !Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+                    "diag-ps5-input-watch-defer-scoped"));
+    }
+#endif
     return true;
 }
 
@@ -3519,7 +6279,7 @@ bool InvalidateAllPs5FexExecutableRanges() {
     const auto* const api = Executor::Fex::ActiveApi();
     if (api == nullptr || g_ps5_fex_published_ranges.empty()) {
         g_ps5_fex_published_ranges.clear();
-        g_ps5_fex_published_mapping_generation = 0;
+        g_ps5_fex_published_executable_mapping_generation = 0;
         return true;
     }
     std::uint64_t next_generation{};
@@ -3534,7 +6294,7 @@ bool InvalidateAllPs5FexExecutableRanges() {
     }
     g_ps5_fex_published_ranges.clear();
     g_ps5_fex_range_generation = next_generation;
-    g_ps5_fex_published_mapping_generation = 0;
+    g_ps5_fex_published_executable_mapping_generation = 0;
     return true;
 }
 
@@ -3578,7 +6338,11 @@ bool ExecutePs5FexGuest(const Lsx4Ps5GuestEntry& entry,
             const std::lock_guard lock{g_runtime.mutex};
             if (!HasAccessLocked(
                     entry.stack_base, entry.stack_size,
-                    LSX4_PS5_GUEST_READ | LSX4_PS5_GUEST_WRITE)) {
+                    LSX4_PS5_GUEST_READ | LSX4_PS5_GUEST_WRITE
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+                    , Lsx4::Ps5Desktop::AmmImmutablePageWatch::ExposureReason::FexEntryStack
+#endif
+                    )) {
                 error = "PS5 FEX entry stack is not registered read/write";
                 return false;
             }
@@ -3718,6 +6482,40 @@ bool ExecutePs5FexGuest(const Lsx4Ps5GuestEntry& entry,
         };
     }
     return true;
+}
+
+std::uint64_t ExecutePs5NestedGuest(
+    const std::uint64_t address,
+    const Lsx4::Translation::EntryRequest& request) {
+    if (g_effective_guest_cpu_backend.load(std::memory_order_acquire) !=
+        Ps5GuestCpuBackend::FexExperimental) {
+        return Lsx4::Translation::ExecuteGuest(address, request);
+    }
+
+
+
+
+
+    if (g_ps5_fex_bound_depth == 0 || g_ps5_fex_bound_guest_thread == 0 ||
+        g_ps5_fex_bound_fs_base != request.thread_segment_origin) {
+        throw std::runtime_error("PS5 FEX nested callback has no matching active thread");
+    }
+    if (request.argument_count > LSX4_FEX_HLE_GPR_ARGUMENT_COUNT ||
+        request.stack_argument_mode != 0 || !request.permit_return_sentinel ||
+        request.supplied_stack_base != 0 || request.supplied_stack_bytes != 0) {
+        throw std::runtime_error("PS5 FEX nested callback has unsupported entry geometry");
+    }
+    Lsx4Ps5GuestEntry entry{};
+    entry.address = address;
+    entry.argument_count = request.argument_count;
+    std::copy_n(request.arguments.begin(), request.argument_count, entry.arguments);
+    entry.fs_base = request.thread_segment_origin;
+    Lsx4Ps5GuestResult output{};
+    std::string error;
+    if (!ExecutePs5FexGuest(entry, g_ps5_fex_bound_guest_thread, 0, output, error)) {
+        throw std::runtime_error("PS5 FEX nested callback failed: " + error);
+    }
+    return output.value;
 }
 
 bool TryResolveGuestRegularFile(
@@ -4028,6 +6826,9 @@ bool TryGuestKernelOpen(
             host_path.string().c_str(), "wb+");
     }
     if (stream == nullptr) {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+        ReportPs5TestAssetOpenFailure(guest_path);
+#endif
         result = OrbisError(NotFound);
         return true;
     }
@@ -4074,6 +6875,30 @@ bool TryGuestKernelClose(
         stream == nullptr || std::fclose(stream) == 0
             ? 0
             : OrbisError(UINT32_C(0x80020009));
+    return true;
+}
+
+bool TryGuestKernelLseek(
+    const std::int32_t handle, const std::int64_t offset,
+    const std::int32_t whence, std::uint64_t& result) {
+    if (whence < SEEK_SET || whence > SEEK_END) {
+        result = OrbisError(UINT32_C(0x80020016));
+        return true;
+    }
+    const std::lock_guard lock{g_runtime.mutex};
+    const auto found = std::ranges::find(
+        g_runtime.kernel_files, handle, &GuestKernelFile::handle);
+    if (found == g_runtime.kernel_files.end() || found->stream == nullptr) {
+        result = OrbisError(UINT32_C(0x80020009));
+        return true;
+    }
+    if (::fseeko(found->stream, static_cast<off_t>(offset), whence) != 0) {
+        result = OrbisError(UINT32_C(0x80020016));
+        return true;
+    }
+    const auto position = ::ftello(found->stream);
+    result = position < 0 ? OrbisError(UINT32_C(0x80020016))
+                          : static_cast<std::uint64_t>(position);
     return true;
 }
 
@@ -4147,6 +6972,82 @@ bool TryGuestKernelRead(
         return true;
     }
     result = bytes_read;
+    return true;
+}
+
+bool TryGuestKernelPread(
+    const std::int32_t handle, const std::uint64_t destination,
+    const std::uint64_t byte_count, const std::int64_t offset,
+    std::uint64_t& result) {
+    constexpr std::uint32_t InvalidArgument = 0x80020016;
+    constexpr std::uint32_t BadFileDescriptor = 0x80020009;
+    constexpr std::uint32_t MemoryFault = 0x8002000e;
+    constexpr std::uint32_t NoMemory = 0x8002000c;
+    constexpr std::uint32_t IoError = 0x80020005;
+    if (offset < 0 || static_cast<std::uint64_t>(offset) >
+            static_cast<std::uint64_t>(std::numeric_limits<off_t>::max()) ||
+        byte_count > static_cast<std::uint64_t>(
+            std::numeric_limits<ssize_t>::max())) {
+        result = OrbisError(InvalidArgument);
+        return true;
+    }
+
+
+    std::vector<std::uint8_t> bytes;
+    ssize_t read_size{};
+    {
+        const std::lock_guard lock{g_runtime.mutex};
+        const auto found = std::ranges::find(
+            g_runtime.kernel_files, handle, &GuestKernelFile::handle);
+        if (found == g_runtime.kernel_files.end() || !found->stream) {
+            result = OrbisError(BadFileDescriptor);
+            return true;
+        }
+        if (byte_count == 0) { result = 0; return true; }
+
+
+        if (!
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+            HasLocalGuestAccessLocked(destination, byte_count, LSX4_PS5_GUEST_WRITE)
+#else
+            HasAccessLocked(destination, byte_count, LSX4_PS5_GUEST_WRITE)
+#endif
+            ) {
+            result = OrbisError(MemoryFault);
+            return true;
+        }
+        try { bytes.resize(static_cast<std::size_t>(byte_count)); }
+        catch (const std::bad_alloc&) {
+            result = OrbisError(NoMemory); return true;
+        }
+        do {
+            read_size = ::pread(::fileno(found->stream), bytes.data(),
+                bytes.size(), static_cast<off_t>(offset));
+        } while (read_size < 0 && errno == EINTR);
+        if (read_size < 0) {
+            result = OrbisError(errno == EBADF ? BadFileDescriptor :
+                errno == EINVAL ? InvalidArgument : IoError);
+            return true;
+        }
+    }
+    if (read_size != 0 && !TryWriteGuestBytes(
+            destination, bytes.data(), static_cast<std::size_t>(read_size))) {
+        result = OrbisError(MemoryFault); return true;
+    }
+    result = static_cast<std::uint64_t>(read_size);
+#ifdef __ANDROID__
+    if (Ps5DiagnosticFaultProbeEnabled()) {
+        static std::atomic<std::uint32_t> logs{};
+        if (logs.fetch_add(1, std::memory_order_relaxed) < 96) {
+            __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-FS",
+                "pread fd=%d output=0x%llx offset=0x%llx requested=0x%llx bytes=0x%llx",
+                handle, static_cast<unsigned long long>(destination),
+                static_cast<unsigned long long>(offset),
+                static_cast<unsigned long long>(byte_count),
+                static_cast<unsigned long long>(result));
+        }
+    }
+#endif
     return true;
 }
 
@@ -4493,6 +7394,9 @@ bool TryAppendAprRecord(
         return false;
     }
     auto& state = found->second;
+    const bool current = g_runtime.scoped_imports.load(std::memory_order_acquire);
+    if (current && (!HasAccessLocked(command_buffer, 24, LSX4_PS5_GUEST_WRITE) ||
+        state.write_offset > UINT32_MAX - record_size || state.command_count >= INT32_MAX)) return false;
     if (state.buffer == 0 ||
         state.write_offset > state.size ||
         record_size > state.size - state.write_offset) {
@@ -4509,8 +7413,17 @@ bool TryAppendAprRecord(
         record, record_size);
     state.write_offset += record_size;
     ++state.command_count;
+    if (current) {
+        const std::array<std::uint32_t, 2> visible{static_cast<std::uint32_t>(state.write_offset), static_cast<std::uint32_t>(state.command_count)};
+        std::memcpy(reinterpret_cast<void*>(command_buffer + 4), visible.data(), sizeof(visible));
+    }
     return true;
 }
+
+bool TryAppendAprCompactRead(const Lsx4::Translation::HleBridgeRequest& request,
+    unsigned mode, std::uint64_t& result);
+bool TryAprLifecycleCurrent(const Lsx4::Translation::HleBridgeRequest& request,
+    unsigned mode, std::uint64_t& result);
 
 bool TryReadAprFile(
     const Lsx4::Translation::HleBridgeRequest& request,
@@ -4518,6 +7431,9 @@ bool TryReadAprFile(
     constexpr std::uint32_t NotFound = 0x80020002;
     constexpr std::uint32_t InvalidArgument = 0x80020003;
     constexpr std::uint32_t MemoryFault = 0x80020101;
+    if (g_runtime.scoped_imports.load(std::memory_order_acquire)) {
+        return TryAppendAprCompactRead(request, 0, result);
+    }
     const auto command_buffer = request.integer_arguments[0];
     const auto identifier = static_cast<std::uint32_t>(
         request.integer_arguments[3]);
@@ -4546,6 +7462,20 @@ bool TryReadAprFile(
 
     std::filesystem::path host_path;
     std::uint64_t read_index{};
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+
+
+
+
+    std::vector<std::uint8_t> local_apr_bytes;
+    std::uint64_t local_apr_owner{};
+    if (requested_size && requested_size <= 64u * 1024u * 1024u &&
+            Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled("diag-ps5-apr-local-read-scoped")) {
+        try { local_apr_bytes.resize(static_cast<std::size_t>(requested_size)); }
+        catch (const std::bad_alloc&) {}
+    }
+    const bool local_apr_read = !local_apr_bytes.empty();
+#endif
     {
         const std::lock_guard lock{g_runtime.mutex};
         const auto found =
@@ -4555,12 +7485,26 @@ bool TryReadAprFile(
             return true;
         }
         if (requested_size != 0 &&
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+            !(local_apr_read
+                ? (HasLocalGuestAccessLocked(destination, requested_size, LSX4_PS5_GUEST_WRITE) &&
+                   Ps5OutputBeforeHostExposureLocked(destination, requested_size))
+                : HasAccessLocked(destination, requested_size, LSX4_PS5_GUEST_WRITE))) {
+#else
             !HasAccessLocked(
                 destination, requested_size,
                 LSX4_PS5_GUEST_WRITE)) {
+#endif
             result = OrbisError(MemoryFault);
             return true;
         }
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+        if (local_apr_read) {
+            const auto* mapping = g_runtime.mappings.Find(destination, requested_size, LSX4_PS5_GUEST_WRITE);
+            if (!mapping) { result = OrbisError(MemoryFault); return true; }
+            local_apr_owner = mapping->owner_token;
+        }
+#endif
         host_path = found->second;
         read_index = ++g_runtime.apr_read_count;
     }
@@ -4570,6 +7514,9 @@ bool TryReadAprFile(
         auto* const stream =
             std::fopen(host_path.string().c_str(), "rb");
         if (stream == nullptr) {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+            ReportPs5TestAssetOpenFailure(host_path.string());
+#endif
             result = OrbisError(NotFound);
             return true;
         }
@@ -4577,16 +7524,56 @@ bool TryReadAprFile(
             stream, static_cast<off_t>(file_offset), SEEK_SET);
         if (seek_result == 0) {
             bytes_read = std::fread(
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+                local_apr_read ? local_apr_bytes.data() : reinterpret_cast<void*>(destination), 1,
+#else
                 reinterpret_cast<void*>(destination), 1,
+#endif
                 static_cast<std::size_t>(requested_size), stream);
         }
         const auto read_error = std::ferror(stream);
         std::fclose(stream);
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+        if (local_apr_read && bytes_read) {
+            {
+                const std::lock_guard lock{g_runtime.mutex};
+                const auto* mapping = g_runtime.mappings.Find(destination, bytes_read, LSX4_PS5_GUEST_WRITE);
+                if (!mapping || mapping->owner_token != local_apr_owner ||
+                        !Lsx4::Ps5Desktop::Gen5CommandAdmitsOwner(mapping->owner_token)) {
+                    result = OrbisError(MemoryFault); return true;
+                }
+
+
+
+                std::memcpy(reinterpret_cast<void*>(destination), local_apr_bytes.data(), bytes_read);
+            }
+            ObserveActiveSubmitWrite(destination, local_apr_bytes.data(), bytes_read);
+            static std::atomic<std::uint64_t> reads{}, total{};
+            const auto n = reads.fetch_add(1, std::memory_order_relaxed) + 1;
+            const auto bytes = total.fetch_add(bytes_read, std::memory_order_relaxed) + bytes_read;
+            if (n == 1u || n % 1024u == 0u)
+                __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-APR",
+                    "local-host-read calls=%llu bytes=%llu bounded=67108864 exact-owner=1 guest-kernel-pointer=0",
+                    static_cast<unsigned long long>(n), static_cast<unsigned long long>(bytes));
+        }
+#endif
         if (seek_result != 0 || read_error != 0) {
             result = OrbisError(NotFound);
             return true;
         }
     }
+#ifdef __ANDROID__
+    if (bytes_read < requested_size) {
+        static std::atomic<std::uint32_t> short_read_logs{};
+        if (short_read_logs.fetch_add(1, std::memory_order_relaxed) < 32u) {
+            __android_log_print(ANDROID_LOG_WARN, "LSX4-PS5-APR",
+                "short read id=0x%x host=%s offset=0x%llx size=0x%llx bytes=0x%zx",
+                identifier, host_path.string().c_str(),
+                static_cast<unsigned long long>(file_offset),
+                static_cast<unsigned long long>(requested_size), bytes_read);
+        }
+    }
+#endif
     std::array<std::uint8_t, AprReadFileRecordSize> record{};
     constexpr std::uint32_t ReadFileRecordType = 1;
     const auto bytes_read_u64 =
@@ -4632,6 +7619,7 @@ bool TryConstructAprCommandBuffer(
     const bool preserve_buffer,
     std::uint64_t& result) {
     constexpr std::uint32_t MemoryFault = 0x80020101;
+    if (g_runtime.scoped_imports.load(std::memory_order_acquire)) return TryAprLifecycleCurrent(request, preserve_buffer ? 1 : 0, result);
     const auto command_buffer = request.integer_arguments[0];
     if (command_buffer == 0) {
         result = 0;
@@ -4675,6 +7663,10 @@ bool TryDestroyAprCommandBuffer(
     const bool auxiliary_only,
     std::uint64_t& result) {
     constexpr std::uint32_t MemoryFault = 0x80020101;
+    if (g_runtime.scoped_imports.load(std::memory_order_acquire)) {
+        Lsx4::Translation::HleBridgeRequest current{}; current.integer_arguments[0] = command_buffer;
+        return TryAprLifecycleCurrent(current, auxiliary_only ? 7 : 5, result);
+    }
     if (command_buffer == 0) {
         result = 0;
         return true;
@@ -4703,6 +7695,7 @@ bool TrySetAprCommandBuffer(
     std::uint64_t& result) {
     constexpr std::uint32_t InvalidArgument = 0x80020003;
     constexpr std::uint32_t MemoryFault = 0x80020101;
+    if (g_runtime.scoped_imports.load(std::memory_order_acquire)) return TryAprLifecycleCurrent(request, 2, result);
     const auto command_buffer = request.integer_arguments[0];
     const auto buffer = request.integer_arguments[1];
     const auto size = request.integer_arguments[2];
@@ -4736,6 +7729,10 @@ bool TryClearAprCommandBuffer(
     std::uint64_t& result) {
     constexpr std::uint32_t InvalidArgument = 0x80020003;
     constexpr std::uint32_t MemoryFault = 0x80020101;
+    if (g_runtime.scoped_imports.load(std::memory_order_acquire)) {
+        Lsx4::Translation::HleBridgeRequest current{}; current.integer_arguments[0] = command_buffer;
+        return TryAprLifecycleCurrent(current, 4, result);
+    }
     if (command_buffer == 0) {
         result = OrbisError(InvalidArgument);
         return true;
@@ -4875,9 +7872,17 @@ bool TryGetAprCommandBufferProperty(
     return true;
 }
 
+std::uint32_t ExecuteAmmCurrent(std::uint32_t type, std::uint64_t address,
+    std::uint64_t byte_count, std::uint64_t direct_offset,
+    std::uint32_t protection, std::int32_t memory_type);
+#include "executor/ps5_desktop/ampr_runtime_commands.inl"
+
 bool TrySubmitAprCommandBuffer(
     const Lsx4::Translation::HleBridgeRequest& request,
     std::uint64_t& result) {
+    if (g_runtime.scoped_imports.load(std::memory_order_acquire)) {
+        return TrySubmitAprCurrent(request, result);
+    }
     constexpr std::uint32_t InvalidArgument = 0x80020003;
     constexpr std::uint32_t MemoryFault = 0x80020101;
     const auto command_buffer = request.integer_arguments[0];
@@ -5074,6 +8079,9 @@ bool TrySubmitAprCommandBuffer(
 bool TryWaitAprCommandBuffer(
     const std::uint32_t identifier,
     std::uint64_t& result) {
+    if (g_runtime.scoped_imports.load(std::memory_order_acquire)) {
+        return TryWaitAprCurrent(identifier, result);
+    }
     constexpr std::uint32_t NotFound = 0x80020002;
     std::uint64_t command_buffer{};
     {
@@ -5112,6 +8120,10 @@ bool TryResetAprCommandBuffer(
     std::uint64_t& result) {
     constexpr std::uint32_t InvalidArgument = 0x80020003;
     constexpr std::uint32_t MemoryFault = 0x80020101;
+    if (g_runtime.scoped_imports.load(std::memory_order_acquire)) {
+        Lsx4::Translation::HleBridgeRequest current{}; current.integer_arguments[0] = command_buffer;
+        return TryAprLifecycleCurrent(current, 3, result);
+    }
     if (command_buffer == 0) {
         result = OrbisError(InvalidArgument);
         return true;
@@ -5138,6 +8150,7 @@ bool TryResetAprCommandBuffer(
         if (found != g_runtime.apr_command_buffers.end()) {
             found->second.write_offset = 0;
             found->second.command_count = 0;
+            found->second.compact = {};
         } else {
             g_runtime.apr_command_buffers[command_buffer] = {
                 .buffer = data_and_size[0],
@@ -5182,6 +8195,9 @@ bool TryOpenGuestStdio(
     auto* const stream =
         std::fopen(host_path.string().c_str(), mode.c_str());
     if (stream == nullptr) {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+        ReportPs5TestAssetOpenFailure(guest_path);
+#endif
         if (std::getenv("EXECUTOR_DIAG_JIT_RIP_PROBE") != nullptr) {
             std::fprintf(
                 stderr,
@@ -5274,6 +8290,47 @@ std::FILE* FindGuestStdio(const std::uint64_t guest_handle) {
         ? found->stream
         : nullptr;
 }
+
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+bool TryGuestStdioRead(const Lsx4::Translation::HleBridgeRequest& request,
+                       std::uint64_t& result) {
+    const auto destination = request.integer_arguments[0];
+    const auto size = request.integer_arguments[1];
+    const auto count = request.integer_arguments[2];
+    result = 0;
+    if (!size || !count || count > UINT64_MAX / size ||
+            size * count > std::numeric_limits<std::size_t>::max()) return true;
+    const auto bytes = static_cast<std::size_t>(size * count);
+
+
+
+    const std::lock_guard lock{g_runtime.mutex};
+    const auto file = std::ranges::find(g_runtime.stdio_files, request.integer_arguments[3],
+                                       &GuestStdioFile::guest_handle);
+    if (file == g_runtime.stdio_files.end() || !file->stream ||
+            !HasLocalGuestAccessLocked(destination, bytes, LSX4_PS5_GUEST_WRITE)) return true;
+    constexpr std::size_t MaxBufferedRead = 64u * 1024u * 1024u;
+    std::vector<std::uint8_t> buffer;
+    if (bytes <= MaxBufferedRead) {
+        try { buffer.resize(bytes); } catch (const std::bad_alloc&) {}
+    }
+    if (buffer.empty()) {
+
+
+        if (HasAccessLocked(destination, bytes, LSX4_PS5_GUEST_WRITE))
+            result = std::fread(reinterpret_cast<void*>(destination),
+                static_cast<std::size_t>(size), static_cast<std::size_t>(count), file->stream);
+        return true;
+    }
+
+
+
+    const auto read = std::fread(buffer.data(), 1, bytes, file->stream);
+    if (read) std::memcpy(reinterpret_cast<void*>(destination), buffer.data(), read);
+    result = read / size;
+    return true;
+}
+#endif
 
 struct AgcRegisterDefaultRecord {
     std::uint32_t group{};
@@ -5432,6 +8489,45 @@ bool TryBuildAgcRegisterDefaults(
     return true;
 }
 
+bool TryGetVersionedAgcRegisterDefaults(
+    const std::uint32_t version, const bool internal_defaults,
+    std::uint64_t& result) {
+    namespace Defaults = Lsx4::Ps5Desktop::VersionedAgcDefaults;
+    const auto* source = Defaults::Select(version, internal_defaults);
+    Defaults::Layout layout{};
+    result = 0;
+    if (!source || !Defaults::Plan(*source, layout)) return true;
+    {
+        const std::lock_guard lock{g_runtime.mutex};
+        const auto cached = g_runtime.agc_versioned_register_defaults[internal_defaults ? 1 : 0][version];
+        if (cached) { result = cached; return true; }
+    }
+    std::uint64_t allocation{};
+    if (!TryAllocateLibcHeap(layout.bytes, LSX4_PS5_GUEST_PAGE_SIZE, allocation)) return true;
+    std::vector<std::uint8_t> blob;
+    if (!Defaults::Build(*source, allocation, blob) ||
+        !TryWriteGuestBytes(allocation, blob.data(), blob.size())) {
+        FreeLibcHeap(allocation);
+        return true;
+    }
+    bool published = false;
+    {
+        const std::lock_guard lock{g_runtime.mutex};
+        auto& cached = g_runtime.agc_versioned_register_defaults[internal_defaults ? 1 : 0][version];
+        if (!cached) { cached = allocation; published = true; }
+        result = cached;
+    }
+    if (!published) FreeLibcHeap(allocation);
+#ifdef __ANDROID__
+    static std::atomic<unsigned> log_count{};
+    if (log_count.fetch_add(1, std::memory_order_relaxed) < 8u)
+        __android_log_print(ANDROID_LOG_INFO, "LSX4", "[PS5_AGC_VERSIONED_DEFAULTS] version=%u internal=%u bytes=%zu result=%llx",
+                            version, internal_defaults ? 1u : 0u, layout.bytes,
+                            static_cast<unsigned long long>(result));
+#endif
+    return true;
+}
+
 bool TryGetAgcRegisterDefaults(
     const bool internal_defaults,
     std::uint64_t& result) {
@@ -5495,6 +8591,10 @@ bool TryRelocateAgcShaderPointer(
         field_address, &absolute_address,
         sizeof(absolute_address));
 }
+
+std::mutex g_agc_shader_headers_mutex;
+Lsx4::Ps5Desktop::BoundedShaderCache<std::uint64_t, std::uint64_t, 4096>
+    g_agc_shader_headers;
 
 bool TryCreateAgcShader(
     const Lsx4::Translation::HleBridgeRequest& request,
@@ -5625,6 +8725,10 @@ bool TryCreateAgcShader(
         result = OrbisError(UINT32_C(0x80020101));
         return true;
     }
+    {
+        const std::lock_guard lock{g_agc_shader_headers_mutex};
+        g_agc_shader_headers.Insert(code_address, header_address);
+    }
     result = 0;
     return true;
 }
@@ -5722,6 +8826,8 @@ bool TryAllocateAgcCommandDwords(
     std::uint64_t cursor_down{};
     std::uint32_t reserved_dwords{};
     if (command_buffer == 0 || dword_count == 0 ||
+        command_buffer > std::numeric_limits<std::uint64_t>::max() -
+                             AgcCommandBufferReservedDwOffset - sizeof(reserved_dwords) ||
         !TryReadGuestValue(
             command_buffer + AgcCommandBufferCursorUpOffset, cursor_up) ||
         !TryReadGuestValue(
@@ -5732,11 +8838,47 @@ bool TryAllocateAgcCommandDwords(
         cursor_down < cursor_up) {
         return false;
     }
-    const auto available_dwords =
-        (cursor_down - cursor_up) / sizeof(std::uint32_t);
-    if (available_dwords <= reserved_dwords ||
-        dword_count > available_dwords - reserved_dwords ||
-        cursor_up > std::numeric_limits<std::uint64_t>::max() -
+    const auto has_space = [&] {
+        if (cursor_up == 0 || cursor_down < cursor_up) {
+            return false;
+        }
+        const auto available = (cursor_down - cursor_up) / sizeof(std::uint32_t);
+        return available > reserved_dwords &&
+               dword_count <= available - reserved_dwords;
+    };
+    if (!has_space()) {
+
+
+        const auto requested = static_cast<std::uint64_t>(dword_count) + reserved_dwords;
+        std::uint64_t callback{}, user_data{};
+        if (requested > std::numeric_limits<std::uint32_t>::max() ||
+            g_runtime.shutdown_requested.load(std::memory_order_acquire) ||
+            !TryReadGuestValue(command_buffer + 0x20, callback) || callback == 0 ||
+            !TryReadGuestValue(command_buffer + 0x28, user_data)) {
+            return false;
+        }
+        Lsx4Ps5GuestEntry entry{};
+        entry.address = callback;
+        entry.argument_count = 3;
+        entry.arguments[0] = command_buffer;
+        entry.arguments[1] = requested;
+        entry.arguments[2] = user_data;
+        entry.fs_base = g_current_guest_fs_base;
+        Lsx4Ps5GuestResult callback_result{};
+
+
+        const auto status = executor_lsx4_ps5_runtime_execute(&entry, &callback_result);
+        if (status != LSX4_PS5_EXECUTE_OK ||
+            callback_result.status != LSX4_PS5_EXECUTE_OK ||
+            (callback_result.value & 0xffu) == 0 ||
+            !TryReadGuestValue(command_buffer + AgcCommandBufferCursorUpOffset, cursor_up) ||
+            !TryReadGuestValue(command_buffer + AgcCommandBufferCursorDownOffset, cursor_down) ||
+            !TryReadGuestValue(command_buffer + AgcCommandBufferReservedDwOffset, reserved_dwords) ||
+            !has_space()) {
+            return false;
+        }
+    }
+    if (cursor_up > std::numeric_limits<std::uint64_t>::max() -
                         static_cast<std::uint64_t>(dword_count) *
                             sizeof(std::uint32_t)) {
         return false;
@@ -5785,6 +8927,32 @@ bool TryAgcType2Packet(
         result = 0;
         return true;
     }
+    result = command;
+    return true;
+}
+
+bool TryAgcNativeContextState(
+    const Lsx4::Translation::HleBridgeRequest& request,
+    std::uint64_t& result) {
+    std::array<std::uint32_t, 32> words{};
+    std::uint32_t count{};
+    std::uint64_t command{};
+    if (!Lsx4::Ps5Desktop::BuildNativeAgcContextState(
+            request.integer_arguments[1], words, count) ||
+        !TryAllocateAgcCommandDwords(request.integer_arguments[0], count, command) ||
+        !TryWriteGuestBytes(command, words.data(), count * sizeof(words[0]))) {
+        result = 0;
+        return true;
+    }
+#ifdef __ANDROID__
+    static std::atomic<std::uint32_t> logs{};
+    if (logs.fetch_add(1u, std::memory_order_relaxed) < 32u) {
+        __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5",
+            "native-agc context-state operation=%llu dwords=%u command=0x%llx",
+            static_cast<unsigned long long>(request.integer_arguments[1]), count,
+            static_cast<unsigned long long>(command));
+    }
+#endif
     result = command;
     return true;
 }
@@ -6052,6 +9220,60 @@ bool TryAgcDmaData(
     return true;
 }
 
+bool TryAgcAcbDmaData(
+    const Lsx4::Translation::HleBridgeRequest& request,
+    std::uint64_t& result) {
+
+
+
+
+    result = 0;
+    std::array<std::uint64_t, 4> stack{};
+    if (request.guest_stack > UINT64_MAX - 8u - sizeof(stack) ||
+        !TryReadGuestBytes(request.guest_stack + 8u, stack.data(), sizeof(stack)))
+        return true;
+    const auto destination = static_cast<std::uint8_t>(request.integer_arguments[1]);
+    const auto destination_cache = static_cast<std::uint8_t>(request.integer_arguments[2]);
+    const auto destination_address = request.integer_arguments[3];
+    const auto source = static_cast<std::uint8_t>(request.integer_arguments[4]);
+    const auto source_cache = static_cast<std::uint8_t>(request.integer_arguments[5]);
+    const auto source_address = stack[0];
+    const auto bytes = static_cast<std::uint32_t>(stack[1]);
+    const auto wait_previous = static_cast<std::uint8_t>(stack[2]);
+    const auto write_confirm = static_cast<std::uint8_t>(stack[3]);
+
+
+    if (destination > 3u || destination == 2u || source > 3u ||
+        destination_cache > 3u || source_cache > 3u ||
+        wait_previous > 1u || write_confirm > 1u ||
+        bytes == 0u || bytes > 0x03ffffffu || (bytes & 3u) != 0u)
+        return true;
+    const std::uint32_t words[]{
+        AgcPm4(7, AgcItDmaData, 0),
+        (static_cast<std::uint32_t>(source_cache) << 13u) |
+            (static_cast<std::uint32_t>(destination) << 20u) |
+            (static_cast<std::uint32_t>(destination_cache) << 25u) |
+            (static_cast<std::uint32_t>(source) << 29u),
+        static_cast<std::uint32_t>(source_address),
+        static_cast<std::uint32_t>(source_address >> 32u),
+        static_cast<std::uint32_t>(destination_address),
+        static_cast<std::uint32_t>(destination_address >> 32u),
+        bytes | (static_cast<std::uint32_t>(wait_previous) << 30u) |
+            (static_cast<std::uint32_t>(write_confirm) << 31u)};
+    std::uint64_t command{};
+    if (!TryAllocateAgcCommandDwords(request.integer_arguments[0], 7u, command) ||
+        !TryWriteGuestBytes(command, words, sizeof(words))) return true;
+    result = command;
+#ifdef __ANDROID__
+    static std::atomic<std::uint32_t> logs{};
+    if (logs.fetch_add(1u, std::memory_order_relaxed) < 6u)
+        __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5", "acb-dma emit dst=0x%llx src=0x%llx bytes=%u dst_sel=%u src_sel=%u",
+            static_cast<unsigned long long>(destination_address),
+            static_cast<unsigned long long>(source_address), bytes, destination, source);
+#endif
+    return true;
+}
+
 bool TryAgcPatchDmaDataAddress(
     const Lsx4::Translation::HleBridgeRequest& request,
     const bool source,
@@ -6198,17 +9420,17 @@ bool TryAgcSetRegistersIndirect(
 #endif
     std::uint64_t command{};
     if (!TryAllocateAgcCommandDwords(
-            request.integer_arguments[0], 4, command)) {
+            request.integer_arguments[0], 5, command)) {
         result = 0;
         return true;
     }
-    const std::uint32_t words[]{
-        AgcPm4(4, AgcItNop, packet_register),
-        static_cast<std::uint32_t>(request.integer_arguments[2]),
-        static_cast<std::uint32_t>(request.integer_arguments[1]),
-        static_cast<std::uint32_t>(request.integer_arguments[1] >> 32u),
-    };
-    result = TryWriteGuestBytes(command, words, sizeof(words))
+    using PacketClass = Lsx4::Ps5Desktop::AgcIndirectClass;
+    const auto kind = packet_register == AgcRCxRegsIndirect ? PacketClass::Context
+        : (packet_register == AgcRShRegsIndirect ? PacketClass::Shader : PacketClass::Uconfig);
+    const auto words = Lsx4::Ps5Desktop::MakeNativeAgcIndirect(
+        kind, request.integer_arguments[1],
+        static_cast<std::uint32_t>(request.integer_arguments[2]));
+    result = TryWriteGuestBytes(command, words.data(), sizeof(words))
         ? command
         : 0;
     return true;
@@ -6216,9 +9438,33 @@ bool TryAgcSetRegistersIndirect(
 
 bool TryAgcPatchIndirectAddress(
     const Lsx4::Translation::HleBridgeRequest& request,
+    const std::uint32_t expected_opcode,
     std::uint64_t& result) {
     const auto command = request.integer_arguments[0];
     const auto registers = request.integer_arguments[1];
+    std::uint32_t header{};
+    if (command != 0 && !TryReadGuestValue(command, header)) {
+        result = OrbisError(UINT32_C(0x80020101));
+        return true;
+    }
+    const auto opcode = (header >> 8u) & 0xffu;
+    if (opcode == 0x9fu || opcode == 0x63u || opcode == 0x64u) {
+        std::array<std::uint32_t, 5> packet{};
+        if (opcode != expected_opcode ||
+            Lsx4::Ps5Desktop::NativeAgcIndirectClass(header) ==
+                Lsx4::Ps5Desktop::AgcIndirectClass::Invalid) {
+            result = OrbisError(UINT32_C(0x8a6c000c));
+            return true;
+        }
+        if (registers == 0 || !TryReadGuestBytes(command, packet.data(), sizeof(packet))) {
+            result = OrbisError(UINT32_C(0x80020101));
+            return true;
+        }
+        const auto address = (registers & ~UINT64_C(3)) | (packet[1] & 3u);
+        result = TryWriteGuestValue(command + 4u, address)
+            ? 0 : OrbisError(UINT32_C(0x80020101));
+        return true;
+    }
     if (command == 0 || registers == 0 ||
         !TryWriteGuestValue(
             command + 8, static_cast<std::uint32_t>(registers)) ||
@@ -6234,8 +9480,34 @@ bool TryAgcPatchIndirectAddress(
 
 bool TryAgcPatchIndirectCount(
     const Lsx4::Translation::HleBridgeRequest& request,
+    const std::uint32_t expected_opcode,
     std::uint64_t& result) {
     const auto command = request.integer_arguments[0];
+    std::uint32_t header{};
+    if (command != 0 && !TryReadGuestValue(command, header)) {
+        result = OrbisError(UINT32_C(0x80020101));
+        return true;
+    }
+    const auto opcode = (header >> 8u) & 0xffu;
+    if (opcode == 0x9fu || opcode == 0x63u || opcode == 0x64u) {
+        if (opcode != expected_opcode ||
+            Lsx4::Ps5Desktop::NativeAgcIndirectClass(header) ==
+                Lsx4::Ps5Desktop::AgcIndirectClass::Invalid) {
+            result = OrbisError(UINT32_C(0x8a6c000c));
+            return true;
+        }
+        std::array<std::uint32_t, 5> packet{};
+        if (!TryReadGuestBytes(command, packet.data(), sizeof(packet))) {
+            result = OrbisError(UINT32_C(0x80020101));
+            return true;
+        }
+        const auto value = packet[4];
+        const auto sum = ((value & 0x3fffu) +
+            static_cast<std::uint32_t>(request.integer_arguments[1])) & 0x3fffu;
+        result = TryWriteGuestValue(command + 16u, (value & ~0x3fffu) | sum)
+            ? 0 : OrbisError(UINT32_C(0x80020101));
+        return true;
+    }
     std::uint32_t current_count{};
     if (command == 0 ||
         !TryReadGuestValue(command + 4, current_count) ||
@@ -6369,63 +9641,27 @@ bool TryAgcCreatePrimState(
 
 bool TryAgcCreateInterpolantMapping(
     const Lsx4::Translation::HleBridgeRequest& request,
-    std::uint64_t& result) {
-    constexpr std::uint64_t ShaderInputSemanticsOffset = 0x30;
-    constexpr std::uint64_t ShaderOutputSemanticsOffset = 0x38;
-    constexpr std::uint64_t ShaderNumOutputSemanticsOffset = 0x56;
-    constexpr std::uint32_t SpiPsInputCntl0 = 0x191;
-
+    std::uint64_t& result, bool version2 = false) {
+    using Lsx4::Ps5Desktop::AgcInterpolantRegisters;
+    using Lsx4::Ps5Desktop::AgcInterpolantResult;
+    using Lsx4::Ps5Desktop::ResolveAgcInterpolants;
     const auto registers = request.integer_arguments[0];
     const auto geometry_shader = request.integer_arguments[1];
     const auto pixel_shader = request.integer_arguments[2];
-    if (registers == 0 || geometry_shader == 0) {
+    if (registers == 0) {
         result = OrbisError(UINT32_C(0x80020003));
         return true;
     }
-    std::uint64_t output_semantics{};
-    std::uint32_t output_count{};
-    if (!TryReadGuestValue(
-            geometry_shader + ShaderOutputSemanticsOffset,
-            output_semantics) ||
-        !TryReadGuestValue(
-            geometry_shader + ShaderNumOutputSemanticsOffset,
-            output_count)) {
-        result = OrbisError(UINT32_C(0x80020101));
-        return true;
-    }
-    std::uint64_t input_semantics{};
-    if (pixel_shader != 0 &&
-        !TryReadGuestValue(
-            pixel_shader + ShaderInputSemanticsOffset,
-            input_semantics)) {
-        result = OrbisError(UINT32_C(0x80020101));
-        return true;
-    }
-    for (std::uint32_t index = 0; index < 32; ++index) {
-        std::uint32_t value{};
-        if (index < output_count && output_semantics != 0) {
-            bool flat{};
-            std::uint32_t input_semantic{};
-            if (pixel_shader != 0 && input_semantics != 0 &&
-                TryReadGuestValue(
-                    input_semantics +
-                        static_cast<std::uint64_t>(index) * 4u,
-                    input_semantic)) {
-                flat = ((input_semantic >> 22u) & 1u) != 0;
-            }
-            value = index | (flat ? 0x400u : 0u);
-        }
-        const std::array<std::uint32_t, 2> entry{
-            SpiPsInputCntl0 + index, value};
-        if (!TryWriteGuestBytes(
-                registers +
-                    static_cast<std::uint64_t>(index) * 8u,
-                entry.data(), sizeof(entry))) {
-            result = OrbisError(UINT32_C(0x80020101));
-            return true;
-        }
-    }
-    result = 0;
+    AgcInterpolantRegisters entries{};
+    const auto status = ResolveAgcInterpolants(geometry_shader, pixel_shader, version2,
+        [](std::uint64_t address, void* data, std::size_t size) {
+            return TryReadGuestBytes(address, data, size);
+        }, entries);
+    result = status == AgcInterpolantResult::Invalid
+        ? OrbisError(UINT32_C(0x80020003))
+        : status != AgcInterpolantResult::Success ||
+                  !TryWriteGuestBytes(registers, entries.data(), sizeof(entries))
+            ? OrbisError(UINT32_C(0x80020101)) : 0;
     return true;
 }
 
@@ -6521,6 +9757,16 @@ bool TryAgcSetFlip(
 bool TryAgcSetIndexSize(
     const Lsx4::Translation::HleBridgeRequest& request,
     std::uint64_t& result) {
+    if (g_runtime.scoped_imports.load(std::memory_order_acquire)) {
+        std::uint64_t command{};
+        const auto words = Lsx4::Ps5Desktop::MakeNativeAgcIndexSize(
+            static_cast<std::uint8_t>(request.integer_arguments[1]),
+            static_cast<std::uint8_t>(request.integer_arguments[2]));
+        result = request.integer_arguments[0] != 0 &&
+                 TryAllocateAgcCommandDwords(request.integer_arguments[0], words.size(), command) &&
+                 TryWriteGuestBytes(command, words.data(), sizeof(words)) ? command : 0;
+        return true;
+    }
     if (request.integer_arguments[0] == 0 ||
         request.integer_arguments[2] != 0) {
         result = 0;
@@ -6604,13 +9850,20 @@ bool TryAgcDrawIndexOffset(
     std::uint64_t command{};
     const auto index_count =
         static_cast<std::uint32_t>(request.integer_arguments[2]);
+    const auto modifier = request.integer_arguments[3];
+    if (UseFullGen5Graphics() && (modifier & ~UINT64_C(0x1ffffffff)) != 0u) {
+        result = 0;
+        return true;
+    }
     const std::uint32_t words[]{
         AgcPm4(5, AgcItDrawIndexOffset2, 0),
-        index_count,
+        UseFullGen5Graphics() && index_count == 0u ? 1u : index_count,
         static_cast<std::uint32_t>(request.integer_arguments[1]),
         index_count,
-        static_cast<std::uint32_t>(
-            request.integer_arguments[3] & UINT32_C(0xe0000001))};
+        UseFullGen5Graphics()
+            ? ((modifier & UINT64_C(0x100000000)) != 0u ? 0u :
+               static_cast<std::uint32_t>((modifier >> 3u) & 0x20u))
+            : static_cast<std::uint32_t>(modifier & UINT32_C(0xe0000001))};
     if (!TryAllocateAgcCommandDwords(
             request.integer_arguments[0], 5, command) ||
         !TryWriteGuestBytes(command, words, sizeof(words))) {
@@ -6618,6 +9871,75 @@ bool TryAgcDrawIndexOffset(
         return true;
     }
     result = command;
+    return true;
+}
+
+
+
+bool TryAgcDcbDrawIndex(
+    const Lsx4::Translation::HleBridgeRequest& request,
+    std::uint64_t& result) {
+    const auto index_count =
+        static_cast<std::uint32_t>(request.integer_arguments[1]);
+    const auto index_address = request.integer_arguments[2];
+    const auto modifier = request.integer_arguments[3];
+    std::uint64_t command{};
+    if (request.integer_arguments[0] == 0u || index_address == 0u ||
+        (index_address & 1u) != 0u ||
+        (modifier & ~UINT64_C(0x1ffffffff)) != 0u) {
+        result = 0;
+        return true;
+    }
+    const std::uint32_t words[]{
+        AgcPm4(6, 0x27u, 0),
+        index_count == 0u ? 1u : index_count,
+        static_cast<std::uint32_t>(index_address),
+        static_cast<std::uint32_t>(index_address >> 32u),
+        index_count,
+        (modifier & UINT64_C(0x100000000)) != 0u ? 0u :
+            static_cast<std::uint32_t>((modifier >> 3u) & 0x20u)};
+    result = TryAllocateAgcCommandDwords(request.integer_arguments[0], 6, command) &&
+        TryWriteGuestBytes(command, words, sizeof(words)) ? command : 0;
+    return true;
+}
+
+
+
+bool TryAgcDcbSetIndexType(
+    const Lsx4::Translation::HleBridgeRequest& request,
+    std::uint64_t& result) {
+    auto words = Lsx4::Ps5Desktop::MakeNativeAgcIndexSize(
+        static_cast<std::uint8_t>(request.integer_arguments[1]),
+        static_cast<std::uint8_t>(request.integer_arguments[2]));
+    words[2] |= (static_cast<std::uint32_t>(request.integer_arguments[3]) & 1u) << 14u;
+    std::uint64_t command{};
+    result = request.integer_arguments[0] != 0u &&
+        TryAllocateAgcCommandDwords(request.integer_arguments[0], words.size(), command) &&
+        TryWriteGuestBytes(command, words.data(), sizeof(words)) ? command : 0;
+    return true;
+}
+
+
+
+bool TryAgcWriteDataPatchAddress(
+    const Lsx4::Translation::HleBridgeRequest& request,
+    std::uint64_t& result) {
+    const auto command = request.integer_arguments[0];
+    const auto address = request.integer_arguments[1];
+    std::uint32_t header{};
+    if (command == 0u || !TryReadGuestValue(command, header)) {
+        result = OrbisError(UINT32_C(0x8a6c000c));
+        return true;
+    }
+    const auto opcode = (header >> 8u) & 0xffu;
+    const bool write_data = (header & 0xc0000000u) == 0xc0000000u &&
+        (opcode == AgcItWriteData ||
+         (opcode == AgcItNop && ((header >> 2u) & 0x3fu) == AgcRWriteData));
+    const std::uint32_t words[]{
+        static_cast<std::uint32_t>(address),
+        static_cast<std::uint32_t>(address >> 32u)};
+    result = !write_data ? OrbisError(UINT32_C(0x8a6c000c))
+        : TryWriteGuestBytes(command + 8u, words, sizeof(words)) ? 0 : OrbisError(UINT32_C(0x80020101));
     return true;
 }
 
@@ -6872,7 +10194,7 @@ bool TryAgcWriteData(
         static_cast<std::uint32_t>(request.integer_arguments[5]);
     std::uint64_t increment_raw{};
     std::uint64_t confirm_raw{};
-    if (destination_address == 0 || data_address == 0 ||
+    if (data_address == 0 ||
         data_count > 0x3ffdu ||
         !TryReadGuestValue(
             request.guest_stack + 8u, increment_raw) ||
@@ -6924,6 +10246,23 @@ bool TryAgcWriteData(
 bool TryAgcDcbDrawIndexAuto(
     const Lsx4::Translation::HleBridgeRequest& request,
     std::uint64_t& result) {
+    if (UseFullGen5Graphics()) {
+        const auto modifier = request.integer_arguments[2];
+        if ((modifier & ~UINT64_C(0x1ffffffff)) != 0u) {
+            result = 0;
+            return true;
+        }
+        const std::uint32_t words[]{
+            AgcPm4(3, 0x2du, 0),
+            static_cast<std::uint32_t>(request.integer_arguments[1]),
+            2u | ((modifier & UINT64_C(0x100000000)) != 0u ? 0u :
+                  static_cast<std::uint32_t>((modifier >> 3u) & 0x20u))};
+        std::uint64_t command{};
+        result = request.integer_arguments[0] != 0u &&
+            TryAllocateAgcCommandDwords(request.integer_arguments[0], 3, command) &&
+            TryWriteGuestBytes(command, words, sizeof(words)) ? command : 0;
+        return true;
+    }
     if (request.integer_arguments[2] != UINT32_C(0x40000000)) {
         result = 0;
         return true;
@@ -7077,9 +10416,41 @@ std::uint64_t AgcTextureSignature(
     return signature;
 }
 
+bool Ps5PrecedingTargetIndexSelected() {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    return Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+        "diag-ps5-preceding-target-index-scoped");
+#else
+    return false;
+#endif
+}
+
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+Lsx4::Ps5Desktop::AgcDiagnosticTextureScanStatistics g_ps5_diagnostic_texture_scan_stats;
+
+bool Ps5NativeTextureScanOffSelected() {
+    return g_ps5_marker_title_ready.load(std::memory_order_acquire) &&
+        Ps5ReferenceFlowTitle() &&
+        Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+            "diag-ps5-native-texture-scan-off-scoped");
+}
+
+bool Ps5LegacyTextureGuessCaptureRequested(const bool command_capture) {
+
+
+
+    return command_capture ||
+        std::getenv("PS5_RUNTIME_DRAW_STATE_DUMP_PATH") != nullptr ||
+        std::getenv("PS5_RUNTIME_TEXTURE_DUMP_PATH") != nullptr ||
+        std::getenv("PS5_RUNTIME_DCB_DUMP_PATH") != nullptr ||
+        std::getenv("PS5_RUNTIME_FRAME_DUMP_PATH") != nullptr;
+}
+#endif
+
 bool TryResolveAgcTextureDescriptor(
     AgcDiagnosticDraw& draw,
-    const std::span<const AgcDiagnosticDraw> preceding_draws) {
+    const std::span<const AgcDiagnosticDraw> preceding_draws,
+    const Lsx4::Ps5Desktop::AgcPrecedingTargetIndex* const preceding_index = nullptr) {
     struct Candidate {
         std::uint64_t address{};
         std::uint32_t width{};
@@ -7159,15 +10530,26 @@ bool TryResolveAgcTextureDescriptor(
             const bool supported_hdr_surface =
                 format == UINT32_C(0x47) &&
                 tile_mode == UINT32_C(27);
-            const auto preceding_target =
-                std::ranges::find_if(
+            Lsx4::Ps5Desktop::AgcPrecedingTargetExtent preceding_extent{};
+            bool matches_preceding_target{};
+            if (preceding_index != nullptr) {
+                if (const auto* preceding_target = preceding_index->Find(address)) {
+                    preceding_extent = *preceding_target;
+                    matches_preceding_target = true;
+                }
+            } else {
+                const auto preceding_target = std::ranges::find_if(
                     preceding_draws,
                     [&](const AgcDiagnosticDraw& preceding) {
                         return address ==
                             preceding.render_target_address;
                     });
-            const bool matches_preceding_target =
-                preceding_target != preceding_draws.end();
+                if (preceding_target != preceding_draws.end()) {
+                    preceding_extent = {preceding_target->render_target_width,
+                                        preceding_target->render_target_height};
+                    matches_preceding_target = true;
+                }
+            }
             const bool plausible_dimensions =
                 (width == draw.render_target_width &&
                  height == draw.render_target_height) ||
@@ -7231,8 +10613,8 @@ bool TryResolveAgcTextureDescriptor(
             }
             if (matches_preceding_target) {
                 score += UINT64_C(1) << 60u;
-                if (width == preceding_target->render_target_width &&
-                    height == preceding_target->render_target_height) {
+                if (width == preceding_extent.width &&
+                    height == preceding_extent.height) {
                     score += UINT64_C(1) << 55u;
                 }
             }
@@ -7528,12 +10910,8 @@ bool TryReadAgcCpuVertexBuffer(
     std::array<float, 4> rejected_vertex_values{};
     const auto shader_suffix =
         draw.sh_es_program_lo & UINT32_C(0xfff);
-    const auto pixel_shader_suffix =
-        draw.sh_ps_program_lo & UINT32_C(0xfff);
     const auto game_maker_shader =
-        pixel_shader_suffix == UINT32_C(0xf13) ||
-        pixel_shader_suffix == UINT32_C(0x311) ||
-        pixel_shader_suffix == UINT32_C(0x459);
+        draw.cpu_shader_kind != Lsx4::Ps5Desktop::AgcCpuShaderKind::Unknown;
     const auto unity_c40_shader =
         shader_suffix == UINT32_C(0xc40);
     const auto unity_aee_shader =
@@ -8245,7 +11623,7 @@ bool TryReadAgcCpuVertexBuffer(
             __android_log_print(
                 ANDROID_LOG_INFO, "LSX4-PS5",
                 "cpu vertex descriptor miss srt=0x%llx/0x%llx "
-                "words=%08x,%08x,%08x,%08x shader=%03x "
+                "words=%08x,%08x,%08x,%08x shader=%03x ps=%08x gm=%u "
                 "vertices=%u reject=%u candidate=0x%llx/%u/%u/%u "
                 "group=%u bad_vertex=%u values=%.3f,%.3f,%.3f,%.3f",
                 static_cast<unsigned long long>(
@@ -8254,7 +11632,7 @@ bool TryReadAgcCpuVertexBuffer(
                     legacy_srt_addresses[1]),
                 last_descriptor[0], last_descriptor[1],
                 last_descriptor[2], last_descriptor[3],
-                shader_suffix, vertex_count,
+                shader_suffix, draw.sh_ps_program_lo, game_maker_shader ? 1u : 0u, vertex_count,
                 descriptor_reject_stage,
                 static_cast<unsigned long long>(
                     rejected_candidate_address),
@@ -8826,11 +12204,9 @@ bool TryCompositeAgcCpuDraw(
     static std::atomic<std::uint64_t> next_batch_id{1u};
     const auto game_maker_fill =
         draw.draw_count == 6u &&
-        (draw.sh_ps_program_lo & UINT32_C(0xfff)) ==
-            UINT32_C(0xf13);
+        draw.cpu_shader_kind == Lsx4::Ps5Desktop::AgcCpuShaderKind::Fill;
     const auto game_maker_sprite =
-        (draw.sh_ps_program_lo & UINT32_C(0xfff)) ==
-            UINT32_C(0x311);
+        draw.cpu_shader_kind == Lsx4::Ps5Desktop::AgcCpuShaderKind::Sprite;
     const auto game_maker_solid =
         game_maker_fill &&
         draw.texture_address != 0 &&
@@ -9930,8 +13306,7 @@ bool TryCompositeAgcCpuDraw(
         Lsx4::Ps5Desktop::VulkanGuestDraw gpu_draw{};
         gpu_draw.nearest_texture =
             game_maker_sprite ||
-            (draw.sh_ps_program_lo & UINT32_C(0xfff)) ==
-                UINT32_C(0x459);
+            draw.cpu_shader_kind == Lsx4::Ps5Desktop::AgcCpuShaderKind::Water;
         gpu_draw.repeat_texture =
             game_maker_sprite &&
             std::ranges::any_of(
@@ -9968,8 +13343,7 @@ bool TryCompositeAgcCpuDraw(
             (draw.cx_blend0_control >> 8u) & UINT32_C(0x1f);
         const auto game_maker_blend =
             game_maker_fill || game_maker_sprite ||
-            (draw.sh_ps_program_lo & UINT32_C(0xfff)) ==
-                UINT32_C(0x459);
+            draw.cpu_shader_kind == Lsx4::Ps5Desktop::AgcCpuShaderKind::Water;
         gpu_draw.extended_blend_contract = game_maker_blend;
         if (game_maker_blend) {
             gpu_draw.opaque =
@@ -10003,8 +13377,7 @@ bool TryCompositeAgcCpuDraw(
                  UINT32_C(0x1f)) == 5u;
         }
         gpu_draw.wave_effect =
-            (draw.sh_ps_program_lo & UINT32_C(0xfff)) ==
-            UINT32_C(0x459);
+            draw.cpu_shader_kind == Lsx4::Ps5Desktop::AgcCpuShaderKind::Water;
         if (gpu_draw.wave_effect) {
             const std::array<std::uint64_t, 5> srt_addresses{
                 (static_cast<std::uint64_t>(
@@ -11246,6 +14619,15 @@ void RunPresenterRows(const std::uint32_t rows, RowWork&& work) {
     }
 }
 
+
+void SplitPresenterDecodeRows(const std::uint32_t rows, void* const context,
+        void (*const body)(void*, std::uint32_t, std::uint32_t)) {
+    Lsx4::Ps5Desktop::Ps5ParallelWork::Instance().For(rows, 4u, 128u,
+        [&](const std::uint32_t first, const std::uint32_t last) {
+            body(context, first, last);
+        });
+}
+
 bool TryReadGuestPresenterRgba(
     const GuestPresenterTexture& texture,
     std::vector<std::uint8_t>& rgba,
@@ -11266,6 +14648,18 @@ bool TryReadGuestPresenterRgba(
         return false;
     }
     rgba.resize(static_cast<std::size_t>(pixel_count) * 4u);
+    if (texture.native_video_pixel_format) {
+        const auto bytes=Lsx4::Ps5Desktop::AgcVideoOut32StorageBytes(texture.width,texture.height);
+        if (texture.tile_mode!=27u||!bytes||
+            !Lsx4::Ps5Desktop::AgcVideoOut32Format(texture.native_video_pixel_format)) return false;
+        cached_tiled_pixels.resize(bytes/4u);
+        if (!TryReadGuestBytes(texture.address,reinterpret_cast<std::uint8_t*>(cached_tiled_pixels.data()),bytes))
+            return false;
+        return Lsx4::Ps5Desktop::DecodeAgcVideoOut32Rgba(
+            {reinterpret_cast<const std::uint8_t*>(cached_tiled_pixels.data()),bytes},rgba,
+            texture.width,texture.height,texture.native_video_pixel_format,
+            &SplitPresenterDecodeRows);
+    }
     if (texture.tile_mode == 0) {
         return TryReadGuestBytes(
             texture.address, rgba.data(), rgba.size());
@@ -11386,6 +14780,20 @@ bool TryReadGuestPresenterRgba(
     return true;
 }
 
+#if defined(LSX4_PS5_DESKTOP_PATH)
+
+bool ClaudeResidentScanoutSelected() {
+    static std::atomic<int> selected{-1};
+    auto value = selected.load(std::memory_order_acquire);
+    if (value < 0 && g_ps5_marker_title_ready.load(std::memory_order_acquire)) {
+        value = Ps5ReferenceFlowTitle() &&
+            Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled("diag-ps5-claude-resident-model-scoped") ? 1 : 0;
+        selected.store(value, std::memory_order_release);
+    }
+    return value == 1;
+}
+#endif
+
 void PresentGuestTextureToAndroid(
     ANativeWindow* const window,
     const GuestPresenterTexture& texture,
@@ -11485,6 +14893,61 @@ void PresentGuestTextureToAndroid(
             return;
         }
     }
+
+
+#ifdef __ANDROID__
+
+
+    if (!has_gpu_frame && !has_cpu_frame && flip_count % 16u == 0u) {
+        constexpr const char* dump_marker =
+            "/data/user/0/app.lsx4.android/files/lsx4-home/claude-ps5-frame-dump";
+        if (::access(dump_marker, F_OK) == 0) {
+            std::vector<std::uint8_t> dump_rgba;
+            std::uint32_t dump_width{};
+            std::uint32_t dump_height{};
+            if (TryReadGuestPresenterRgba(texture, dump_rgba, dump_width, dump_height)) {
+                if (auto* file = std::fopen(
+                        "/data/user/0/app.lsx4.android/files/lsx4-home/claude-ps5-frame.rgba", "wb")) {
+                    const std::uint32_t size[]{dump_width, dump_height};
+                    std::fwrite(size, sizeof(size), 1, file);
+                    std::fwrite(dump_rgba.data(), 1, dump_rgba.size(), file);
+                    std::fclose(file);
+                }
+            }
+            ::rename(dump_marker,
+                "/data/user/0/app.lsx4.android/files/lsx4-home/claude-ps5-frame-dump.done");
+        }
+    }
+#endif
+    bool native_splash_active{};
+    {
+        const std::lock_guard lock{g_runtime.mutex};
+        native_splash_active=g_runtime.game_splash_active;
+    }
+#if defined(LSX4_PS5_DESKTOP_PATH)
+    const bool claude_resident_scanout=ClaudeResidentScanoutSelected();
+    if((!native_splash_active||claude_resident_scanout)&&!has_gpu_frame&&!has_cpu_frame&&
+            texture.tile_mode==27u&&texture.native_video_pixel_format&&
+            (claude_resident_scanout||Lsx4::Ps5Desktop::IsVulkanResidentScanoutSelected())) {
+        GpuGuestMemoryContext scanout_memory;
+        if(Lsx4::Ps5Desktop::PresentVulkanResidentScanout(window,texture.address,
+                texture.width,texture.height,texture.native_video_pixel_format,
+                &GpuGuestMemoryContext::Read,&scanout_memory,flip_count)){
+            if(native_splash_active){
+                const std::lock_guard lock{g_runtime.mutex};
+                g_runtime.game_splash_active=false;
+            }
+            return;
+        }
+    }
+#endif
+    if(!native_splash_active&&!has_gpu_frame&&!has_cpu_frame&&
+        texture.tile_mode==27u&&texture.native_video_pixel_format&&
+        Lsx4::Ps5Desktop::PresentVulkanNativeScanout(window,texture.address,
+            texture.width,texture.height,texture.native_video_pixel_format,
+            [](void*,std::uint64_t address,void* bytes,std::size_t size){
+                return TryReadGuestBytes(address,bytes,size);
+            },nullptr,flip_count))return;
     const std::uint8_t* rgba{};
     std::size_t rgba_size{};
     static thread_local std::vector<std::uint8_t> owned_rgba;
@@ -11772,6 +15235,16 @@ void ObserveAgcFlip(const std::int32_t handle,
                     const std::int32_t buffer_index,
                     const std::uint32_t flip_mode,
                     const std::uint64_t flip_argument) {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    std::unique_lock<std::mutex> command_order;
+    if (!Lsx4::Ps5Desktop::g_active_gen5_command_job && !g_gen5_direct_submit) {
+        command_order = std::unique_lock{g_gen5_command_admission_mutex};
+        if (!DrainGen5CommandWorker()) return;
+        FlushDeferredGen5Colors();
+    }
+#endif
+    const Lsx4::Ps5Desktop::Ps5AccountingScope account{Lsx4::Ps5Desktop::Ps5Accounting::Flip};
+    Lsx4::Ps5Desktop::Ps5AccountBytes(Lsx4::Ps5Desktop::Ps5Accounting::Presents, 0);
     GuestVideoOutPort port{};
     std::uint64_t flip_count{};
     bool should_dump{};
@@ -11834,6 +15307,15 @@ void ObserveAgcFlip(const std::int32_t handle,
         found->second.last_flip_submit_counter =
             found->second.last_flip_process_counter;
         port = found->second;
+        if (buffer_index >= 0) {
+            const auto& slot = port.buffer_attributes[static_cast<std::size_t>(buffer_index)];
+            if (slot.width != 0u && slot.height != 0u) {
+                port.pixel_format = slot.pixel_format;
+                port.tiling_mode = slot.tiling_mode;
+                port.width = slot.width;
+                port.height = slot.height;
+            }
+        }
         presenter = g_runtime.presenter_texture;
         cpu_frame.reset();
         if (buffer_index >= 0) {
@@ -11995,6 +15477,20 @@ void ObserveAgcFlip(const std::int32_t handle,
         if (presenter.tile_mode == 0u) {
             presenter.tile_mode = port.tiling_mode;
         }
+        if (UseFullGen5Graphics()) {
+
+
+            if (port.tiling_mode!=0u||(address&0xffffu)||!address||
+                !Lsx4::Ps5Desktop::AgcVideoOut32Format(port.pixel_format)) {
+#ifdef __ANDROID__
+                __android_log_print(ANDROID_LOG_WARN,"LSX4-PS5","native scanout unsupported format=0x%llx tiling=%u address=0x%llx",
+                    static_cast<unsigned long long>(port.pixel_format),port.tiling_mode,static_cast<unsigned long long>(address));
+#endif
+                return;
+            }
+            presenter.tile_mode=27u;
+            presenter.native_video_pixel_format=port.pixel_format;
+        }
     }
     if (flip_count <= 8 || flip_count % 60u == 0) {
         std::fprintf(
@@ -12035,8 +15531,12 @@ void ObserveAgcFlip(const std::int32_t handle,
     }
 
 #ifdef __ANDROID__
+    const auto presents_before = Lsx4::Ps5Desktop::GetVulkanPresentCount();
     PresentGuestTextureToAndroid(
         android_window, presenter, cpu_frame, flip_count);
+    if (Lsx4::Ps5Desktop::GetVulkanPresentCount() != presents_before) {
+        Lsx4::Ps5Desktop::RecordGameFrame();
+    }
     if (android_window != nullptr) {
         ANativeWindow_release(android_window);
     }
@@ -12113,14 +15613,786 @@ void ObserveAgcFlip(const std::int32_t handle,
         static_cast<unsigned long long>(fingerprint));
 }
 
+bool TryCompileBoundedGen5(
+    const Lsx4::Ps5Desktop::Gen5ComputeCompileRequest& initial,
+    std::vector<std::uint32_t>& spirv,
+    Lsx4::Ps5Desktop::Gen5ComputeProgramInfo* info, std::string& error) {
+    return Lsx4::Ps5Desktop::CompileBoundedShader(initial.shader_address, initial.code,
+        [](std::uint64_t address, void* out, std::size_t bytes) {
+            return TryReadGuestBytes(address,out,bytes);
+        }, [&](std::span<const std::uint32_t> code, std::string& why) {
+            auto request=initial;request.code=code;
+            spirv.clear();if(info)*info={};
+            return Lsx4::Ps5Desktop::TryCompileGen5Compute(request,spirv,info,why);
+        }, error);
+}
+
+void CaptureFailedScalarAddressRequest(
+    const Lsx4::Ps5Desktop::Gen5ComputeCompileRequest& request,
+    const std::string& error) {
+#ifdef __ANDROID__
+    static const bool enabled = [] {
+        auto* file = std::fopen("/data/user/0/app.lsx4.android/files/lsx4-home/diag-ps5-scalar-address-capture", "rb");
+        if (!file) return false;
+        std::fclose(file);
+        return true;
+    }();
+    if (!enabled || error.find("shader resource tracking:") == std::string::npos) return;
+    static std::atomic<std::uint32_t> captures{};
+    if (captures.fetch_add(1, std::memory_order_relaxed) >= 8u) return;
+    const auto count = std::min<std::size_t>(request.user_data_count, request.user_data.size());
+    const auto samples = Lsx4::Ps5Desktop::CaptureScalarAddressRoots(
+        std::span{request.user_data}.first(count),
+        [](std::uint64_t address, Lsx4::Ps5Desktop::ScalarAddressRootSample& out) {
+            const std::lock_guard lock{g_runtime.mutex};
+            const auto* mapping = g_runtime.mappings.Find(address, sizeof(out.words), LSX4_PS5_GUEST_READ);
+            if (!mapping) return false;
+            out.mapping_base = mapping->address;
+            out.mapping_bytes = mapping->byte_count;
+            out.owner = mapping->owner_token;
+            out.protection = mapping->protection;
+            std::memcpy(out.words.data(), reinterpret_cast<const void*>(address), sizeof(out.words));
+            return true;
+        });
+    std::ostringstream words;
+    words << std::hex;
+    for (std::size_t i = 0; i < count; ++i) words << (i ? "," : "") << request.user_data[i];
+    __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-ADDR",
+        "request shader=0x%llx wave=%u count=%zu ud=%s",
+        static_cast<unsigned long long>(request.shader_address), request.wave_size,
+        count, words.str().c_str());
+    for (std::uint32_t i = 0; i < samples.root_count; ++i) {
+        const auto& sample = samples.roots[i];
+        std::ostringstream data;
+        data << std::hex;
+        if (sample.readable)
+            for (const auto word : sample.words) data << word << ',';
+        __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-ADDR",
+            "root shader=0x%llx ud=%u address=0x%llx readable=%u base=0x%llx bytes=0x%llx owner=%llu protection=%u words=%s",
+            static_cast<unsigned long long>(request.shader_address), sample.user_data_index,
+            static_cast<unsigned long long>(sample.address), sample.readable ? 1u : 0u,
+            static_cast<unsigned long long>(sample.mapping_base),
+            static_cast<unsigned long long>(sample.mapping_bytes),
+            static_cast<unsigned long long>(sample.owner), sample.protection, data.str().c_str());
+    }
+#else
+    (void)request;
+    (void)error;
+#endif
+}
+
+#include "resource_probe.inl"
+
+
+
+void PostGraphicsEqEvents(const std::span<const std::uint32_t> context_ids) {
+    constexpr std::int16_t KernelEventFilterGraphics = -14;
+    constexpr std::uint16_t KernelEventFlagClear = 0x20;
+    constexpr std::size_t MaxPendingEvents = 1024u;
+    std::size_t delivered{};
+    {
+        const std::lock_guard lock{g_runtime.mutex};
+        for (const auto& registration : g_graphics_eq_events) {
+            if (registration.id != 0x40 && registration.id != 0x00) {
+                continue;
+            }
+            const auto queue = g_runtime.guest_event_queues.find(registration.event_queue);
+            if (queue == g_runtime.guest_event_queues.end()) {
+                continue;
+            }
+            for (const auto context_id : context_ids) {
+                if (queue->second.size() >= MaxPendingEvents) {
+                    break;
+                }
+                std::array<std::uint8_t, 0x20> event{};
+                const auto ident = static_cast<std::uint64_t>(registration.id);
+                const std::uint32_t fflags = 1u;
+                const auto data = static_cast<std::uint64_t>(context_id);
+                std::memcpy(event.data() + 0x00, &ident, sizeof(ident));
+                std::memcpy(event.data() + 0x08, &KernelEventFilterGraphics,
+                            sizeof(KernelEventFilterGraphics));
+                std::memcpy(event.data() + 0x0a, &KernelEventFlagClear,
+                            sizeof(KernelEventFlagClear));
+                std::memcpy(event.data() + 0x0c, &fflags, sizeof(fflags));
+                std::memcpy(event.data() + 0x10, &data, sizeof(data));
+                std::memcpy(event.data() + 0x18, &registration.user_data,
+                            sizeof(registration.user_data));
+                queue->second.push_back(event);
+                ++delivered;
+            }
+        }
+    }
+    if (delivered != 0) {
+        g_runtime.guest_event_queue_condition.notify_all();
+    }
+#ifdef __ANDROID__
+    static std::atomic<std::uint32_t> logs{};
+    if (logs.fetch_add(1u, std::memory_order_relaxed) < 16u) {
+        __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-EQUEUE",
+            "graphics-eop interrupts=%zu delivered=%zu first_context=0x%x",
+            context_ids.size(), delivered, context_ids.empty() ? 0u : context_ids.front());
+    }
+#endif
+}
+
+
+
+
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH) && defined(LSX4_PS5_EXPLICIT_PACKET_INTERRUPTS_ONLY)
+bool Ps5AsyncSubmissionCompletionSelected();
+#endif
+void PostGraphicsSubmissionComplete() {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH) && defined(LSX4_PS5_EXPLICIT_PACKET_INTERRUPTS_ONLY)
+    if(Ps5AsyncSubmissionCompletionSelected()) {
+
+
+
+
+        static std::atomic<std::uint64_t> omitted{};
+        const auto n=omitted.fetch_add(1u,std::memory_order_relaxed)+1u;
+        if((n&(n-1u))==0u)
+            __android_log_print(ANDROID_LOG_INFO,"LSX4-PS5-GFX",
+                "explicit-packet-interrupts-only legacy-dcb-notifications-omitted=%llu real-eop=unchanged native-completion=unchanged",
+                static_cast<unsigned long long>(n));
+        return;
+    }
+#endif
+    constexpr std::int16_t KernelEventFilterGraphics = -14;
+    constexpr std::uint16_t KernelEventFlagClear = 0x20;
+    std::size_t delivered{};
+    {
+        const std::lock_guard lock{g_runtime.mutex};
+        for (const auto& registration : g_graphics_eq_events) {
+            if (registration.id != 0x00) {
+                continue;
+            }
+            const auto queue = g_runtime.guest_event_queues.find(registration.event_queue);
+            if (queue == g_runtime.guest_event_queues.end() || queue->second.size() >= 1024u) {
+                continue;
+            }
+            std::array<std::uint8_t, 0x20> event{};
+            const std::uint64_t ident = 0;
+            const std::uint32_t fflags = 1u;
+            const std::uint64_t data = 0;
+            std::memcpy(event.data() + 0x00, &ident, sizeof(ident));
+            std::memcpy(event.data() + 0x08, &KernelEventFilterGraphics,
+                        sizeof(KernelEventFilterGraphics));
+            std::memcpy(event.data() + 0x0a, &KernelEventFlagClear, sizeof(KernelEventFlagClear));
+            std::memcpy(event.data() + 0x0c, &fflags, sizeof(fflags));
+            std::memcpy(event.data() + 0x10, &data, sizeof(data));
+            std::memcpy(event.data() + 0x18, &registration.user_data,
+                        sizeof(registration.user_data));
+            queue->second.push_back(event);
+            ++delivered;
+        }
+    }
+    if (delivered != 0) {
+        g_dcb_completion_events.fetch_add(delivered, std::memory_order_relaxed);
+        g_runtime.guest_event_queue_condition.notify_all();
+    }
+}
+
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+using Ps5SubmissionRetirement = Lsx4::Ps5Desktop::Gen5SubmissionRetirement;
+using Ps5SubmissionWorker = Lsx4::Ps5Desktop::Gen5CommandWorker<Ps5SubmissionRetirement,
+    16u, 16u * sizeof(Ps5SubmissionRetirement)>;
+Ps5SubmissionWorker g_gen5_submission_worker;
+std::atomic<bool> g_gen5_submission_worker_active{};
+std::atomic<std::uint64_t> g_gen5_submission_accepted{}, g_gen5_submission_completed{};
+#if defined(LSX4_PS5_COALESCED_DCB_COMPLETIONS)
+thread_local Lsx4::Ps5Desktop::Gen5DcbCompletionBatch g_gen5_dcb_completion_batch;
+#endif
+
+bool DrainGen5SubmissionCompletions() {
+    if (!g_gen5_submission_worker_active.load(std::memory_order_acquire)) return true;
+    return !g_gen5_submission_worker.Snapshot().running || g_gen5_submission_worker.Drain();
+}
+
+bool Ps5AsyncSubmissionCompletionSelected();
+bool Gen5CommandWorkerHasFollowingWork();
+bool ExecuteGen5SubmissionCompletion(void*, Ps5SubmissionRetirement& retirement) {
+    pthread_setname_np(pthread_self(), "ps5-retirement");
+    const bool suspend_point = bool(retirement.suspend_point);
+
+    const bool retired =
+#if defined(LSX4_PS5_PASSIVE_COMPLETION_RETIREMENT)
+        Ps5AsyncSubmissionCompletionSelected()
+            ? retirement.AwaitRetirementFromCompletionWorker() :
+#endif
+        retirement.AwaitRetirement();
+    if (!retired) {
+        retirement.suspend_point.Finish(false);
+        g_runtime.shutdown_requested.store(true, std::memory_order_release);
+        ClearRuntimePauseForShutdown();
+        SetRuntimeStatus("PS5 native submission failed; completion was not published");
+        return false;
+    }
+    Ps5ExecutionLease execution;
+    {
+        const std::lock_guard lock{g_runtime.mutex};
+        if (!g_runtime.initialized || g_runtime.shutdown_requested.load(std::memory_order_acquire))
+            return true;
+        execution.EnterLocked();
+    }
+#if defined(LSX4_PS5_REFERENCE_EOP_HANDOFF)
+  #if defined(LSX4_PS5_COALESCED_DCB_COMPLETIONS)
+
+    for(std::size_t i=
+#if defined(LSX4_PS5_OWNED_FLIP_HANDOFF)
+            retirement.frame?0u:
+#endif
+            1u;i<retirement.completion_events;++i)
+        PostGraphicsSubmissionComplete();
+  #endif
+
+
+    if(!retirement.EndOfPipeInterrupts().empty())
+        PostGraphicsEqEvents(retirement.EndOfPipeInterrupts());
+#endif
+#if defined(LSX4_PS5_OWNED_FLIP_HANDOFF)
+    if(retirement.frame && !retirement.frame->Finish()) {
+        g_runtime.shutdown_requested.store(true,std::memory_order_release);
+        ClearRuntimePauseForShutdown();
+        SetRuntimeStatus("PS5 owned frame presentation failed; flip completion was not published");
+        return false;
+    }
+#endif
+#if defined(LSX4_PS5_COALESCED_DCB_COMPLETIONS)
+
+
+  #if defined(LSX4_PS5_REFERENCE_EOP_HANDOFF)
+#if defined(LSX4_PS5_OWNED_FLIP_HANDOFF)
+    if(!retirement.frame && retirement.completion_events)PostGraphicsSubmissionComplete();
+#else
+    if(retirement.completion_events)PostGraphicsSubmissionComplete();
+#endif
+  #else
+    for(std::size_t i=0;i<retirement.completion_events;++i)PostGraphicsSubmissionComplete();
+  #endif
+#endif
+    if (suspend_point) {
+        retirement.suspend_point.Finish(true);
+        static std::atomic<std::uint64_t> retired{};
+        const auto n = ++retired;
+        if (n == 1 || n % 1024u == 0)
+            __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5",
+                "suspend-point gpu-retired=%llu previous-point-handshake=1 callback=1",
+                static_cast<unsigned long long>(n));
+    } else {
+#if !defined(LSX4_PS5_COALESCED_DCB_COMPLETIONS)
+        PostGraphicsSubmissionComplete();
+#endif
+    }
+    g_gen5_submission_completed.fetch_add(1u, std::memory_order_relaxed);
+    return true;
+}
+
+bool Ps5AsyncSubmissionCompletionSelected() {
+    static std::atomic<int> selected{-1};
+    auto value = selected.load(std::memory_order_acquire);
+    if (value < 0 && g_ps5_marker_title_ready.load(std::memory_order_acquire)) {
+        value = Ps5ReferenceFlowTitle() &&
+            Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+                "diag-ps5-async-submission-completion-scoped") ? 1 : 0;
+        selected.store(value, std::memory_order_release);
+    }
+    return value == 1;
+}
+
+bool QueueGen5SubmissionCompletion(Ps5SubmissionRetirement& retirement) {
+    if (!g_gen5_submission_worker.Start(&ExecuteGen5SubmissionCompletion, nullptr)) return false;
+    g_gen5_submission_worker_active.store(true, std::memory_order_release);
+    const auto completion_events=retirement.completion_events;
+    if (g_gen5_submission_worker.Submit(std::move(retirement), sizeof(Ps5SubmissionRetirement)) !=
+            Ps5SubmissionWorker::Admission::Accepted) return false;
+    const auto count = g_gen5_submission_accepted.fetch_add(1u, std::memory_order_relaxed) + 1u;
+    if ((count & (count - 1u)) == 0u)
+        __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GFX",
+            "async-submission accepted=%llu completed=%llu native-fence=1 cpu-write-free=1 completion-events=%zu",
+            (unsigned long long)count,
+            (unsigned long long)g_gen5_submission_completed.load(std::memory_order_relaxed),completion_events);
+    return true;
+}
+
+#if defined(LSX4_PS5_OWNED_FLIP_HANDOFF)
+bool Ps5OwnedFlipHandoffSelected(){return UseFullGen5Graphics() && Ps5AsyncSubmissionCompletionSelected();}
+
+void AuditOwnedGen5Flip(unsigned reason,std::uint64_t a=0,std::uint64_t b=0,
+        std::uint64_t c=0,std::uint64_t d=0) {
+    const auto& state=Lsx4::Ps5Desktop::g_ps5_stage_accounting;
+    if(reason>=8u||!state.eligible.load(std::memory_order_relaxed)||!state.accounting.MayBegin())return;
+    static std::array<std::atomic<unsigned>,8> counts{};
+    if(counts[reason].fetch_add(1u,std::memory_order_relaxed)>=2u)return;
+    __android_log_print(ANDROID_LOG_INFO,"LSX4-PS5-GFX",
+        "owned-flip-admission reason=%u a=%llu b=%llu c=%llu d=%llu diagnostic-only=1",
+        reason,static_cast<unsigned long long>(a),static_cast<unsigned long long>(b),
+        static_cast<unsigned long long>(c),static_cast<unsigned long long>(d));
+}
+
+
+std::atomic<int> g_claude_owned_flips_inflight{};
+struct OwnedGen5Flip final : Lsx4::Ps5Desktop::Gen5RetiredFrame {
+    bool claude_counted{};
+    ~OwnedGen5Flip() override {
+        if (claude_counted) g_claude_owned_flips_inflight.fetch_sub(1, std::memory_order_acq_rel);
+    }
+    std::shared_ptr<Lsx4::Ps5Desktop::Gen5PreparedResidentScanout> image;
+    std::shared_ptr<ANativeWindow> window;
+    std::chrono::steady_clock::time_point opened_at;
+    std::int32_t handle{},index{};
+    std::uint64_t argument{};
+    bool Finish() override {
+        std::chrono::steady_clock::time_point deadline;
+        std::uint64_t frame_number{};
+        {
+            const std::lock_guard lock{g_runtime.mutex};
+            const auto it=g_runtime.guest_video_out_ports.find(handle);
+            if(g_runtime.shutdown_requested.load(std::memory_order_acquire)||
+               it==g_runtime.guest_video_out_ports.end()||it->second.opened_at!=opened_at||
+               g_runtime.android_window!=window.get())return true;
+            const auto now=std::chrono::steady_clock::now();
+            const auto period=std::chrono::microseconds(16667*(std::clamp(it->second.flip_rate,0,2)+1));
+            if(!g_runtime.agc_next_flip.time_since_epoch().count()||
+               now>g_runtime.agc_next_flip+std::chrono::milliseconds(100))g_runtime.agc_next_flip=now+period;
+            deadline=g_runtime.agc_next_flip;g_runtime.agc_next_flip+=period;
+            frame_number=g_runtime.agc_flip_count+1u;
+        }
+        std::this_thread::sleep_until(deadline);
+        if(Lsx4::Ps5Desktop::PresentVulkanGen5PreparedResidentScanout(image,frame_number))
+            Lsx4::Ps5Desktop::RecordGameFrame();
+        else{
+            const std::lock_guard lock{g_runtime.mutex};
+            const auto it=g_runtime.guest_video_out_ports.find(handle);
+            return g_runtime.shutdown_requested.load(std::memory_order_acquire)||
+                it==g_runtime.guest_video_out_ports.end()||it->second.opened_at!=opened_at||
+                g_runtime.android_window!=window.get();
+        }
+        bool notify{};
+        {
+            const std::lock_guard lock{g_runtime.mutex};
+            const auto it=g_runtime.guest_video_out_ports.find(handle);
+            if(g_runtime.shutdown_requested.load(std::memory_order_acquire)||
+               it==g_runtime.guest_video_out_ports.end()||it->second.opened_at!=opened_at||
+               g_runtime.android_window!=window.get())return true;
+            auto& port=it->second;const auto now=std::chrono::steady_clock::now();
+            port.current_buffer=index;++port.flip_count;port.last_flip_argument=argument;
+            port.last_flip_process_time=std::chrono::duration_cast<std::chrono::microseconds>(now-opened_at).count();
+            port.last_flip_process_counter=static_cast<std::uint64_t>(now.time_since_epoch().count());
+            port.last_flip_submit_counter=port.last_flip_process_counter;++g_runtime.agc_flip_count;
+            notify=EnqueueGuestVideoOutEventsLocked(port.flip_events,UINT64_C(6),
+                UINT64_C(6)|((argument&UINT64_C(0x0000ffffffffffff))<<16u));
+        }
+        Lsx4::Ps5Desktop::Ps5AccountBytes(Lsx4::Ps5Desktop::Ps5Accounting::Presents,0);
+        if(notify)g_runtime.guest_event_queue_condition.notify_all();
+        return true;
+    }
+};
+
+int TryQueueGen5OwnedFlip(const std::array<std::uint32_t,5>& values,
+        std::span<const std::uint32_t> interrupts) {
+    if(!Ps5OwnedFlipHandoffSelected()||interrupts.size()>Ps5SubmissionRetirement::EndOfPipeInterruptLimit||
+       std::getenv("PS5_RUNTIME_FRAME_DUMP_PATH")){AuditOwnedGen5Flip(1);return 0;}
+    if(ClaudeResidentScanoutSelected()){
+
+
+        const auto until=std::chrono::steady_clock::now()+std::chrono::milliseconds(100);
+        while(g_claude_owned_flips_inflight.load(std::memory_order_acquire)>=2&&
+              std::chrono::steady_clock::now()<until)
+            std::this_thread::sleep_for(std::chrono::microseconds(250));
+    }
+    auto frame=std::make_shared<OwnedGen5Flip>();
+    frame->handle=static_cast<std::int32_t>(values[0]);frame->index=static_cast<std::int32_t>(values[1]);
+    frame->argument=std::uint64_t(values[3])|(std::uint64_t(values[4])<<32u);
+    GuestVideoOutPort port;
+    {
+        const std::lock_guard lock{g_runtime.mutex};
+        const auto it=g_runtime.guest_video_out_ports.find(frame->handle);
+        if(it==g_runtime.guest_video_out_ports.end()||frame->index<0||frame->index>=16||
+           g_runtime.game_splash_active||g_runtime.agc_cpu_capture_active||
+           g_runtime.agc_cpu_pending_capture_target||!g_runtime.android_window){
+            AuditOwnedGen5Flip(2,g_runtime.game_splash_active,g_runtime.agc_cpu_capture_active,
+                g_runtime.agc_cpu_pending_capture_target,frame->index);return 0;}
+        port=it->second;frame->opened_at=port.opened_at;
+
+        const auto surface=g_runtime.agc_cpu_surfaces.find(port.buffer_addresses[frame->index]);
+        if(surface!=g_runtime.agc_cpu_surfaces.end()&&surface->second&&HasAgcFrameContent(*surface->second)){
+            AuditOwnedGen5Flip(3);return 0;}
+        ANativeWindow_acquire(g_runtime.android_window);
+        frame->window={g_runtime.android_window,ANativeWindow_release};
+    }
+    auto attribute=port.buffer_attributes[frame->index];
+    if(!attribute.width||!attribute.height){attribute.pixel_format=port.pixel_format;
+        attribute.tiling_mode=port.tiling_mode;attribute.width=port.width;attribute.height=port.height;}
+    if(attribute.tiling_mode!=0u){AuditOwnedGen5Flip(4,attribute.tiling_mode);return 0;}
+    GpuGuestMemoryContext memory;Ps5SubmissionRetirement retirement;
+    const auto captured=Lsx4::Ps5Desktop::CaptureVulkanGen5SubmissionRetirement(
+        &GpuGuestMemoryContext::Read,&GpuGuestMemoryContext::Write,&memory,retirement,true);
+    if(captured==Lsx4::Ps5Desktop::Gen5SubmissionCapture::Failed){AuditOwnedGen5Flip(5,2);return -1;}
+    if(captured!=Lsx4::Ps5Desktop::Gen5SubmissionCapture::Captured){AuditOwnedGen5Flip(5,1);return 0;}
+    frame->image=Lsx4::Ps5Desktop::CaptureVulkanGen5ResidentScanout(frame->window.get(),
+        port.buffer_addresses[frame->index],attribute.width,attribute.height,attribute.pixel_format,
+        &GpuGuestMemoryContext::Read,&memory,retirement);
+    if(!frame->image){AuditOwnedGen5Flip(6);return 0;}
+    if(ClaudeResidentScanoutSelected()){frame->claude_counted=true;g_claude_owned_flips_inflight.fetch_add(1,std::memory_order_acq_rel);}
+    retirement.frame=std::move(frame);
+    if(!retirement.SetEndOfPipeInterrupts(interrupts))return -1;
+
+
+    retirement.completion_events=g_gen5_dcb_completion_batch.Take();
+    if(!QueueGen5SubmissionCompletion(retirement)) {
+
+
+        const bool previous=DrainGen5SubmissionCompletions();
+        if(!previous){(void)retirement.AwaitRetirement();return -1;}
+        if(!ExecuteGen5SubmissionCompletion(nullptr,retirement))return -1;
+    }
+    static std::atomic<std::uint64_t> accepted{};const auto n=++accepted;
+    AuditOwnedGen5Flip(7,n);
+    if((n&(n-1u))==0u)__android_log_print(ANDROID_LOG_INFO,"LSX4-PS5-GFX",
+        "owned flip handoff=%llu source-pinned=1 actual-native-retirement=1",
+        static_cast<unsigned long long>(n));
+    return 1;
+}
+#endif
+#if defined(LSX4_PS5_COALESCED_DCB_COMPLETIONS)
+bool DrainGen5PendingDcbCompletions() {
+    if(!g_gen5_dcb_completion_batch.Pending())return true;
+    GpuGuestMemoryContext memory;
+
+
+    if(!Lsx4::Ps5Desktop::CompleteVulkanGen5SuspendPoint(
+            &GpuGuestMemoryContext::Read,&GpuGuestMemoryContext::Write,&memory) ||
+            !DrainGen5SubmissionCompletions())return false;
+    const auto count=g_gen5_dcb_completion_batch.Take();
+    for(std::size_t i=0;i<count;++i)PostGraphicsSubmissionComplete();
+    return true;
+}
+#endif
+#if defined(LSX4_PS5_CONSTANT_RELEASE_LABELS)
+#if defined(LSX4_PS5_REFERENCE_DISJOINT_CP_WRITES)
+bool TryPublishGen5PrivatePacketRange(GpuGuestMemoryContext& memory,std::uint64_t address,
+        const void* input,std::size_t bytes,std::size_t words,bool increment) {
+    struct Call {GpuGuestMemoryContext*memory;std::uint64_t address;const void*input;
+        std::size_t bytes,words;bool increment;};
+    Call call{&memory,address,input,bytes,words,increment};
+    return Lsx4::Ps5Desktop::TryVulkanGen5DisjointHostWrite(address,bytes,[](void* opaque) {
+        const auto& c=*static_cast<Call*>(opaque);
+        return GpuGuestMemoryContext::StorePrivateCommandPacket(
+            c.memory,c.address,c.input,c.bytes,c.words,c.increment);
+    },&call);
+}
+#endif
+#if defined(LSX4_PS5_REFERENCE_CP_DATA_WRITES)
+bool TryPublishGen5ImmediateDataWrite(std::uint64_t address,
+        std::span<const std::uint32_t> values,bool increment) {
+    if(!Ps5AsyncSubmissionCompletionSelected() || values.size()>16384u)return false;
+    if(values.empty())return true;
+    const auto bytes=increment?values.size()*sizeof(std::uint32_t):sizeof(std::uint32_t);
+    if(!address || address%alignof(std::uint32_t) || address>UINT64_MAX-bytes)return false;
+    GpuGuestMemoryContext memory;
+#if defined(LSX4_PS5_REFERENCE_DISJOINT_CP_WRITES)
+    if(!TryPublishGen5PrivatePacketRange(memory,address,values.data(),bytes,values.size(),increment)) {
+#endif
+    Ps5SubmissionRetirement prefix;
+    const auto captured=Lsx4::Ps5Desktop::CaptureVulkanGen5SubmissionRetirement(
+        &GpuGuestMemoryContext::Read,&GpuGuestMemoryContext::Write,&memory,prefix,false);
+    if(captured==Lsx4::Ps5Desktop::Gen5SubmissionCapture::Failed)
+        throw std::runtime_error("PS5 command-data prefix capture failed");
+    if(captured!=Lsx4::Ps5Desktop::Gen5SubmissionCapture::Captured)return false;
+    {
+        const std::lock_guard lock{g_runtime.mutex};
+        if(!HasLocalGuestAccessLocked(address,bytes,LSX4_PS5_GUEST_WRITE))return false;
+        if(!Lsx4::Ps5Desktop::Gen5PrepareCanonicalHostWrite(
+                g_ps5_gpu_outputs,g_ps5_immutable_pages,address,bytes))
+            throw std::runtime_error("PS5 command-data target did not retire");
+        auto* output=reinterpret_cast<volatile std::uint32_t*>(address);
+        for(const auto value:values) {
+            *output=value;
+            if(increment)++output;
+        }
+    }
+#if defined(LSX4_PS5_REFERENCE_DISJOINT_CP_WRITES)
+    }
+#endif
+    for(std::size_t i=0;i<values.size();++i)
+        ObserveActiveSubmitWrite(address+(increment?i*sizeof(std::uint32_t):0),&values[i],sizeof(std::uint32_t));
+    static std::atomic<std::uint64_t> published{};
+    const auto n=published.fetch_add(1u,std::memory_order_relaxed)+1u;
+    if((n&(n-1u))==0u)
+        __android_log_print(ANDROID_LOG_INFO,"LSX4-PS5-GFX",
+            "command-data published=%llu words=%zu increment=%u target-range-gate=original gpu-completion=unchanged",
+            static_cast<unsigned long long>(n),values.size(),unsigned(increment));
+    return true;
+}
+#endif
+bool TryPublishGen5ConstantReleaseLabel(std::uint64_t address,std::uint64_t value,
+        std::uint32_t selection) {
+    const bool supported=selection==1u || selection==2u
+#if defined(LSX4_PS5_REFERENCE_EOP_HANDOFF)
+        || selection==3u
+#endif
+        ;
+    if(!Ps5AsyncSubmissionCompletionSelected() || !supported)return false;
+    const std::size_t bytes=selection==1u?4u:8u;
+    if(!address || address>UINT64_MAX-bytes || address%bytes)return false;
+    GpuGuestMemoryContext memory;
+#if defined(LSX4_PS5_REFERENCE_DISJOINT_CP_WRITES)
+    if(!TryPublishGen5PrivatePacketRange(memory,address,&value,bytes,0,false)) {
+#endif
+    Ps5SubmissionRetirement prefix;
+
+
+
+    const auto captured=Lsx4::Ps5Desktop::CaptureVulkanGen5SubmissionRetirement(
+        &GpuGuestMemoryContext::Read,&GpuGuestMemoryContext::Write,&memory,prefix,false);
+    if(captured==Lsx4::Ps5Desktop::Gen5SubmissionCapture::Failed)
+        throw std::runtime_error("PS5 constant release prefix capture failed");
+    if(captured!=Lsx4::Ps5Desktop::Gen5SubmissionCapture::Captured)return false;
+    {
+        const std::lock_guard lock{g_runtime.mutex};
+        if(!HasLocalGuestAccessLocked(address,bytes,LSX4_PS5_GUEST_WRITE))return false;
+
+
+
+        if(!Lsx4::Ps5Desktop::Gen5PrepareCanonicalHostWrite(
+                g_ps5_gpu_outputs,g_ps5_immutable_pages,address,bytes))
+            throw std::runtime_error("PS5 constant release target did not retire");
+        std::memcpy(reinterpret_cast<void*>(address),&value,bytes);
+    }
+#if defined(LSX4_PS5_REFERENCE_DISJOINT_CP_WRITES)
+    }
+#endif
+    ObserveActiveSubmitWrite(address,&value,bytes);
+    static std::atomic<std::uint64_t> published{};
+    const auto n=published.fetch_add(1u,std::memory_order_relaxed)+1u;
+    if((n&(n-1u))==0u)
+        __android_log_print(ANDROID_LOG_INFO,"LSX4-PS5-GFX",
+            "constant-release-label published=%llu target-range-gate=original gpu-completion=unchanged",
+            static_cast<unsigned long long>(n));
+    return true;
+}
+#endif
+#endif
+
+
+
+void FlushDeferredGen5Colors() {
+    if (!Lsx4::Ps5Desktop::VulkanGen5DeferredColorsPending()) return;
+    GpuGuestMemoryContext gpu_memory;
+    Lsx4::Ps5Desktop::FlushVulkanGen5DeferredColors(
+        &GpuGuestMemoryContext::Read, &GpuGuestMemoryContext::Write, &gpu_memory);
+}
+
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+bool Ps5ClaudeWaitKeepsRunSelected();
+
+
+
+void FlushDeferredGen5ColorsAtBoundary() {
+#if defined(LSX4_PS5_COALESCED_DCB_COMPLETIONS)
+    if(!DrainGen5PendingDcbCompletions())
+        throw std::runtime_error("PS5 coalesced prefix did not retire");
+#endif
+
+    if (!DrainGen5SubmissionCompletions()) return;
+    static std::atomic<int> selected{-1};
+    auto latched = selected.load(std::memory_order_acquire);
+    if (latched < 0 && g_ps5_marker_title_ready.load(std::memory_order_acquire)) {
+        latched = Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+            "diag-ps5-claude-queued-boundary-scoped") ? 1 : 0;
+        selected.store(latched, std::memory_order_release);
+        __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GFX",
+            "queued-boundary selected=%u restart-only=1 refusal=original-drain-and-publish",
+            unsigned(latched));
+    }
+    if (latched != 1) {
+        FlushDeferredGen5Colors();
+        return;
+    }
+    static std::atomic<std::uint64_t> boundaries{};
+    if (!g_ps5_fault_text_begin.load(std::memory_order_acquire))
+        LocatePs5FaultText(reinterpret_cast<const void*>(&Ps5ClaudeWaitKeepsRunSelected));
+    if (boundaries.load(std::memory_order_relaxed) % 2048u == 2047u) {
+        const auto coherent=g_ps5_gpu_outputs.ReadResidencyStats();
+        if (coherent.selected)
+            __android_log_print(ANDROID_LOG_INFO,"LSX4-PS5-GFX",
+                "cpu-read-residency gpu-version-hits=%llu compacted=%llu reclaimed-bytes=%llu write-releases=%llu budget-relief-requests=%llu image-pressure-publications=%llu diagnostic-only=1",
+                (unsigned long long)coherent.gpu_version_hits,(unsigned long long)coherent.compactions,
+                (unsigned long long)coherent.reclaimed_bytes,(unsigned long long)coherent.write_releases,
+                (unsigned long long)g_ps5_gpu_outputs.ReliefRequests(),
+                (unsigned long long)g_ps5_gpu_outputs.ImagePressurePublications());
+        std::array<std::pair<std::uint64_t, unsigned>, 128> order{};
+        for (unsigned index = 0; index < order.size(); ++index)
+            order[index] = {g_ps5_protected_fault_chains[index].nanoseconds.load(std::memory_order_relaxed), index};
+        std::sort(order.begin(), order.end(), std::greater<>{});
+        for (unsigned rank = 0; rank < 8u && order[rank].first; ++rank) {
+            const auto& chain = g_ps5_protected_fault_chains[order[rank].second];
+            __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GFX",
+                "protected-fault-chain rank=%u text=0x%llx anchor=0x%llx count=%llu wait-ms=%llu frames=0x%llx,0x%llx,0x%llx,0x%llx,0x%llx diagnostic-only=1",
+                rank, (unsigned long long)g_ps5_fault_text_begin.load(std::memory_order_relaxed),
+                (unsigned long long)reinterpret_cast<std::uintptr_t>(&Ps5ClaudeWaitKeepsRunSelected),
+                (unsigned long long)chain.count.load(std::memory_order_relaxed),
+                (unsigned long long)(order[rank].first / 1000000u),
+                (unsigned long long)chain.frames[0].load(std::memory_order_relaxed),
+                (unsigned long long)chain.frames[1].load(std::memory_order_relaxed),
+                (unsigned long long)chain.frames[2].load(std::memory_order_relaxed),
+                (unsigned long long)chain.frames[3].load(std::memory_order_relaxed),
+                (unsigned long long)chain.frames[4].load(std::memory_order_relaxed));
+        }
+    }
+    if (boundaries.fetch_add(1u, std::memory_order_relaxed) % 2048u == 2047u) {
+        std::array<std::pair<std::uint64_t, std::uint64_t>, 64> callers{};
+        for (unsigned index = 0; index < 64u; ++index)
+            callers[index] = {g_ps5_protected_fault_callers[index].count.load(std::memory_order_relaxed),
+                              g_ps5_protected_fault_callers[index].link.load(std::memory_order_relaxed)};
+        std::sort(callers.begin(), callers.end(), std::greater<>{});
+        __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GFX",
+            "protected-fault-callers anchor=0x%llx top=0x%llx:%llu,0x%llx:%llu,0x%llx:%llu,0x%llx:%llu,0x%llx:%llu,0x%llx:%llu diagnostic-only=1",
+            (unsigned long long)reinterpret_cast<std::uintptr_t>(&Ps5ClaudeWaitKeepsRunSelected),
+            (unsigned long long)callers[0].second, (unsigned long long)callers[0].first,
+            (unsigned long long)callers[1].second, (unsigned long long)callers[1].first,
+            (unsigned long long)callers[2].second, (unsigned long long)callers[2].first,
+            (unsigned long long)callers[3].second, (unsigned long long)callers[3].first,
+            (unsigned long long)callers[4].second, (unsigned long long)callers[4].first,
+            (unsigned long long)callers[5].second, (unsigned long long)callers[5].first);
+    }
+    if (!Lsx4::Ps5Desktop::VulkanGen5DeferredColorsPending()) return;
+    GpuGuestMemoryContext gpu_memory;
+    Lsx4::Ps5Desktop::FlushVulkanGen5DeferredColorsQueuedBoundary(
+        &GpuGuestMemoryContext::Read, &GpuGuestMemoryContext::Write, &gpu_memory);
+}
+
+
+
+
+bool Ps5ClaudeWaitKeepsRunSelected() {
+    static std::atomic<int> selected{-1};
+    const auto latched = selected.load(std::memory_order_acquire);
+    if (latched >= 0) return latched == 1;
+    if (!g_ps5_marker_title_ready.load(std::memory_order_acquire)) return false;
+    const bool enabled = Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+        "diag-ps5-claude-wait-keeps-run-scoped");
+    selected.store(enabled ? 1 : 0, std::memory_order_release);
+    __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GFX",
+        "wait-keeps-run selected=%u restart-only=1 packets=wait-mem32/64,wait-reg-mem", unsigned(enabled));
+    return enabled;
+}
+
+
+
+
+
+bool Ps5ClaudeSyncKeepsRunSelected() {
+    static std::atomic<int> selected{-1};
+    const auto latched = selected.load(std::memory_order_acquire);
+    if (latched >= 0) return latched == 1;
+    if (!g_ps5_marker_title_ready.load(std::memory_order_acquire)) return false;
+    const bool enabled = Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+        "diag-ps5-claude-sync-keeps-run-scoped");
+    selected.store(enabled ? 1 : 0, std::memory_order_release);
+    __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GFX",
+        "sync-keeps-run selected=%u restart-only=1 packets=wait,acquire-mem,addressless-event-write", unsigned(enabled));
+    return enabled;
+}
+
+
+
+bool Ps5ClaudeWriteDataKeepsRunSelected() {
+    static std::atomic<int> selected{-1};
+    const auto latched = selected.load(std::memory_order_acquire);
+    if (latched >= 0) return latched == 1;
+    if (!g_ps5_marker_title_ready.load(std::memory_order_acquire)) return false;
+    const bool enabled = Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+        "diag-ps5-claude-writedata-keeps-run-scoped");
+    selected.store(enabled ? 1 : 0, std::memory_order_release);
+    __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GFX",
+        "writedata-keeps-run selected=%u restart-only=1 writes=deferred-after-dcb-boundary", unsigned(enabled));
+    return enabled;
+}
+
+
+
+
+bool Ps5ClaudeReleaseKeepsRunSelected() {
+    static std::atomic<int> selected{-1};
+    const auto latched = selected.load(std::memory_order_acquire);
+    if (latched >= 0) return latched == 1;
+    if (!g_ps5_marker_title_ready.load(std::memory_order_acquire)) return false;
+    const bool enabled = Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+        "diag-ps5-claude-release-keeps-run-scoped");
+    selected.store(enabled ? 1 : 0, std::memory_order_release);
+    __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GFX",
+        "release-keeps-run selected=%u restart-only=1 labels=deferred-after-dcb-boundary", unsigned(enabled));
+    return enabled;
+}
+#endif
+
 bool TryAgcDriverSubmitDcb(
     const Lsx4::Translation::HleBridgeRequest& request,
-    std::uint64_t& result) {
+    std::uint64_t& result, const std::uint32_t queue = 0) {
+#if defined(LSX4_PS5_DESKTOP_PATH) && defined(__ANDROID__)
+    Lsx4::Ps5Desktop::Ps5ArmStageAccountingAtDcb();
+    const Lsx4::Ps5Desktop::Ps5StageScope stage_account{
+        Lsx4::Ps5Desktop::Ps5StageKey::Dcb};
+#endif
+    const Lsx4::Ps5Desktop::Ps5AccountingScope account{Lsx4::Ps5Desktop::Ps5Accounting::Dcb};
     const auto submit_started = std::chrono::steady_clock::now();
     const std::lock_guard submit_lock{g_agc_submit_mutex};
+    const bool native_queue = UseFullGen5Graphics();
+#ifdef __ANDROID__
+    AndroidSubmitThreadRole thread_role_backend;
+#if defined(LSX4_PS5_DESKTOP_PATH)
+    bool submit_thread_role = native_queue && DiagnosticSubmitThreadRoleEnabled();
+    if (submit_thread_role && Lsx4::Ps5Desktop::g_active_gen5_command_job != nullptr &&
+            Lsx4::Ps5Desktop::Ps5ClaudeHotPathSelected()) {
+
+
+        thread_local const bool placed = [&] { thread_role_backend.EnterGraphics(); return true; }();
+        (void)placed;
+        submit_thread_role = false;
+    }
+    const Lsx4::Ps5Desktop::ScopedSubmitThreadRole thread_role(
+        submit_thread_role, thread_role_backend);
+#else
+    const Lsx4::Ps5Desktop::ScopedSubmitThreadRole thread_role(
+        native_queue && DiagnosticSubmitThreadRoleEnabled(), thread_role_backend);
+#endif
+    static Lsx4::Ps5Desktop::AgcCommandCapture command_capture(
+        "/data/user/0/app.lsx4.android/files/lsx4-home", getpid());
+#endif
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+
+
+
+
+    const bool texture_scan_selected = native_queue &&
+        (Ps5ManagedOptimizationEnabled(1) || Ps5NativeTextureScanOffSelected());
+    const Lsx4::Ps5Desktop::AgcDiagnosticTextureScanPolicy texture_scan_policy{
+        texture_scan_selected, native_queue,
+        texture_scan_selected && Ps5LegacyTextureGuessCaptureRequested(command_capture.Enabled())};
+    const bool omit_diagnostic_texture_scan = texture_scan_policy.Omit();
+    const bool pipeline_event_retirement_selected = native_queue &&
+        Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled("diag-ps5-pipeline-event-retirement-scoped");
+    const bool pipeline_event_ordering_selected = native_queue &&
+        Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled("diag-ps5-pipeline-event-ordering-scoped");
+    bool omitted_texture_guesses_in_dcb{};
+    ++g_ps5_diagnostic_texture_scan_stats.dcbs;
+    g_ps5_diagnostic_texture_scan_stats.selected_dcbs += texture_scan_selected;
+    g_ps5_diagnostic_texture_scan_stats.capture_dcbs += texture_scan_selected && texture_scan_policy.legacy_capture;
+#endif
+    if (native_queue && !Lsx4::Ps5Desktop::NativeAgcQueues::Valid(queue)) {
+        result = OrbisError(UINT32_C(0x80020003));
+        return true;
+    }
     const auto packet_address = request.integer_arguments[0];
     std::uint64_t command_address{};
     std::uint32_t dword_count{};
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    if (const auto* job = Lsx4::Ps5Desktop::g_active_gen5_command_job) {
+        command_address = job->address;
+        dword_count = static_cast<std::uint32_t>(job->words.size());
+    } else
+#endif
     if (packet_address == 0 ||
         !TryReadGuestValue(packet_address, command_address) ||
         !TryReadGuestValue(packet_address + 8u, dword_count) ||
@@ -12129,6 +16401,8 @@ bool TryAgcDriverSubmitDcb(
         result = OrbisError(UINT32_C(0x80020003));
         return true;
     }
+    DcbSubmitTraceScope submit_trace{command_address, dword_count, queue};
+    Lsx4::Ps5Desktop::BreakVulkanGen5DrawRun(0x300u);
     const ScopedGuestReadSpan command_span{
         command_address,
         static_cast<std::uint64_t>(dword_count) *
@@ -12185,12 +16459,17 @@ bool TryAgcDriverSubmitDcb(
         }
     }
 
+#if defined(LSX4_PS5_DESKTOP_PATH) && defined(LSX4_PS5_COMPACT_AGC_REGISTERS)
+    static thread_local Lsx4::Ps5Desktop::Gen5RegisterBank cx_registers, sh_registers, uc_registers;
+#else
     static thread_local std::unordered_map<
         std::uint32_t, std::uint32_t> cx_registers;
     static thread_local std::unordered_map<
         std::uint32_t, std::uint32_t> sh_registers;
     static thread_local std::unordered_map<
         std::uint32_t, std::uint32_t> uc_registers;
+#endif
+    std::optional<Lsx4::Ps5Desktop::NativeAgcContext> saved_context;
     std::array<std::uint32_t, 256> opcode_counts{};
     std::array<std::uint32_t, 64> nop_register_counts{};
     std::uint32_t parsed_packet_count{};
@@ -12201,14 +16480,16 @@ bool TryAgcDriverSubmitDcb(
         std::uint32_t data_selection{};
         std::uint64_t destination_address{};
         std::uint64_t data{};
+        std::optional<std::uint64_t> captured_timestamp;
     };
     std::vector<DeferredReleaseWrite> deferred_release_writes;
     deferred_release_writes.reserve(8u);
+
+
+    std::vector<std::uint32_t> deferred_release_interrupts;
     const auto submit_retirement_serial =
         g_ps5_retirement_serial.fetch_add(
             1u, std::memory_order_relaxed);
-    std::unordered_map<std::uint64_t, std::uint64_t>
-        submit_label_sidecar;
     struct DeferredDataWrite {
         bool standard_packet{};
         std::uint32_t destination_selection{};
@@ -12235,6 +16516,11 @@ bool TryAgcDriverSubmitDcb(
     std::uint64_t runtime_texture_cache_epoch{};
     {
         const std::lock_guard lock{g_runtime.mutex};
+#if defined(LSX4_PS5_DESKTOP_PATH) && defined(LSX4_PS5_COMPACT_AGC_REGISTERS)
+
+
+        if (!native_queue) {
+#endif
         cx_registers = g_runtime.agc_cx_registers;
         sh_registers = g_runtime.agc_sh_registers;
         uc_registers = g_runtime.agc_uc_registers;
@@ -12246,8 +16532,28 @@ bool TryAgcDriverSubmitDcb(
         instance_count = g_runtime.agc_instance_count;
         dispatch_indirect_args_base =
             g_runtime.agc_dispatch_indirect_args_base;
+#if defined(LSX4_PS5_DESKTOP_PATH) && defined(LSX4_PS5_COMPACT_AGC_REGISTERS)
+        }
+#endif
         runtime_texture_cache_epoch =
             g_runtime.agc_cpu_texture_cache_epoch;
+        if (native_queue) {
+            const auto& state = g_runtime.agc_native_queues.Begin(queue);
+            cx_registers = state.context;
+            sh_registers = state.shader;
+            uc_registers = state.uconfig;
+            saved_context = state.saved_context;
+            index_buffer_address = state.index_base;
+            index_buffer_count = state.index_capacity;
+            index_size = state.index_type;
+            instance_count = state.instances;
+            dispatch_indirect_args_base = state.indirect_dispatch_base;
+        }
+    }
+    if (UseFullGen5Graphics()) {
+        Lsx4::Ps5Desktop::SeedNativeAgcContext(cx_registers, false);
+        uc_registers.try_emplace(0x24a, 0);
+        uc_registers.try_emplace(0x24b, 0);
     }
 #ifdef __ANDROID__
     ANativeWindow* graphics_window{};
@@ -12266,12 +16572,15 @@ bool TryAgcDriverSubmitDcb(
 #endif
     std::vector<AgcDiagnosticDraw> diagnostic_draws;
     diagnostic_draws.reserve(32u);
+
+    bool use_preceding_target_index =
+        UseFullGen5Graphics() && Ps5PrecedingTargetIndexSelected();
+    Lsx4::Ps5Desktop::AgcPrecedingTargetIndex preceding_target_index;
     const auto is_cpu_draw_candidate =
         [&](const AgcDiagnosticDraw& draw) {
             const auto game_maker_fill =
                 draw.draw_count == 6u &&
-                (draw.sh_ps_program_lo & UINT32_C(0xfff)) ==
-                    UINT32_C(0xf13);
+                draw.cpu_shader_kind == Lsx4::Ps5Desktop::AgcCpuShaderKind::Fill;
             if ((draw.draw_count == 3u || game_maker_fill) &&
                 draw.texture_address != 0 &&
                 draw.texture_width == 5u &&
@@ -12357,6 +16666,9 @@ bool TryAgcDriverSubmitDcb(
     std::uint64_t cpu_capture_target{};
     std::array<std::uint32_t, 5> diagnostic_flip{};
     bool has_diagnostic_flip{};
+#if defined(LSX4_PS5_OWNED_FLIP_HANDOFF)
+    bool owned_flip_boundary_deferred{};
+#endif
     std::uint32_t release_write_count{};
     std::uint32_t release_write_failures{};
     std::uint32_t data_write_count{};
@@ -12371,6 +16683,7 @@ bool TryAgcDriverSubmitDcb(
                     static_cast<std::uint64_t>(offset) * 4u,
                 header)) {
             result = OrbisError(UINT32_C(0x80020101));
+            submit_trace.Fail(__LINE__, offset);
             return true;
         }
         if ((header & UINT32_C(0xc0000000)) != UINT32_C(0xc0000000)) {
@@ -12387,6 +16700,98 @@ bool TryAgcDriverSubmitDcb(
         ++parsed_packet_count;
         if (length == 0 || length > dword_count - offset) {
             break;
+        }
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+        bool claude_keeps_run = false;
+        if ((opcode == AgcItNop && (packet_register == AgcRWaitMem32 ||
+                packet_register == AgcRWaitMem64)) || opcode == AgcItWaitRegMem) {
+            claude_keeps_run = Ps5ClaudeWaitKeepsRunSelected() || Ps5ClaudeSyncKeepsRunSelected();
+        } else if (opcode == AgcItNop && packet_register == AgcRAcquireMem) {
+            claude_keeps_run = Ps5ClaudeSyncKeepsRunSelected();
+        } else if ((opcode == AgcItNop && packet_register == AgcRWriteData) || opcode == AgcItWriteData) {
+            claude_keeps_run = Ps5ClaudeWriteDataKeepsRunSelected();
+        } else if ((opcode == AgcItNop && packet_register == AgcRReleaseMem) || opcode == AgcItReleaseMem) {
+            claude_keeps_run = Ps5ClaudeReleaseKeepsRunSelected();
+        } else if (opcode == AgcItEventWrite && length == 2u && Ps5ClaudeSyncKeepsRunSelected()) {
+            std::array<std::uint32_t, 2> event_words{};
+            claude_keeps_run = TryReadGuestBytes(command_address + static_cast<std::uint64_t>(offset) * 4u,
+                                                 event_words.data(), sizeof(event_words)) &&
+                !Lsx4::Ps5Desktop::IsAgcPipelineOnlyEvent(event_words);
+        }
+        if (!claude_keeps_run)
+#endif
+
+        if ((opcode == AgcItNop &&
+             (packet_register == AgcRReleaseMem || packet_register == AgcRDmaData ||
+              packet_register == AgcRWriteData || packet_register == AgcRAcquireMem ||
+              packet_register == AgcRWaitMem32 || packet_register == AgcRWaitMem64 ||
+              packet_register == AgcRFlip)) ||
+            opcode == AgcItDmaData || opcode == AgcItWriteData || opcode == AgcItReleaseMem ||
+            opcode == AgcItWaitRegMem || opcode == AgcItEventWrite) {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+            bool pipeline_only_retired{};
+            if ((pipeline_event_retirement_selected || pipeline_event_ordering_selected) &&
+                    opcode == AgcItEventWrite && length == 2u) {
+                std::array<std::uint32_t, 2> event_words{};
+                if (TryReadGuestBytes(command_address + static_cast<std::uint64_t>(offset) * 4u,
+                                     event_words.data(), sizeof(event_words))) {
+                    const auto event_result = pipeline_event_ordering_selected ?
+                        Lsx4::Ps5Desktop::ExecuteAgcPipelineOrderedEvent(
+                            true, native_queue, event_words,
+                            [] { return Lsx4::Ps5Desktop::OrderVulkanGen5PipelineEvent(); }) :
+                        Lsx4::Ps5Desktop::ExecuteAgcPipelineOnlyEvent(
+                        pipeline_event_retirement_selected, native_queue, event_words,
+                        [] { return Lsx4::Ps5Desktop::RetireVulkanGen5PipelineEvent(); });
+                    if (event_result == Lsx4::Ps5Desktop::AgcPipelineEventResult::Failed) {
+                        result = OrbisError(UINT32_C(0x80020101));
+                        submit_trace.Fail(__LINE__, offset);
+                        return true;
+                    }
+                    const bool ordered = event_result == Lsx4::Ps5Desktop::AgcPipelineEventResult::Ordered;
+                    pipeline_only_retired = ordered || event_result ==
+                        Lsx4::Ps5Desktop::AgcPipelineEventResult::Retired;
+                    if (ordered) {
+                        static std::atomic<std::uint64_t> ordered_pipeline_events{};
+                        const auto count = ordered_pipeline_events.fetch_add(1u, std::memory_order_relaxed) + 1u;
+                        if (count == 1u || count % 1024u == 0u)
+                            __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GFX",
+                                "pipeline-event ordered=%llu event=%u cpu-completion=not-published",
+                                static_cast<unsigned long long>(count), event_words[1]);
+                    } else if (pipeline_only_retired) {
+                        static std::atomic<std::uint64_t> retired_pipeline_events{};
+                        const auto count = retired_pipeline_events.fetch_add(1u, std::memory_order_relaxed) + 1u;
+                        if (count == 1u || count % 1024u == 0u)
+                            __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GFX",
+                                "pipeline-event retired=%llu event=%u publication=deferred-to-observer",
+                                static_cast<unsigned long long>(count), event_words[1]);
+                    }
+                }
+            }
+            if (!pipeline_only_retired) {
+#endif
+            Lsx4::Ps5Desktop::BreakVulkanGen5DrawRun(
+                opcode == AgcItNop ? 0x100u | packet_register : opcode);
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+#if defined(LSX4_PS5_OWNED_FLIP_HANDOFF)
+
+
+            const bool keep_owned_flip=native_queue&&queue==0u&&opcode==AgcItNop&&packet_register==AgcRFlip&&
+                 length>=6u&&!has_diagnostic_flip&&deferred_dma_writes.empty()&&
+                 deferred_data_writes.empty()&&deferred_release_writes.empty()&&Ps5OwnedFlipHandoffSelected();
+            if(opcode==AgcItNop&&packet_register==AgcRFlip&&Ps5OwnedFlipHandoffSelected())
+                AuditOwnedGen5Flip(0,dword_count-offset-length,
+                    deferred_dma_writes.size()+deferred_data_writes.size()+deferred_release_writes.size(),
+                    queue,keep_owned_flip);
+            owned_flip_boundary_deferred=keep_owned_flip;
+            if(!keep_owned_flip)
+#endif
+            FlushDeferredGen5ColorsAtBoundary();
+#else
+            FlushDeferredGen5Colors();
+#endif
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+            }
+#endif
         }
         const auto packet_address =
             command_address +
@@ -12462,6 +16867,19 @@ skip_packet_diagnostic_log:
                     ++release_write_failures;
                     return;
                 }
+
+
+
+                const auto interrupt_selection =
+                    (control >> 24u) & (standard_packet ? 0x7u : 0xffu);
+                if (interrupt_selection == 1u || interrupt_selection == 2u ||
+                    (standard_packet && interrupt_selection == 4u)) {
+                    std::uint32_t context_id{};
+                    if (length >= 8u) {
+                        (void)TryReadGuestValue(packet_address + 28u, context_id);
+                    }
+                    deferred_release_interrupts.push_back(context_id);
+                }
                 const auto destination_address =
                     static_cast<std::uint64_t>(destination_low) |
                     (static_cast<std::uint64_t>(
@@ -12486,23 +16904,54 @@ skip_packet_diagnostic_log:
                 if (destination_supported &&
                     destination_address != 0 &&
                     operation_supported) {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH) && defined(LSX4_PS5_CONSTANT_RELEASE_LABELS)
+
+
+
+
+#if defined(LSX4_PS5_REFERENCE_EOP_HANDOFF)
+                    const bool ordered_eop_contexts=deferred_release_interrupts.size()<=
+                        Ps5SubmissionRetirement::EndOfPipeInterruptLimit &&
+                        (interrupt_selection<=3u || (standard_packet && interrupt_selection==4u));
+                    const auto early_timestamp=Lsx4::Ps5Desktop::CaptureAgcReleaseTimestamp(
+                        native_queue,data_selection,[]{return static_cast<std::uint64_t>(
+                            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                std::chrono::steady_clock::now().time_since_epoch()).count());});
+                    const auto early_value=early_timestamp?*early_timestamp:data;
+#else
+                    const bool ordered_eop_contexts=(interrupt_selection==0u || interrupt_selection==3u) &&
+                        deferred_release_interrupts.empty();
+                    const auto early_value=data;
+#endif
+                    if(native_queue && queue==0u &&
+                            ordered_eop_contexts &&
+                            deferred_dma_writes.empty() && deferred_data_writes.empty() &&
+                            deferred_release_writes.empty() &&
+                            TryPublishGen5ConstantReleaseLabel(destination_address,early_value,data_selection)) {
+                        ++release_write_count;
+                        TraceGpuLabel(standard_packet?1u:2u,data_selection,destination_address,
+                            data_selection==1u?std::uint64_t{static_cast<std::uint32_t>(early_value)}:early_value,0u);
+                        return;
+                    }
+#endif
                     deferred_release_writes.push_back({
                         .standard_packet = standard_packet,
                         .destination_selection = destination,
                         .data_selection = data_selection,
                         .destination_address = destination_address,
                         .data = data,
+                        .captured_timestamp =
+                            Lsx4::Ps5Desktop::CaptureAgcReleaseTimestamp(
+                                native_queue, data_selection, [] {
+                                    return static_cast<std::uint64_t>(
+                                        std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                            std::chrono::steady_clock::now().time_since_epoch()).count());
+                                }),
                     });
-                    if (managed_readback_batching &&
-                        (data_selection == 1u ||
-                         data_selection == 2u)) {
-                        submit_label_sidecar[destination_address] =
-                            data_selection == 1u
-                            ? static_cast<std::uint32_t>(data)
-                            : data;
-                    }
                 } else {
                     ++release_write_failures;
+                    TraceGpuLabel(standard_packet ? 1u : 2u, control,
+                                  destination_address, data, 1u);
                 }
             };
         if (opcode == AgcItNop &&
@@ -12519,8 +16968,8 @@ skip_packet_diagnostic_log:
              packet_register == AgcRWaitMem64)) {
             const bool wait64 =
                 packet_register == AgcRWaitMem64;
-            std::array<std::uint32_t, 8> words{};
-            const auto required = wait64 ? 8u : 7u;
+            std::array<std::uint32_t, 9> words{};
+            const auto required = wait64 ? 9u : 7u;
             if (length >= required &&
                 TryReadGuestBytes(
                     packet_address, words.data(),
@@ -12545,11 +16994,9 @@ skip_packet_diagnostic_log:
                 const auto function =
                     words[wait64 ? 7u : 5u] & 0x7u;
                 std::optional<std::uint64_t> sidecar_value;
-                if (const auto label =
-                        submit_label_sidecar.find(address);
-                    label != submit_label_sidecar.end()) {
-                    sidecar_value = label->second;
-                } else {
+
+
+                {
                     const std::lock_guard sidecar_lock{
                         g_ps5_retirement_sidecar_mutex};
                     if (const auto retired =
@@ -12562,17 +17009,8 @@ skip_packet_diagnostic_log:
                     }
                 }
                 if (sidecar_value.has_value()) {
-                    const auto observed =
-                        *sidecar_value & mask;
-                    const auto expected = reference & mask;
-                    const bool satisfied =
-                        function == 0u ||
-                        (function == 1u && observed < expected) ||
-                        (function == 2u && observed <= expected) ||
-                        (function == 3u && observed == expected) ||
-                        (function == 4u && observed != expected) ||
-                        (function == 5u && observed >= expected) ||
-                        (function == 6u && observed > expected);
+                    const bool satisfied = Lsx4::Ps5Desktop::AgcWaitComparison(
+                        *sidecar_value, reference, mask, function);
                     if (satisfied) {
                         g_ps5_readback_batch.sidecar_waits.fetch_add(
                             1u, std::memory_order_relaxed);
@@ -12635,8 +17073,20 @@ skip_packet_diagnostic_log:
             if (readable && supported_destination &&
                 destination_address != 0 &&
                 write.values.size() == value_count) {
-                deferred_data_writes.push_back(
-                    std::move(write));
+                bool published{};
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH) && defined(LSX4_PS5_REFERENCE_CP_DATA_WRITES)
+
+
+                if(native_queue && queue==0u && deferred_dma_writes.empty() &&
+                        deferred_data_writes.empty() && deferred_release_writes.empty() &&
+                        deferred_release_interrupts.size()<=Ps5SubmissionRetirement::EndOfPipeInterruptLimit &&
+                        TryPublishGen5ImmediateDataWrite(destination_address,write.values,write.increment_address)) {
+                    published=true;++data_write_count;
+                    TraceGpuLabel(write.standard_packet?3u:4u,static_cast<std::uint32_t>(write.values.size()),
+                        destination_address,write.values.empty()?0u:write.values.front(),0u);
+                }
+#endif
+                if(!published)deferred_data_writes.push_back(std::move(write));
             } else {
                 ++data_write_failures;
             }
@@ -12674,7 +17124,17 @@ skip_packet_diagnostic_log:
                 const bool source_memory =
                     source_selection == 0u ||
                     source_selection == 3u;
-                if (byte_count != 0 &&
+                if (source_selection == 1u || destination_selection == 1u) {
+#ifdef __ANDROID__
+                    if (length == 7u) {
+                        GpuGuestMemoryContext gpu_memory;
+                        copied = Lsx4::Ps5Desktop::TransferVulkanGen5Gds(
+                            control, command, source_address, destination_address,
+                            &GpuGuestMemoryContext::Read, &GpuGuestMemoryContext::Write,
+                            &gpu_memory);
+                    }
+#endif
+                } else if (byte_count != 0 &&
                     byte_count <= 256u * 1024u * 1024u &&
                     destination_address != 0 &&
                     destination_memory) {
@@ -12734,14 +17194,14 @@ skip_packet_diagnostic_log:
                     copied ? ANDROID_LOG_INFO : ANDROID_LOG_WARN,
                     "LSX4-PS5",
                     "dma_data standard=1 dst=0x%llx src=0x%llx "
-                    "bytes=%u src_sel=%u dst_sel=%u copied=%d",
+                    "bytes=%u src_sel=%u dst_sel=%u copied=%d ctrl=%08x cmd=%08x len=%u",
                     static_cast<unsigned long long>(
                         destination_address),
                     static_cast<unsigned long long>(
                         source_address),
                     byte_count, source_selection,
                     destination_selection,
-                    copied || queued ? 1 : 0);
+                    copied || queued ? 1 : 0, control, command, length);
             }
 #endif
         }
@@ -12860,12 +17320,109 @@ skip_packet_diagnostic_log:
         if (opcode == AgcItNop &&
             packet_register == AgcRDrawReset) {
             cx_registers.clear();
+            if (UseFullGen5Graphics()) {
+                Lsx4::Ps5Desktop::SeedNativeAgcContext(cx_registers, true);
+            }
             sh_registers.clear();
             uc_registers.clear();
             index_buffer_address = 0;
             index_buffer_count = 0;
             index_size = 0;
             instance_count = 1;
+            saved_context.reset();
+        }
+        if (UseFullGen5Graphics() && opcode == AgcItNop &&
+            packet_register == AgcRAcbReset) {
+            if (length != 2u) {
+                result = OrbisError(UINT32_C(0x8a6c000c));
+                submit_trace.Fail(__LINE__, offset);
+                return true;
+            }
+            Lsx4::Ps5Desktop::SeedNativeAgcContext(cx_registers, true);
+            sh_registers.clear();
+            uc_registers.clear();
+            uc_registers.emplace(0x24a,0);
+            uc_registers.emplace(0x24b,0);
+            index_buffer_address = 0;
+            index_buffer_count = 0;
+            index_size = 0;
+            instance_count = 1;
+            dispatch_indirect_args_base = 0;
+            saved_context.reset();
+        }
+        if (native_queue && opcode == AgcItNop && packet_register == 0x1au) {
+            std::array<std::uint32_t, 5> words{};
+            if (length > words.size() || !TryReadGuestBytes(
+                    packet_address, words.data(), length * sizeof(words[0]))) {
+                result = OrbisError(UINT32_C(0x80020101));
+                submit_trace.Fail(__LINE__, offset);
+                return true;
+            }
+            if (!Lsx4::Ps5Desktop::ApplyNativeAgcContextState(
+                    std::span<const std::uint32_t>{words.data(), length},
+                    cx_registers, saved_context, queue == 0)) {
+                result = OrbisError(UINT32_C(0x8a6c000c));
+                submit_trace.Fail(__LINE__, offset);
+                return true;
+            }
+            TraceNativeAgcState(packet_address, header, cx_registers, {},
+                std::span<const std::uint32_t>{words.data(), length});
+        }
+        if (UseFullGen5Graphics() && opcode == 0x12u) {
+            std::uint32_t flags{};
+            if (length != 2u || !TryReadGuestValue(packet_address+4u,flags) ||
+                (flags & ~0xfu) != 0u) {
+                result = OrbisError(UINT32_C(0x8a6c000c));
+                submit_trace.Fail(__LINE__, offset);
+                return true;
+            }
+
+            Lsx4::Ps5Desktop::SeedNativeAgcContext(cx_registers, true);
+        }
+        if (opcode == 0x9fu || opcode == 0x63u || opcode == 0x64u) {
+            std::array<std::uint32_t, 5> packet{};
+            if (length != packet.size()) {
+                result = OrbisError(UINT32_C(0x8a6c000c));
+                submit_trace.Fail(__LINE__, offset);
+                return true;
+            }
+            if (!TryReadGuestBytes(packet_address, packet.data(), sizeof(packet))) {
+                result = OrbisError(UINT32_C(0x80020101));
+                submit_trace.Fail(__LINE__, offset);
+                return true;
+            }
+            const auto decoded = Lsx4::Ps5Desktop::DecodeNativeAgcIndirect(packet);
+            using PacketClass = Lsx4::Ps5Desktop::AgcIndirectClass;
+            if (decoded.kind == PacketClass::Invalid) {
+                result = OrbisError(UINT32_C(0x8a6c000c));
+                submit_trace.Fail(__LINE__, offset);
+                return true;
+            }
+
+
+            std::vector<std::array<std::uint32_t, 2>> entries(decoded.count);
+            if (!entries.empty() && !TryReadGuestBytes(
+                    decoded.address, entries.data(), entries.size() * sizeof(entries[0]))) {
+                result = OrbisError(UINT32_C(0x80020101));
+                submit_trace.Fail(__LINE__, offset);
+                return true;
+            }
+            auto* destination = decoded.kind == PacketClass::Context ? &cx_registers
+                : (decoded.kind == PacketClass::Shader ? &sh_registers : &uc_registers);
+            for (const auto& entry : entries) {
+
+
+                const auto offset = entry[0] & ~0x70000000u;
+                if (entry[0] == UINT32_MAX ||
+                    (decoded.kind == PacketClass::Shader && offset == 0x280u) ||
+                    (decoded.kind == PacketClass::Uconfig && offset == 0xa2u)) {
+                    continue;
+                }
+                (*destination)[offset] = entry[1];
+            }
+            if (decoded.kind == PacketClass::Context) {
+                TraceNativeAgcState(packet_address, header, cx_registers, entries, packet);
+            }
         }
         if (opcode == AgcItNop &&
             (packet_register == AgcRCxRegsIndirect ||
@@ -12902,6 +17459,20 @@ skip_packet_diagnostic_log:
                 }
             }
         }
+        if (Lsx4::Ps5Desktop::NativeAgcIndexedRegisterClass(opcode) ==
+            Lsx4::Ps5Desktop::AgcIndirectClass::Uconfig) {
+            if (!Lsx4::Ps5Desktop::ApplyNativeAgcIndexedRegisters(
+                    packet_address, length, TryReadGuestBytes, uc_registers)) {
+                result = OrbisError(UINT32_C(0x80020101));
+                submit_trace.Fail(__LINE__, offset);
+                return true;
+            }
+
+
+            if (const auto found = uc_registers.find(0x243u); found != uc_registers.end()) {
+                index_size = found->second & 3u;
+            }
+        }
         if ((opcode == AgcItSetContextReg ||
              opcode == AgcItSetShReg ||
              opcode == AgcItSetUconfigReg) &&
@@ -12915,8 +17486,14 @@ skip_packet_diagnostic_log:
                     : (opcode == AgcItSetShReg
                            ? &sh_registers
                            : &uc_registers);
+                if (UseFullGen5Graphics() && !Lsx4::Ps5Desktop::ApplyNativeAgcDirectRegisters(
+                        packet_address, length, TryReadGuestBytes, *destination)) {
+                    result = OrbisError(UINT32_C(0x80020101));
+                    submit_trace.Fail(__LINE__, offset);
+                    return true;
+                }
                 for (std::uint32_t index = 0;
-                     index < length - 2u; ++index) {
+                     !UseFullGen5Graphics() && index < length - 2u; ++index) {
                     std::uint32_t value{};
                     if (!TryReadGuestValue(
                             packet_address + 8u +
@@ -12974,7 +17551,7 @@ skip_packet_diagnostic_log:
                    length >= 2u) {
             (void)TryReadGuestValue(
                 packet_address + 4u, instance_count);
-            instance_count = std::max(instance_count, 1u);
+            if (!UseFullGen5Graphics()) instance_count = std::max(instance_count, 1u);
         }
 #ifdef __ANDROID__
         if ((opcode == AgcItDispatchDirect ||
@@ -13045,18 +17622,21 @@ skip_packet_diagnostic_log:
                     bool compiled{};
                     std::vector<std::uint32_t> spirv;
                     Lsx4::Ps5Desktop::Gen5ComputeProgramInfo info;
+                    Lsx4::Ps5Desktop::ShaderCompileDependencies dependencies;
                 };
                 static std::mutex gen5_cache_mutex;
-                static std::unordered_map<
-                    std::uint64_t, CachedGen5Kernel> gen5_cache;
+                static Lsx4::Ps5Desktop::BoundedShaderCache<
+                    std::uint64_t, std::shared_ptr<CachedGen5Kernel>, 256> gen5_cache;
                 Lsx4::Ps5Desktop::Gen5ComputeProgramInfo
                     program_info{};
                 std::vector<std::uint32_t> program_spirv;
                 bool compiled{};
                 if (shader_address != 0) {
+                    const auto compute_user_data_count =
+                        (value(AgcComputePgmRsrc2) >> 1u) & UINT32_C(0x1f);
                     auto kernel_key = shader_address;
                     for (std::uint32_t index = 0;
-                         index < 64u; ++index) {
+                         index < compute_user_data_count; ++index) {
                         const auto word =
                             value(AgcComputeUserData + index);
                         kernel_key ^=
@@ -13082,24 +17662,47 @@ skip_packet_diagnostic_log:
                     }
                     const std::lock_guard cache_lock{
                         gen5_cache_mutex};
-                    auto& cached = gen5_cache[kernel_key];
-                    if (!cached.attempted &&
-                        gen5_cache.size() <= 256u) {
+                    std::array<std::uint32_t, 4096> shader_code{};
+                    const bool code_read = TryReadGuestBytes(
+                        shader_address, shader_code.data(), sizeof(shader_code));
+                    GpuGuestMemoryContext compile_memory;
+                    auto entry = gen5_cache.Find(kernel_key);
+                    if (!entry || !entry->compiled || !code_read ||
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                        (GpuGuestMemoryContext::ShaderDependencyBatchSelected()
+                            ? !entry->dependencies.MatchesBatched(shader_code,
+                                &GpuGuestMemoryContext::ReadDword, &GpuGuestMemoryContext::ReadDwords, &compile_memory)
+                            :
+#endif
+                        !entry->dependencies.Matches(shader_code,
+                            &GpuGuestMemoryContext::ReadDword, &compile_memory)
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                        )
+#endif
+                        ) {
+                        entry = std::make_shared<CachedGen5Kernel>();
+                        gen5_cache.Insert(kernel_key, entry);
+                    }
+                    auto& cached = *entry;
+                    if (!cached.attempted) {
                         cached.attempted = true;
-                        std::array<std::uint32_t, 4096>
-                            shader_code{};
-                        if (TryReadGuestBytes(
-                                shader_address, shader_code.data(),
-                                sizeof(shader_code))) {
+                        if (code_read) {
                             Lsx4::Ps5Desktop::
                                 Gen5ComputeCompileRequest
                                     compile_request{};
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                            static const bool optimize_compiled_artifact =
+                                Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+                                    "diag-ps5-shader-compile-opt-scoped");
+                            compile_request.optimize_spirv = optimize_compiled_artifact;
+                            compile_request.sparse_shader_lookup =
+                                GpuGuestMemoryContext::SparseShaderLookupSelected();
+#endif
                             compile_request.shader_address =
                                 shader_address;
                             compile_request.code = shader_code;
                             for (std::uint32_t index = 0;
-                                 index <
-                                     compile_request.user_data.size();
+                                 index < compute_user_data_count;
                                  ++index) {
                                 compile_request.user_data[index] =
                                     value(
@@ -13114,9 +17717,12 @@ skip_packet_diagnostic_log:
                                     value(AgcComputeNumThreadZ), 1u)};
                             const auto compute_rsrc2 =
                                 value(AgcComputePgmRsrc2);
+                            compile_request.compute_lds_dwords =
+                                Lsx4::Ps5Desktop::Gen5DeclaredComputeLdsDwords(compute_rsrc2);
+                            compile_request.shader_trap_enabled =
+                                (compute_rsrc2 & UINT32_C(0x40)) != 0u;
                             compile_request.user_data_count =
-                                (compute_rsrc2 >> 1u) &
-                                UINT32_C(0x1f);
+                                compute_user_data_count;
                             compile_request.compute_group_id = {
                                 ((compute_rsrc2 >> 7u) & 1u) != 0u,
                                 ((compute_rsrc2 >> 8u) & 1u) != 0u,
@@ -13136,32 +17742,57 @@ skip_packet_diagnostic_log:
                                 (value(AgcComputePgmRsrc1) &
                                  UINT32_C(0x40000000)) != 0
                                 ? 32u : 64u;
-                            compile_request.read_memory =
-                                [](void*,
-                                   const std::uint64_t address,
-                                   std::uint32_t* const output) {
-                                    return output != nullptr &&
-                                        TryReadGuestValue(
-                                            address, *output);
-                            };
+                            cached.dependencies.SetCode(shader_code);
+                            Lsx4::Ps5Desktop::ShaderCompileDependencies::Capture captured_reads{
+                                cached.dependencies, &GpuGuestMemoryContext::ReadDword, &compile_memory};
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                            GpuGuestMemoryContext::ShaderReadEpoch read_epoch{compile_memory};
+                            if (GpuGuestMemoryContext::ShaderDependencyBatchSelected()) {
+                                compile_request.shader_read_epoch_context = &read_epoch;
+                                compile_request.begin_shader_read_epoch = &GpuGuestMemoryContext::ShaderReadEpoch::Begin;
+                                compile_request.end_shader_read_epoch = &GpuGuestMemoryContext::ShaderReadEpoch::End;
+                            }
+#endif
+                            compile_request.read_memory = &Lsx4::Ps5Desktop::ShaderCompileDependencies::Capture::Read;
+                            compile_request.read_memory_context = &captured_reads;
+                            std::vector<std::uint32_t> rejected_loop_spirv;
+                            if (UseFullGen5Graphics()) compile_request.rejected_loop_spirv = &rejected_loop_spirv;
                             std::string compile_error;
                             __android_log_print(
                                 ANDROID_LOG_INFO,
                                 "LSX4-PS5-GEN5",
                                 "compile begin shader=0x%llx wave=%u "
-                                "local=%u/%u/%u",
+                                "local=%u/%u/%u lds_dwords=%u rsrc2=%08x",
                                 static_cast<unsigned long long>(
                                     shader_address),
                                 compile_request.wave_size,
                                 compile_request.local_size[0],
                                 compile_request.local_size[1],
-                                compile_request.local_size[2]);
+                                compile_request.local_size[2],
+                                compile_request.compute_lds_dwords, compute_rsrc2);
                             cached.compiled =
-                                Lsx4::Ps5Desktop::
-                                    TryCompileGen5Compute(
+                                TryCompileBoundedGen5(
                                         compile_request, cached.spirv,
                                         &cached.info,
                                         compile_error);
+                            if (!cached.compiled)
+                                CaptureFailedScalarAddressRequest(compile_request, compile_error);
+
+
+                            static std::atomic<std::uint32_t> rejected_loop_dumps{};
+                            if (!cached.compiled && !rejected_loop_spirv.empty() &&
+                                rejected_loop_dumps.fetch_add(1u, std::memory_order_relaxed) < 8u) {
+                                const std::filesystem::path directory{
+                                    "/data/user/0/app.lsx4.android/files/lsx4-home/ps5-shader-dumps"};
+                                std::error_code ec;
+                                std::filesystem::create_directories(directory, ec);
+                                const auto filename = directory / ("rejected-loop-" + std::to_string(shader_address) + "-" + std::to_string(kernel_key) + ".spv");
+                                if (!ec) if (auto* file = std::fopen(filename.string().c_str(), "wb")) {
+                                    const auto written = std::fwrite(rejected_loop_spirv.data(), sizeof(std::uint32_t), rejected_loop_spirv.size(), file);
+                                    std::fclose(file);
+                                    __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GEN5", "rejected loop artifact=%s words=%zu written=%zu", filename.string().c_str(), rejected_loop_spirv.size(), written);
+                                }
+                            }
                             __android_log_print(
                                 cached.compiled
                                     ? ANDROID_LOG_INFO
@@ -13171,7 +17802,7 @@ skip_packet_diagnostic_log:
                                 "local=%u/%u/%u ok=%u words=%zu "
                                 "buffers=%zu images=%zu addresses=%zu "
                                 "copy=%u image_copy=%u "
-                                "src_ud=%u dst_ud=%u error=%s",
+                                "src_ud=%u dst_ud=%u reuse=%u error=%s",
                                 static_cast<unsigned long long>(
                                     shader_address),
                                 compile_request.wave_size,
@@ -13190,6 +17821,7 @@ skip_packet_diagnostic_log:
                                 cached.info.copy_source_user_data,
                                 cached.info
                                     .copy_destination_user_data,
+                                cached.info.reused_compilation ? 1u : 0u,
                                 compile_error.c_str());
                             if (cached.compiled) {
                                 for (const auto& binding :
@@ -13335,26 +17967,16 @@ skip_packet_diagnostic_log:
                 if (compiled && !program_info.buffers.empty() &&
                     program_info.images.empty() &&
                     program_info.addresses.empty()) {
+                    GpuGuestMemoryContext gpu_memory;
+                    Lsx4::Ps5Desktop::SetVulkanSubmitLabel("compute-buffers", shader_address,
+                        (std::uint64_t{dimensions[0]} << 32u) | dimensions[1], dimensions[2]);
                     vulkan_compute =
                         Lsx4::Ps5Desktop::
                             ExecuteVulkanGen5ComputeBuffers(
                                 program_spirv, program_info,
                                 dimensions,
-                                [](void*,
-                                   const std::uint64_t address,
-                                   void* const output,
-                                   const std::size_t size) {
-                                    return TryReadGuestBytes(
-                                        address, output, size);
-                                },
-                                [](void*,
-                                   const std::uint64_t address,
-                                   const void* const input,
-                                   const std::size_t size) {
-                                    return TryWriteGuestBytes(
-                                        address, input, size);
-                                },
-                                nullptr);
+                                &GpuGuestMemoryContext::Read,
+                                &GpuGuestMemoryContext::Write, &gpu_memory,native_queue);
                     static std::atomic<std::uint32_t>
                         vulkan_compute_logs{};
                     const auto compute_index =
@@ -13377,30 +17999,23 @@ skip_packet_diagnostic_log:
                             program_info.buffers.size(),
                             vulkan_compute ? 1u : 0u);
                     }
+                    if (!vulkan_compute)
+                        CaptureFailedGen5Resources(shader_address, program_info, "compute-buffers");
                 }
                 bool vulkan_image_compute{};
                 if (compiled &&
                     !program_info.images.empty()) {
+                    GpuGuestMemoryContext gpu_memory;
+                    Lsx4::Ps5Desktop::SetVulkanSubmitLabel("compute-images", shader_address,
+                        (std::uint64_t{dimensions[0]} << 32u) | dimensions[1], dimensions[2]);
                     vulkan_image_compute =
                         Lsx4::Ps5Desktop::
                             ExecuteVulkanGen5ComputeImages(
                                 program_spirv, program_info,
                                 dimensions,
-                                [](void*,
-                                   const std::uint64_t address,
-                                   void* const output,
-                                   const std::size_t size) {
-                                    return TryReadGuestBytes(
-                                        address, output, size);
-                                },
-                                [](void*,
-                                   const std::uint64_t address,
-                                   const void* const input,
-                                   const std::size_t size) {
-                                    return TryWriteGuestBytes(
-                                        address, input, size);
-                                },
-                                nullptr);
+                                &GpuGuestMemoryContext::Read,
+                                &GpuGuestMemoryContext::Write, &gpu_memory,
+                                UseFullGen5Graphics());
                     static std::atomic<std::uint32_t>
                         vulkan_image_logs{};
                     const auto compute_index =
@@ -13424,6 +18039,8 @@ skip_packet_diagnostic_log:
                             program_info.samplers.size(),
                             vulkan_image_compute ? 1u : 0u);
                     }
+                    if (!vulkan_image_compute)
+                        CaptureFailedGen5Resources(shader_address, program_info, "compute-images");
                 }
                 if (compiled && !vulkan_compute &&
                     program_info.simple_buffer_copy) {
@@ -13585,14 +18202,72 @@ skip_packet_diagnostic_log:
             }
         }
 #endif
-        const bool draw_index_offset =
+        const bool native_direct_draw = UseFullGen5Graphics() &&
+            Lsx4::Ps5Desktop::IsNativeAgcDirectDraw(opcode);
+        Lsx4::Ps5Desktop::NativeAgcDirectDraw native_draw;
+        if (native_direct_draw) {
+            std::array<std::uint32_t, 6> words{};
+            const auto first_vertex = uc_registers.find(0x24au);
+            if (length > words.size() || !TryReadGuestBytes(
+                    packet_address, words.data(), length * sizeof(words[0]))) {
+                result = OrbisError(UINT32_C(0x80020101));
+                submit_trace.Fail(__LINE__, offset);
+                return true;
+            }
+            if (!Lsx4::Ps5Desktop::DecodeNativeAgcDirectDraw(
+                    std::span<const std::uint32_t>{words.data(), length},
+                    index_buffer_address, index_buffer_count, index_size,
+                    first_vertex == uc_registers.end() ? 0u : first_vertex->second,
+                    native_draw)) {
+
+
+
+
+                g_skipped_native_draws.fetch_add(1u, std::memory_order_relaxed);
+                g_last_skipped_native_draw.store(
+                    (std::uint64_t{opcode} << 56u) |
+                    (std::uint64_t{first_vertex == uc_registers.end() ? 0u : first_vertex->second & 0xffffffu} << 32u) |
+                    index_buffer_count, std::memory_order_relaxed);
+                offset += length;
+                continue;
+            }
+            TraceNativeAgcState(packet_address, header, cx_registers, {},
+                std::span<const std::uint32_t>{words.data(), length});
+
+            if (native_draw.count == 0u || instance_count == 0u) {
+                offset += length;
+                continue;
+            }
+        }
+        const bool draw_index_offset = native_direct_draw ? native_draw.indexed :
             opcode == AgcItDrawIndexOffset2 && length >= 5u;
-        const bool draw_index_auto =
+        const bool draw_index_auto = native_direct_draw ? !native_draw.indexed :
             opcode == AgcItNop &&
             packet_register == AgcRDrawIndexAuto &&
             length >= 7u;
+        if ((!native_direct_draw && (draw_index_offset || draw_index_auto)) || opcode == AgcItSetContextReg ||
+            opcode == 0x12u ||
+            (opcode == AgcItNop && (packet_register == AgcRCxRegsIndirect ||
+                packet_register == AgcRDrawReset || packet_register == AgcRAcbReset))) {
+            TraceNativeAgcState(packet_address, header, cx_registers);
+        }
         if (draw_index_offset || draw_index_auto) {
             ++parsed_draw_count;
+            if (native_queue && Lsx4::Ps5Desktop::IsAgcDepthMetadataBlit(
+                    [&](std::uint32_t reg) {return cx_registers.at(reg);},
+                    [&](std::uint32_t reg) {return cx_registers.contains(reg);})) {
+
+
+#ifdef __ANDROID__
+                static std::atomic<std::uint32_t> depth_metadata_logs{};
+                if (depth_metadata_logs.fetch_add(1u, std::memory_order_relaxed)<16u)
+                    __android_log_print(ANDROID_LOG_INFO,"LSX4-PS5-AGC",
+                        "native depth-metadata-only packet=0x%llx",
+                        static_cast<unsigned long long>(packet_address));
+#endif
+                offset += length;
+                continue;
+            }
             const auto presenter_word0 = sh_registers[0x0c];
             const auto presenter_word1 = sh_registers[0x0d];
             const auto presenter_word2 = sh_registers[0x0e];
@@ -13615,7 +18290,7 @@ skip_packet_diagnostic_log:
             AgcDiagnosticDraw diagnostic{
                 .texture_address = presenter.address,
                 .index_buffer_address =
-                    draw_index_auto ? 0u : index_buffer_address,
+                    draw_index_auto ? 0u : (native_direct_draw ? native_draw.index_base : index_buffer_address),
                 .texture_width = presenter.width,
                 .texture_height = presenter.height,
                 .texture_tile_mode = presenter.tile_mode,
@@ -13657,6 +18332,19 @@ skip_packet_diagnostic_log:
                 register_value(sh_registers, 0x08);
             diagnostic.sh_ps_program_hi =
                 register_value(sh_registers, 0x09);
+            if (!UseFullGen5Graphics()) {
+                const auto shader_address =
+                    (std::uint64_t{diagnostic.sh_ps_program_hi & 0xffu} << 40u) |
+                    (std::uint64_t{diagnostic.sh_ps_program_lo} << 8u);
+                std::uint64_t header{};
+                {
+                    const std::lock_guard lock{g_agc_shader_headers_mutex};
+                    header = g_agc_shader_headers.Find(shader_address);
+                }
+
+                diagnostic.cpu_shader_kind = Lsx4::Ps5Desktop::ResolveAgcCpuShaderKind(
+                    header, shader_address, TryReadGuestBytes);
+            }
             diagnostic.sh_es_program_lo =
                 register_value(sh_registers, 0xc8);
             diagnostic.sh_es_program_hi =
@@ -13696,40 +18384,75 @@ skip_packet_diagnostic_log:
                 }
             }
 #endif
-            for (std::uint32_t word = 0; word < 16u; ++word) {
-                diagnostic.sh_ps_user_data[word] =
-                    register_value(
-                        sh_registers, 0x0c + word);
-                diagnostic.sh_vs_user_data[word] =
-                    register_value(
-                        sh_registers, 0x4c + word);
-                diagnostic.sh_gs_user_data[word] =
-                    register_value(
-                        sh_registers, 0x8c + word);
-                diagnostic.sh_es_user_data[word] =
-                    register_value(
-                        sh_registers, 0xcc + word);
-            }
+            const auto capture_user_data = [&](const std::uint32_t base) {
+                return Lsx4::Ps5Desktop::CaptureGen5GraphicsUserData(base,
+                    [&](const std::uint32_t reg) { return register_value(sh_registers, reg); });
+            };
+            diagnostic.sh_ps_user_data = capture_user_data(0x0cu);
+            diagnostic.sh_vs_user_data = capture_user_data(0x4cu);
+            diagnostic.sh_gs_user_data = capture_user_data(0x8cu);
+            diagnostic.sh_es_user_data = capture_user_data(0xccu);
 #ifdef __ANDROID__
             struct CompiledGraphicsStage {
                 std::vector<std::uint32_t> spirv;
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                std::shared_ptr<const std::vector<std::uint32_t>> immutable_spirv;
+#endif
+                std::span<const std::uint32_t> Spirv() const {
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                    if (immutable_spirv) return *immutable_spirv;
+#endif
+                    return spirv;
+                }
                 Lsx4::Ps5Desktop::Gen5ComputeProgramInfo info;
                 bool ok{};
+                Lsx4::Ps5Desktop::ShaderCompileDependencies dependencies;
             };
             const auto probe_graphics_stage =
                 [&](const std::uint64_t shader_address,
                     const Lsx4::Ps5Desktop::Gen5ShaderStage stage,
-                    const std::array<std::uint32_t, 16>& user_data,
+                    const Lsx4::Ps5Desktop::Gen5GraphicsUserData& user_data,
                     const std::uint32_t rsrc1,
                     const std::uint32_t rsrc2)
                     -> std::shared_ptr<const CompiledGraphicsStage> {
+#if defined(LSX4_PS5_DESKTOP_PATH) && defined(__ANDROID__)
+                    const Lsx4::Ps5Desktop::Ps5StageScope stage_account{
+                        Lsx4::Ps5Desktop::Ps5StageKey::ShaderResolve};
+#endif
                     if (shader_address == 0u) {
                         return {};
                     }
+                    const auto user_data_count =
+                        Lsx4::Ps5Desktop::Gen5GraphicsUserDataCount(rsrc2);
+
+                    if (user_data_count > user_data.size()) {
+                        return {};
+                    }
+                    Lsx4::Ps5Desktop::Gen5VertexFetchInfo vertex_fetch;
+                    if (stage == Lsx4::Ps5Desktop::Gen5ShaderStage::Vertex) {
+                        std::uint64_t header{};
+                        {
+                            const std::lock_guard lock{g_agc_shader_headers_mutex};
+                            header = g_agc_shader_headers.Find(shader_address);
+                        }
+                        std::string metadata_error;
+                        if (!Lsx4::Ps5Desktop::ResolveGen5VertexFetch(header, shader_address,
+                                std::span<const std::uint32_t>{user_data.data(), user_data_count},
+                                TryReadGuestBytes, vertex_fetch, metadata_error)) {
+                            static std::atomic<std::uint32_t> metadata_logs{};
+                            if (metadata_logs.fetch_add(1u, std::memory_order_relaxed) < 32u) {
+                                __android_log_print(ANDROID_LOG_WARN, "LSX4-PS5-GFX",
+                                    "vertex metadata shader=0x%llx header=0x%llx error=%s",
+                                    static_cast<unsigned long long>(shader_address),
+                                    static_cast<unsigned long long>(header), metadata_error.c_str());
+                            }
+                            return {};
+                        }
+                    }
                     static std::mutex graphics_probe_mutex;
-                    static std::unordered_map<
+                    static Lsx4::Ps5Desktop::BoundedShaderCache<
                         std::uint64_t,
-                        std::shared_ptr<CompiledGraphicsStage>>
+                        std::shared_ptr<CompiledGraphicsStage>, 256>
                         graphics_probe_cache;
                     auto cache_key =
                         shader_address |
@@ -13737,27 +18460,55 @@ skip_packet_diagnostic_log:
                                  Lsx4::Ps5Desktop::Gen5ShaderStage::Pixel
                              ? UINT64_C(0x8000000000000000)
                              : 0u);
-                    for (const auto word : user_data) {
+                    const auto declared_user_data =
+                        Lsx4::Ps5Desktop::Gen5DeclaredUserData(user_data, user_data_count);
+                    for (const auto word : declared_user_data) {
                         cache_key ^=
                             static_cast<std::uint64_t>(word) +
                             UINT64_C(0x9e3779b97f4a7c15) +
                             (cache_key << 6u) +
                             (cache_key >> 2u);
                     }
+
+
+                    const auto hash_vertex_word = [&](std::uint32_t word) {
+                        cache_key ^= std::uint64_t(word) + UINT64_C(0x9e3779b97f4a7c15) +
+                                     (cache_key << 6u) + (cache_key >> 2u);
+                    };
+                    hash_vertex_word(vertex_fetch.embedded ? 1u : 0u);
+                    hash_vertex_word(vertex_fetch.attrib_reg);hash_vertex_word(vertex_fetch.buffer_reg);
+                    for (const auto& attribute : vertex_fetch.attributes) {
+                        for (const auto word : attribute.descriptor) hash_vertex_word(word);
+                        hash_vertex_word(attribute.semantic);hash_vertex_word(attribute.register_start);
+                        hash_vertex_word(attribute.components);hash_vertex_word(attribute.fetch_index);
+                    }
                     cache_key ^=
                         static_cast<std::uint64_t>(rsrc1) << 1u;
                     cache_key ^=
                         static_cast<std::uint64_t>(rsrc2) << 33u;
+                    const auto wave_control_register =
+                        stage == Lsx4::Ps5Desktop::Gen5ShaderStage::Vertex
+                        ? 0x2d5u : AgcSpiPsInControl;
+                    if ((stage != Lsx4::Ps5Desktop::Gen5ShaderStage::Vertex &&
+                         stage != Lsx4::Ps5Desktop::Gen5ShaderStage::Pixel) ||
+                        !cx_registers.contains(wave_control_register)) return {};
+                    const auto wave_control = register_value(cx_registers, wave_control_register);
+                    const auto graphics_wave_size =
+                        stage == Lsx4::Ps5Desktop::Gen5ShaderStage::Vertex
+                        ? Lsx4::Ps5Desktop::Gen5VertexWaveSize(wave_control)
+                        : Lsx4::Ps5Desktop::Gen5PixelWaveSize(wave_control);
+                    hash_vertex_word(graphics_wave_size);
                     if (stage ==
                         Lsx4::Ps5Desktop::Gen5ShaderStage::Pixel) {
-                        constexpr std::array<std::uint32_t, 6>
+                        constexpr std::array<std::uint32_t, 7>
                             pixel_state_registers{
                                 AgcSpiPsInputEna,
                                 AgcSpiPsInputAddr,
                                 AgcSpiPsInControl,
                                 AgcSpiShaderColFormat,
                                 AgcDbShaderControl,
-                                AgcCbTargetMask};
+                                AgcCbTargetMask,
+                                AgcCbBlend0Control};
                         for (const auto reg :
                              pixel_state_registers) {
                             cache_key ^=
@@ -13780,31 +18531,63 @@ skip_packet_diagnostic_log:
                                 (cache_key << 6u) +
                                 (cache_key >> 2u);
                         }
+
+
+                        for (std::uint32_t slot = 0; slot < 8u; ++slot) {
+                            cache_key ^= static_cast<std::uint64_t>(register_value(
+                                cx_registers, AgcCbColor0Info + slot * AgcCbColorRegisterStride)) +
+                                UINT64_C(0x9e3779b97f4a7c15) +
+                                (cache_key << 6u) + (cache_key >> 2u);
+                        }
                     }
                     const std::lock_guard probe_lock{
                         graphics_probe_mutex};
-                    if (const auto found =
-                            graphics_probe_cache.find(cache_key);
-                        found != graphics_probe_cache.end()) {
-                        return found->second;
-                    }
-                    if (graphics_probe_cache.size() >= 256u) {
-                        return {};
-                    }
                     std::array<std::uint32_t, 4096> shader_code{};
                     if (!TryReadGuestBytes(
                             shader_address, shader_code.data(),
                             sizeof(shader_code))) {
                         return {};
                     }
+                    GpuGuestMemoryContext compile_memory;
+                    if (const auto cached = graphics_probe_cache.Find(cache_key);
+                        cached && cached->ok &&
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                        (GpuGuestMemoryContext::ShaderDependencyBatchSelected()
+                            ? cached->dependencies.MatchesBatched(shader_code,
+                                &GpuGuestMemoryContext::ReadDword, &GpuGuestMemoryContext::ReadDwords, &compile_memory)
+                            :
+#endif
+                        cached->dependencies.Matches(shader_code,
+                            &GpuGuestMemoryContext::ReadDword, &compile_memory)
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                        )
+#endif
+                        ) {
+                        return cached;
+                    }
                     Lsx4::Ps5Desktop::Gen5ComputeCompileRequest
                         request{};
                     request.shader_address = shader_address;
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                    request.sparse_shader_lookup =
+                        GpuGuestMemoryContext::SparseShaderLookupSelected();
+                    static const bool audit_shader_reuse =
+                        Ps5ReferenceFlowTitle() &&
+                        Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+                            "diag-ps5-shader-reuse-audit-scoped");
+                    request.audit_shader_reuse = audit_shader_reuse &&
+                        g_ps5_immutable_pages.InitialArmingAllowed();
+                    static const bool certified_vertex_program_identity =
+                        g_ps5_marker_title == "PPSA28997" &&
+                        Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+                            "diag-ps5-vertex-program-identity-scoped");
+                    request.certified_vertex_program_identity =
+                        certified_vertex_program_identity && stage == Lsx4::Ps5Desktop::Gen5ShaderStage::Vertex;
+#endif
                     request.code = shader_code;
                     request.stage = stage;
-                    request.wave_size =
-                        (rsrc1 & UINT32_C(0x40000000)) != 0u
-                        ? 32u : 64u;
+                    request.vertex_fetch = std::move(vertex_fetch);
+                    request.wave_size = graphics_wave_size;
                     request.user_data_base =
                         stage ==
                                 Lsx4::Ps5Desktop::Gen5ShaderStage::Vertex
@@ -13813,11 +18596,9 @@ skip_packet_diagnostic_log:
                         stage ==
                                 Lsx4::Ps5Desktop::Gen5ShaderStage::Pixel
                         ? 1u : 0u;
-                    request.user_data_count =
-                        ((rsrc2 >> 1u) & UINT32_C(0x1f)) |
-                        (((rsrc2 >> 27u) & 1u) << 5u);
+                    request.user_data_count = user_data_count;
                     std::copy(
-                        user_data.begin(), user_data.end(),
+                        declared_user_data.begin(), declared_user_data.end(),
                         request.user_data.begin());
                     if (stage ==
                         Lsx4::Ps5Desktop::Gen5ShaderStage::Pixel) {
@@ -13898,6 +18679,32 @@ skip_packet_diagnostic_log:
                                 }
                             }
                         }
+                        Lsx4::Ps5Desktop::AgcBlendContract pixel_blend{};
+                        if (!Lsx4::Ps5Desktop::DecodeAgcBlend(
+                                register_value(cx_registers, AgcCbBlend0Control),
+                                pixel_blend)) {
+                            return {};
+                        }
+                        Lsx4::Ps5Desktop::AgcAlphaBlendSource alpha_source{};
+                        if (!Lsx4::Ps5Desktop::ResolveAgcBlendMapping(
+                                pixel_blend, request.pixel_target_export_mapping[0], alpha_source)) {
+                            return {};
+                        }
+                        request.pixel_alpha_blend_source = static_cast<std::uint32_t>(alpha_source);
+                        if (request.pixel_alpha_blend_source != 0u &&
+                            (request.pixel_target_output_mode[0] == 0u || request.pixel_target_output_mode[0] == 7u ||
+                             std::any_of(request.pixel_target_output_mode.begin() + 1,
+                                         request.pixel_target_output_mode.end(), [](auto mode) {return mode != 0u;}))) {
+                            return {};
+                        }
+                        request.pixel_dual_source_blending = pixel_blend.dual_source;
+                        if (request.pixel_dual_source_blending) {
+
+                            request.pixel_target_output_mode[1] =
+                                request.pixel_target_output_mode[0];
+                            request.pixel_target_export_mapping[1] =
+                                request.pixel_target_export_mapping[0];
+                        }
                         const auto db_shader_control =
                             register_value(
                                 cx_registers,
@@ -13921,22 +18728,62 @@ skip_packet_diagnostic_log:
                             !request.pixel_depth_export_enable &&
                             !request.pixel_sample_mask_export_enable;
                     }
-                    request.read_memory =
-                        [](void*, const std::uint64_t address,
-                           std::uint32_t* const output) {
-                            return output != nullptr &&
-                                TryReadGuestValue(address, *output);
-                        };
                     auto compiled =
                         std::make_shared<CompiledGraphicsStage>();
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                    std::shared_ptr<const std::vector<std::uint32_t>> immutable_code;
+                    if (GpuGuestMemoryContext::ImmutableShaderArtifactsSelected()) {
+                        request.immutable_spirv_output = &compiled->immutable_spirv;
+                        request.immutable_code_output = &immutable_code;
+                    } else
+#endif
+                    compiled->dependencies.SetCode(shader_code);
+                    Lsx4::Ps5Desktop::ShaderCompileDependencies::Capture captured_reads{
+                        compiled->dependencies, &GpuGuestMemoryContext::ReadDword, &compile_memory};
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                    GpuGuestMemoryContext::ShaderReadEpoch read_epoch{compile_memory};
+                    if (GpuGuestMemoryContext::ShaderDependencyBatchSelected()) {
+                        request.shader_read_epoch_context = &read_epoch;
+                        request.begin_shader_read_epoch = &GpuGuestMemoryContext::ShaderReadEpoch::Begin;
+                        request.end_shader_read_epoch = &GpuGuestMemoryContext::ShaderReadEpoch::End;
+                    }
+#endif
+                    request.read_memory = &Lsx4::Ps5Desktop::ShaderCompileDependencies::Capture::Read;
+                    request.read_memory_context = &captured_reads;
                     std::string error;
                     compiled->ok =
-                        Lsx4::Ps5Desktop::TryCompileGen5Compute(
+                        TryCompileBoundedGen5(
                             request, compiled->spirv,
                             &compiled->info, error);
-                    graphics_probe_cache.emplace(
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                    if (request.immutable_spirv_output) {
+                        compiled->dependencies.SetCodeShared(shader_code,std::move(immutable_code));
+                        static std::atomic<unsigned> shared_artifact_logs{};
+                        if (compiled->ok && compiled->immutable_spirv &&
+                                shared_artifact_logs.fetch_add(1u,std::memory_order_relaxed)<8u)
+                            __android_log_print(ANDROID_LOG_INFO,"LSX4-PS5-GFX",
+                                "immutable-shader-artifact stage=%u words=%zu dynamic-bindings=fresh full-code-dependency=1 aggregate-credits=until-last-owner",
+                                unsigned(stage),compiled->Spirv().size());
+                    }
+#endif
+                    graphics_probe_cache.Insert(
                         cache_key, compiled);
-                    if (compiled->ok) {
+                    static std::atomic<std::uint32_t> bounded_shader_dumps{};
+
+
+
+                    static const bool capture_failed_shader = [] {
+                        auto* marker = std::fopen("/data/user/0/app.lsx4.android/files/lsx4-home/diag-ps5-render-capture", "rb");
+                        if (!marker) return false;
+                        std::fclose(marker);
+                        return true;
+                    }();
+                    static std::atomic<std::uint32_t> bounded_failed_shader_dumps{};
+                    const bool dump_shader = compiled->ok
+                        ? bounded_shader_dumps.fetch_add(1u, std::memory_order_relaxed) < 128u
+                        : (capture_failed_shader && UseFullGen5Graphics() &&
+                           bounded_failed_shader_dumps.fetch_add(1u, std::memory_order_relaxed) < 16u);
+                    if (dump_shader) {
                         const std::filesystem::path dump_directory{
                             "/data/user/0/app.lsx4.android/files/"
                             "lsx4-home/ps5-shader-dumps"};
@@ -13944,21 +18791,47 @@ skip_packet_diagnostic_log:
                         std::filesystem::create_directories(
                             dump_directory, dump_error);
                         const auto stem =
-                            std::string{
+                            (compiled->ok ? std::string{} : "failed-" + std::to_string(getpid()) + "-") + std::string{
                                 stage ==
                                         Lsx4::Ps5Desktop::
                                             Gen5ShaderStage::Vertex
                                     ? "vs-" : "ps-"} +
-                            std::to_string(shader_address);
+                            std::to_string(shader_address) + "-" +
+                            std::to_string(cache_key);
+
+
+                        if (auto* const stream = std::fopen(
+                                (dump_directory / (stem + ".meta")).string().c_str(), "wb");
+                            stream != nullptr) {
+                            std::fprintf(stream, "shader=%llx variant=%llu stage=%u input_count=%u wave_size=%u wave_control=%08x\n",
+                                static_cast<unsigned long long>(shader_address),
+                                static_cast<unsigned long long>(cache_key),
+                                static_cast<unsigned>(stage), request.pixel_input_count,
+                                request.wave_size, wave_control);
+                            for (std::uint32_t input = 0; input < 32u; ++input) {
+                                std::fprintf(stream, "ps_input %u %08x\n", input,
+                                    request.pixel_interpolator_settings[input]);
+                            }
+
+
+
+                            const bool register_snapshot_ok =
+                                Lsx4::Ps5Desktop::WriteAgcRegisterBankSnapshot(stream, "cx", cx_registers) &&
+                                Lsx4::Ps5Desktop::WriteAgcRegisterBankSnapshot(stream, "sh", sh_registers) &&
+                                Lsx4::Ps5Desktop::WriteAgcRegisterBankSnapshot(stream, "uc", uc_registers);
+                            std::fprintf(stream, "register_snapshot_complete=%u\n",
+                                register_snapshot_ok ? 1u : 0u);
+                            std::fclose(stream);
+                        }
                         if (auto* const stream = std::fopen(
                                 (dump_directory /
                                  (stem + ".spv")).string().c_str(),
                                 "wb");
                             stream != nullptr) {
                             (void)std::fwrite(
-                                compiled->spirv.data(),
+                                compiled->Spirv().data(),
                                 sizeof(std::uint32_t),
-                                compiled->spirv.size(), stream);
+                                compiled->Spirv().size(), stream);
                             std::fclose(stream);
                         }
                         if (auto* const stream = std::fopen(
@@ -13973,6 +18846,14 @@ skip_packet_diagnostic_log:
                             std::fclose(stream);
                         }
                     }
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+
+
+                    const bool claude_log_stage = !compiled->ok ||
+                        !compiled->info.reused_compilation ||
+                        !Lsx4::Ps5Desktop::Ps5ClaudeHotPathSelected();
+                    if (claude_log_stage)
+#endif
                     __android_log_print(
                         compiled->ok
                             ? ANDROID_LOG_INFO : ANDROID_LOG_WARN,
@@ -13980,14 +18861,14 @@ skip_packet_diagnostic_log:
                         "stage=%s shader=0x%llx ok=%u words=%zu "
                         "buffers=%zu images=%zu samplers=%zu "
                         "addresses=%zu in=%08x out=%08x mrt=%08x "
-                        "frag=%u psabi=%08x/%08x/%u error=%s",
+                        "frag=%u psabi=%08x/%08x/%u variant=%llu reuse=%u error=%s",
                         stage ==
                                 Lsx4::Ps5Desktop::Gen5ShaderStage::Vertex
                             ? "vs" : "ps",
                         static_cast<unsigned long long>(
                             shader_address),
                         compiled->ok ? 1u : 0u,
-                        compiled->spirv.size(),
+                        compiled->Spirv().size(),
                         compiled->info.buffers.size(),
                         compiled->info.images.size(),
                         compiled->info.samplers.size(),
@@ -14000,8 +18881,14 @@ skip_packet_diagnostic_log:
                         request.pixel_input_enable,
                         request.pixel_input_address,
                         request.pixel_input_count,
+                        static_cast<unsigned long long>(cache_key),
+                        compiled->info.reused_compilation ? 1u : 0u,
                         error.c_str());
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+                    if (claude_log_stage && compiled->ok) {
+#else
                     if (compiled->ok) {
+#endif
                         for (std::size_t image_index = 0;
                              image_index <
                                  compiled->info.images.size();
@@ -14052,7 +18939,7 @@ skip_packet_diagnostic_log:
             const auto has_user_data =
                 [&](const std::uint32_t user_data_register) {
                     for (std::uint32_t word = 0;
-                         word < 16u; ++word) {
+                         word < diagnostic.sh_export_user_data.size(); ++word) {
                         if (sh_registers.contains(
                                 user_data_register + word)) {
                             return true;
@@ -14082,13 +18969,11 @@ skip_packet_diagnostic_log:
                     }
                 }
             }
-            for (std::uint32_t word = 0; word < 16u; ++word) {
-                diagnostic.sh_export_user_data[word] =
-                    register_value(
-                        sh_registers,
-                        export_user_data_register + word);
-            }
-            if (draw_index_auto) {
+            diagnostic.sh_export_user_data = capture_user_data(export_user_data_register);
+            if (native_direct_draw) {
+                diagnostic.index_offset = native_draw.index_offset;
+                diagnostic.draw_count = native_draw.count;
+            } else if (draw_index_auto) {
                 diagnostic.index_offset = 0;
                 (void)TryReadGuestValue(
                     packet_address + 4u,
@@ -14162,38 +19047,95 @@ skip_packet_diagnostic_log:
                 break;
             }
             if (UseFullGen5Graphics()) {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+                if (omit_diagnostic_texture_scan) {
+                    diagnostic.texture_guesses_omitted = true;
+                    omitted_texture_guesses_in_dcb = true;
+                    ++g_ps5_diagnostic_texture_scan_stats.omitted_draws;
+                } else {
+                    ++g_ps5_diagnostic_texture_scan_stats.eager_draws;
+                    (void)TryResolveAgcTextureDescriptor(
+                        diagnostic, diagnostic_draws,
+                        use_preceding_target_index ? &preceding_target_index : nullptr);
+                }
+#else
                 (void)TryResolveAgcTextureDescriptor(
-                    diagnostic, diagnostic_draws);
+                    diagnostic, diagnostic_draws,
+                    use_preceding_target_index ? &preceding_target_index : nullptr);
+#endif
             }
             diagnostic_draws.push_back(diagnostic);
+            if (use_preceding_target_index) {
+
+
+                use_preceding_target_index = preceding_target_index.InsertFirst(
+                    diagnostic.render_target_address,
+                    diagnostic.render_target_width, diagnostic.render_target_height);
+            }
+
+
+
+            const bool enable_gen5_graphics = UseFullGen5Graphics();
             const bool prefer_cpu_fast_path =
-                is_cpu_draw_candidate(diagnostic);
-            const bool enable_gen5_graphics =
-                UseFullGen5Graphics() &&
-                gen5_only_shader_pairs.contains(
-                    gen5_shader_pair_key(diagnostic));
+                !enable_gen5_graphics && is_cpu_draw_candidate(diagnostic);
             bool vulkan_graphics{};
 #ifdef __ANDROID__
+            const auto color_metadata = Lsx4::Ps5Desktop::ReadAgcColorMetadata(
+                [&](std::uint32_t index) {return register_value(cx_registers,index);},
+                [&](std::uint32_t index) {return cx_registers.contains(index);},
+                diagnostic.render_target_slot,diagnostic.render_target_width,
+                diagnostic.render_target_height);
+            const bool metadata_only = enable_gen5_graphics &&
+                color_metadata.mode == Lsx4::Ps5Desktop::AgcColorMode::Metadata;
             if (!prefer_cpu_fast_path &&
                 enable_gen5_graphics) {
+                if (!metadata_only) {
                 compiled_vertex = probe_graphics_stage(
                     vertex_address,
                     Lsx4::Ps5Desktop::Gen5ShaderStage::Vertex,
                     diagnostic.sh_gs_user_data,
                     register_value(sh_registers, 0x8a),
                     register_value(sh_registers, 0x8b));
+#if defined(LSX4_PS5_FRAGMENT_ACTIVITY_AUDIT)
+
+
+
+                static const bool fragment_activity_selected =
+                    Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled("diag-ps5-reference-combat-flow-scoped");
+                static std::atomic<unsigned> fragment_activity_observations{};
+                if (fragment_activity_selected && native_queue &&
+                        Lsx4::Ps5Desktop::g_ps5_stage_accounting.eligible.load(std::memory_order_relaxed) &&
+                        Lsx4::Ps5Desktop::g_ps5_stage_accounting.accounting.MayBegin() &&
+                        fragment_activity_observations.load(std::memory_order_relaxed) < 128u) {
+                    const auto n = fragment_activity_observations.fetch_add(1u, std::memory_order_relaxed);
+                    if (n < 128u)
+                        __android_log_print(ANDROID_LOG_INFO,"LSX4-PS5-GFX",
+                            "pixel-activity-audit n=%u ps=%llx target=%08x/%u shader=%08x/%u format=%08x/%u db=%08x/%u alpha=%08x/%u cb=%08x/%u observational-only=1",
+                            n, (unsigned long long)pixel_address,
+                            register_value(cx_registers,AgcCbTargetMask),unsigned(cx_registers.contains(AgcCbTargetMask)),
+                            register_value(cx_registers,0x8fu),unsigned(cx_registers.contains(0x8fu)),
+                            register_value(cx_registers,AgcSpiShaderColFormat),unsigned(cx_registers.contains(AgcSpiShaderColFormat)),
+                            register_value(cx_registers,AgcDbShaderControl),unsigned(cx_registers.contains(AgcDbShaderControl)),
+                            register_value(cx_registers,0x2dcu),unsigned(cx_registers.contains(0x2dcu)),
+                            register_value(cx_registers,0x202u),unsigned(cx_registers.contains(0x202u)));
+                }
+#endif
                 compiled_pixel = probe_graphics_stage(
                     pixel_address,
                     Lsx4::Ps5Desktop::Gen5ShaderStage::Pixel,
                     diagnostic.sh_ps_user_data,
                     register_value(sh_registers, 0x0a),
                     register_value(sh_registers, 0x0b));
+                }
             }
-            if (compiled_vertex && compiled_vertex->ok &&
-                compiled_pixel && compiled_pixel->ok &&
+            if (enable_gen5_graphics &&
+                (metadata_only || (compiled_vertex && compiled_vertex->ok &&
+                 compiled_pixel && compiled_pixel->ok)) &&
                 diagnostic.draw_count != 0u) {
                 const auto index_bytes =
-                    diagnostic.index_size == 4u ? 4u : 2u;
+                    enable_gen5_graphics
+                        ? Lsx4::Ps5Desktop::NativeAgcIndexBytes(diagnostic.index_size)
+                        : (diagnostic.index_size == 4u ? 4u : 2u);
                 const Lsx4::Ps5Desktop::VulkanGen5GraphicsDraw
                     graphics_draw{
                         .target_address =
@@ -14217,6 +19159,12 @@ skip_packet_diagnostic_log:
                             diagnostic.render_target_channel_order,
                         .blend_control =
                             diagnostic.cx_blend0_control,
+                        .viewport_registers = Lsx4::Ps5Desktop::ReadAgcViewportRegisters(
+                            [&](std::uint32_t index) {return register_value(cx_registers, index);},
+                            [&](std::uint32_t index) {return cx_registers.contains(index);}),
+                        .color_metadata = color_metadata,
+                        .blend_constants = Lsx4::Ps5Desktop::ReadAgcBlendConstants(
+                            [&](std::uint32_t index) {return register_value(cx_registers, index);}),
                         .color_write_mask =
                             (diagnostic.cx_target_mask >>
                              (diagnostic.render_target_slot * 4u)) &
@@ -14228,32 +19176,88 @@ skip_packet_diagnostic_log:
                             diagnostic.instance_count,
                         .index_size = index_bytes,
                         .indexed = !draw_index_auto,
+                        .base_vertex = native_direct_draw && !draw_index_auto
+                            ? native_draw.base_vertex : 0,
+                        .raster_domain = Lsx4::Ps5Desktop::ReadAgcRasterDomain(
+                            [&](std::uint32_t reg) {return register_value(cx_registers,reg);},
+                            [&](std::uint32_t reg) {return cx_registers.contains(reg);}),
+                        .native_raster_domain = native_queue,
+                        .vertex_shader_address = vertex_address,
+                        .pixel_shader_address = pixel_address,
+                        .depth_registers = Lsx4::Ps5Desktop::ReadAgcDepthRegisters(
+                            [&](std::uint32_t reg) {return register_value(cx_registers,reg);},
+                            [&](std::uint32_t reg) {return cx_registers.contains(reg);}),
+                        .color_targets = native_queue ? Lsx4::Ps5Desktop::ReadAgcColorTargets(
+                            [&](std::uint32_t reg) {return register_value(cx_registers,reg);},
+                            [&](std::uint32_t reg) {return cx_registers.contains(reg);}) : Lsx4::Ps5Desktop::AgcColorTargets{},
+                        .target_slot = diagnostic.render_target_slot,
+#if defined(LSX4_PS5_IMMUTABLE_PIPELINE_MODULES)
+                        .vertex_module_owner = compiled_vertex ? compiled_vertex->immutable_spirv : nullptr,
+                        .pixel_module_owner = compiled_pixel ? compiled_pixel->immutable_spirv : nullptr,
+#endif
                     };
+                GpuGuestMemoryContext gpu_memory;
+                const Lsx4::Ps5Desktop::Gen5ComputeProgramInfo no_shader{};
                 vulkan_graphics =
                     Lsx4::Ps5Desktop::ExecuteVulkanGen5Graphics(
-                        compiled_vertex->spirv,
-                        compiled_vertex->info,
-                        compiled_pixel->spirv,
-                        compiled_pixel->info,
+                        compiled_vertex ? compiled_vertex->Spirv() : std::span<const std::uint32_t>{},
+                        compiled_vertex ? compiled_vertex->info : no_shader,
+                        compiled_pixel ? compiled_pixel->Spirv() : std::span<const std::uint32_t>{},
+                        compiled_pixel ? compiled_pixel->info : no_shader,
                         graphics_draw,
-                        [](void*, const std::uint64_t address,
-                           void* const output,
-                           const std::size_t size) {
-                            return TryReadGuestBytes(
-                                address, output, size);
-                        },
-                        [](void*, const std::uint64_t address,
-                           const void* const input,
-                           const std::size_t size) {
-                            return TryWriteGuestBytes(
-                                address, input, size);
-                        },
-                        nullptr);
+                        &GpuGuestMemoryContext::Read,
+                        &GpuGuestMemoryContext::Write, &gpu_memory,
+                        native_queue ? &GpuGuestMemoryContext::Fill : nullptr);
                 static std::atomic<std::uint32_t>
                     graphics_execution_logs{};
                 const auto execution_index =
                     graphics_execution_logs.fetch_add(
                         1u, std::memory_order_relaxed);
+
+
+
+                static std::atomic<int> file_draws_left{};
+                if (execution_index % 64u == 0u &&
+                    ::access("/data/user/0/app.lsx4.android/files/lsx4-home/claude-ps5-draw-log", F_OK) == 0) {
+                    int requested = 600;
+                    if (auto* marker = std::fopen(
+                            "/data/user/0/app.lsx4.android/files/lsx4-home/claude-ps5-draw-log", "rb")) {
+                        if (std::fscanf(marker, "%d", &requested) != 1 || requested <= 0 || requested > 50000)
+                            requested = 600;
+                        std::fclose(marker);
+                    }
+                    ::rename("/data/user/0/app.lsx4.android/files/lsx4-home/claude-ps5-draw-log",
+                             "/data/user/0/app.lsx4.android/files/lsx4-home/claude-ps5-draw-log.done");
+                    file_draws_left.store(requested, std::memory_order_relaxed);
+                }
+                if (file_draws_left.load(std::memory_order_relaxed) > 0 &&
+                    file_draws_left.fetch_sub(1, std::memory_order_relaxed) > 0) {
+                    char line[256]{};
+                    std::snprintf(line, sizeof(line),
+                        "draw n=%u wall=%lld vs=%llx ps=%llx target=%llx %ux%u t%u f%u prim=%u count=%u idx=%u inst=%u ok=%u",
+                        execution_index + 1u,
+                        static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                            std::chrono::system_clock::now().time_since_epoch()).count() % 86400000),
+                        static_cast<unsigned long long>(vertex_address),
+                        static_cast<unsigned long long>(pixel_address),
+                        static_cast<unsigned long long>(diagnostic.render_target_address),
+                        diagnostic.render_target_width, diagnostic.render_target_height,
+                        diagnostic.render_target_tile_mode, diagnostic.render_target_format,
+                        diagnostic.primitive_type, diagnostic.draw_count,
+                        draw_index_auto ? 0u : 1u, diagnostic.instance_count,
+                        vulkan_graphics ? 1u : 0u);
+                    std::string text{line};
+                    if (compiled_pixel) {
+                        for (const auto& image : compiled_pixel->info.images) {
+                            char item[96]{};
+                            std::snprintf(item, sizeof(item), " tex=%llx/%ux%u/f%u/t%u",
+                                static_cast<unsigned long long>(image.guest_address),
+                                image.width, image.height, image.format, image.tile_mode);
+                            text += item;
+                        }
+                    }
+                    Ps5DiagnosticFileLine(text);
+                }
                 if (execution_index < 128u) {
                     __android_log_print(
                         vulkan_graphics
@@ -14280,7 +19284,28 @@ skip_packet_diagnostic_log:
                 }
             }
 #endif
-            if (!vulkan_graphics) {
+#ifdef __ANDROID__
+            if (native_queue && command_capture.Enabled()) {
+                std::ostringstream observed;
+                observed << std::hex << "q=" << queue << " op=" << opcode
+                    << " vs=" << vertex_address << " ps=" << pixel_address
+                    << " stages=" << register_value(cx_registers, 0x2d5u)
+                    << " gs=" << register_value(sh_registers, 0x88u)
+                    << " target=" << diagnostic.render_target_address
+                    << " mask=" << diagnostic.cx_target_mask << std::dec
+                    << " count=" << diagnostic.draw_count << " instances=" << diagnostic.instance_count
+                    << " indexed=" << !draw_index_auto << " metadata=" << metadata_only
+                    << " vsok=" << (compiled_vertex && compiled_vertex->ok)
+                    << " psok=" << (compiled_pixel && compiled_pixel->ok)
+                    << " executed=" << vulkan_graphics;
+                command_capture.Draw(observed.str());
+            }
+#endif
+
+
+
+
+            if (!vulkan_graphics && !enable_gen5_graphics) {
                 (void)TryApplyAgcCpuClearOrCopy(diagnostic);
             }
             bool should_dump_draw_state{};
@@ -14475,14 +19500,103 @@ skip_packet_diagnostic_log:
                         static_cast<std::uint64_t>(offset + 1u) * 4u,
                     flip.data(), sizeof(flip))) {
                 result = OrbisError(UINT32_C(0x80020101));
+                submit_trace.Fail(__LINE__, offset);
                 return true;
             }
+#if defined(LSX4_PS5_OWNED_FLIP_HANDOFF)
+            int flip_result{};
+            if(owned_flip_boundary_deferred)
+                flip_result=TryQueueGen5OwnedFlip(flip,deferred_release_interrupts);
+            if(flip_result<0){result=OrbisError(UINT32_C(0x80020101));submit_trace.Fail(__LINE__,offset);return true;}
+            if(flip_result>0){
+
+
+                deferred_release_interrupts.clear();has_diagnostic_flip=false;
+            }else{
+                if(owned_flip_boundary_deferred)FlushDeferredGen5ColorsAtBoundary();
+                diagnostic_flip=flip;has_diagnostic_flip=true;
+            }
+            owned_flip_boundary_deferred=false;
+#else
             diagnostic_flip = flip;
             has_diagnostic_flip = true;
+#endif
         }
         offset += length;
     }
-    cpu_render_decided = std::ranges::any_of(
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    bool async_submission_completion{};
+    const bool eop_contexts_owned=deferred_release_interrupts.empty()
+#if defined(LSX4_PS5_REFERENCE_EOP_HANDOFF)
+        || deferred_release_interrupts.size()<=Ps5SubmissionRetirement::EndOfPipeInterruptLimit
+#endif
+        ;
+    if (!async_submission_completion && UseFullGen5Graphics() && queue == 0u && !has_diagnostic_flip &&
+            deferred_dma_writes.empty() && deferred_data_writes.empty() &&
+            deferred_release_writes.empty() && eop_contexts_owned &&
+            Ps5AsyncSubmissionCompletionSelected()) {
+#if defined(LSX4_PS5_COALESCED_DCB_COMPLETIONS)
+        if(g_gen5_dcb_completion_batch.DeferFollowing(
+                deferred_release_interrupts.empty() && Gen5CommandWorkerHasFollowingWork())) {
+
+
+            async_submission_completion=true;
+        } else {
+#endif
+        GpuGuestMemoryContext gpu_memory;
+        Ps5SubmissionRetirement retirement;
+        const auto captured = Lsx4::Ps5Desktop::CaptureVulkanGen5SubmissionRetirement(
+            &GpuGuestMemoryContext::Read, &GpuGuestMemoryContext::Write, &gpu_memory, retirement
+#if defined(LSX4_PS5_DRAIN_BOUNDARY_SUBMIT)
+
+
+
+            , !Gen5CommandWorkerHasFollowingWork()
+#if defined(LSX4_PS5_COALESCED_DCB_COMPLETIONS)
+                || g_gen5_dcb_completion_batch.Full()
+#endif
+#endif
+            );
+        bool completion_failed=captured==Lsx4::Ps5Desktop::Gen5SubmissionCapture::Failed;
+        if(captured==Lsx4::Ps5Desktop::Gen5SubmissionCapture::Captured) {
+#if defined(LSX4_PS5_REFERENCE_EOP_HANDOFF)
+            if(!retirement.SetEndOfPipeInterrupts(deferred_release_interrupts))
+                throw std::runtime_error("PS5 end-of-pipe context ownership overflow");
+#endif
+#if defined(LSX4_PS5_COALESCED_DCB_COMPLETIONS)
+            retirement.completion_events=g_gen5_dcb_completion_batch.Take()+1;
+#endif
+            async_submission_completion=QueueGen5SubmissionCompletion(retirement);
+#if defined(LSX4_PS5_REFERENCE_EOP_HANDOFF)
+            if(async_submission_completion)deferred_release_interrupts.clear();
+#endif
+            if(!async_submission_completion) {
+#if defined(LSX4_PS5_COALESCED_DCB_COMPLETIONS)
+                completion_failed=!DrainGen5SubmissionCompletions();
+#endif
+
+                completion_failed=!retirement.AwaitRetirement() || completion_failed;
+#if defined(LSX4_PS5_COALESCED_DCB_COMPLETIONS)
+                if(!completion_failed)
+                    for(std::size_t i=1;i<retirement.completion_events;++i)
+                        PostGraphicsSubmissionComplete();
+#endif
+            }
+        }
+        if (completion_failed) {
+            result = OrbisError(UINT32_C(0x80020101));
+            submit_trace.Fail(__LINE__, offset);
+            return true;
+        }
+#if defined(LSX4_PS5_COALESCED_DCB_COMPLETIONS)
+        }
+#endif
+    }
+    if (!async_submission_completion) FlushDeferredGen5ColorsAtBoundary();
+#else
+    FlushDeferredGen5Colors();
+#endif
+    cpu_render_decided = !UseFullGen5Graphics() && std::ranges::any_of(
         diagnostic_draws, is_cpu_draw_candidate);
     if (UseFullGen5Graphics()) {
         if (cpu_render_decided) {
@@ -14568,7 +19682,11 @@ skip_packet_diagnostic_log:
                 __android_log_print(
                     ANDROID_LOG_INFO, "LSX4-PS5",
                     "gameplay draw=%zu target=0x%llx/%ux%u/t%u "
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                    "%s=0x%llx/%ux%u/f%02x/t%u "
+#else
                     "texture=0x%llx/%ux%u/f%02x/t%u "
+#endif
                     "es=%08x ps=%08x indices=%u/%u/%u "
                     "instances=%u relevant=%u candidate=%u",
                     ordinal,
@@ -14577,6 +19695,9 @@ skip_packet_diagnostic_log:
                     draw.render_target_width,
                     draw.render_target_height,
                     draw.render_target_tile_mode,
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                    draw.texture_guesses_omitted ? "texture-raw-root-unresolved" : "texture",
+#endif
                     static_cast<unsigned long long>(
                         draw.texture_address),
                     draw.texture_width, draw.texture_height,
@@ -14607,7 +19728,11 @@ skip_packet_diagnostic_log:
                     __android_log_print(
                         ANDROID_LOG_INFO, "LSX4-PS5",
                         "large draw=%zu target=0x%llx/%ux%u/f%02x/t%u "
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                        "%s=0x%llx/%ux%u/f%02x/t%u "
+#else
                         "texture=0x%llx/%ux%u/f%02x/t%u "
+#endif
                         "prim=%u es=%08x/%08x ps=%08x/%08x "
                         "count=%u candidate=%u relevant=%u",
                         ordinal,
@@ -14617,6 +19742,9 @@ skip_packet_diagnostic_log:
                         draw.render_target_height,
                         draw.render_target_format,
                         draw.render_target_tile_mode,
+#if defined(LSX4_PS5_DESKTOP_PATH)
+                        draw.texture_guesses_omitted ? "texture-raw-root-unresolved" : "texture",
+#endif
                         static_cast<unsigned long long>(
                             draw.texture_address),
                         draw.texture_width, draw.texture_height,
@@ -14711,11 +19839,7 @@ skip_packet_diagnostic_log:
         const bool has_game_maker_pass = std::ranges::any_of(
             diagnostic_draws,
             [](const AgcDiagnosticDraw& draw) {
-                const auto suffix =
-                    draw.sh_ps_program_lo & UINT32_C(0xfff);
-                return suffix == UINT32_C(0xf13) ||
-                    suffix == UINT32_C(0x311) ||
-                    suffix == UINT32_C(0x459);
+                return draw.cpu_shader_kind != Lsx4::Ps5Desktop::AgcCpuShaderKind::Unknown;
             });
 #ifdef __ANDROID__
         static std::atomic<bool> observed_game_maker_pass{};
@@ -15201,6 +20325,9 @@ skip_packet_diagnostic_log:
         }
         data_write_count += wrote;
         data_write_failures += !wrote;
+        TraceGpuLabel(write.standard_packet ? 3u : 4u, static_cast<std::uint32_t>(write.values.size()),
+                      write.destination_address,
+                      write.values.empty() ? 0u : write.values.front(), wrote ? 0u : 2u);
 #ifdef __ANDROID__
         static std::atomic<std::uint32_t> data_write_logs{};
         if (data_write_logs.fetch_add(
@@ -15221,7 +20348,7 @@ skip_packet_diagnostic_log:
 #endif
     }
     for (const auto& write : deferred_release_writes) {
-        const auto timestamp = static_cast<std::uint64_t>(
+        const auto timestamp = write.captured_timestamp ? *write.captured_timestamp : static_cast<std::uint64_t>(
             std::chrono::steady_clock::now()
                 .time_since_epoch()
                 .count());
@@ -15244,6 +20371,8 @@ skip_packet_diagnostic_log:
                          write.destination_address, timestamp));
         release_write_count += wrote;
         release_write_failures += !wrote;
+        TraceGpuLabel(write.standard_packet ? 1u : 2u, write.data_selection,
+                      write.destination_address, published_value, wrote ? 0u : 2u);
         if (managed_readback_batching && wrote) {
             {
                 const std::lock_guard sidecar_lock{
@@ -15266,17 +20395,35 @@ skip_packet_diagnostic_log:
                 wrote ? ANDROID_LOG_INFO : ANDROID_LOG_WARN,
                 "LSX4-PS5",
                 "release_mem deferred=1 standard=%d dst_sel=%u "
-                "dst=0x%llx data_sel=%u data=0x%llx wrote=%d",
+                "dst=0x%llx data_sel=%u data=0x%llx wrote=%d captured=%d value=0x%llx",
                 write.standard_packet ? 1 : 0,
                 write.destination_selection,
                 static_cast<unsigned long long>(
                     write.destination_address),
                 write.data_selection,
                 static_cast<unsigned long long>(write.data),
-                wrote ? 1 : 0);
+                wrote ? 1 : 0,
+                write.captured_timestamp.has_value() ? 1 : 0,
+                static_cast<unsigned long long>(published_value));
         }
 #endif
     }
+    if (!deferred_release_interrupts.empty()) {
+        PostGraphicsEqEvents(deferred_release_interrupts);
+    }
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    if (!async_submission_completion) {
+        if (!DrainGen5SubmissionCompletions()) {
+            result = OrbisError(UINT32_C(0x80020101));
+            submit_trace.Fail(__LINE__, offset);
+            return true;
+        }
+        PostGraphicsSubmissionComplete();
+    }
+#else
+    PostGraphicsSubmissionComplete();
+#endif
+    submit_trace.Complete(offset);
     {
         const std::lock_guard lock{g_runtime.mutex};
         for (const auto& [surface_target, surface] :
@@ -15350,6 +20497,18 @@ skip_packet_diagnostic_log:
                     surface;
             }
         }
+        if (native_queue) {
+            auto& state = g_runtime.agc_native_queues.Begin(queue);
+            state.context = cx_registers;
+            state.shader = sh_registers;
+            state.uconfig = uc_registers;
+            state.saved_context = saved_context;
+            state.index_base = index_buffer_address;
+            state.index_capacity = index_buffer_count;
+            state.index_type = index_size;
+            state.instances = instance_count;
+            state.indirect_dispatch_base = dispatch_indirect_args_base;
+        } else {
         g_runtime.agc_cx_registers = cx_registers;
         g_runtime.agc_sh_registers = sh_registers;
         g_runtime.agc_uc_registers = uc_registers;
@@ -15361,6 +20520,7 @@ skip_packet_diagnostic_log:
         g_runtime.agc_instance_count = instance_count;
         g_runtime.agc_dispatch_indirect_args_base =
             dispatch_indirect_args_base;
+        }
     }
     if (has_diagnostic_flip) {
         ObserveAgcFlip(
@@ -15448,10 +20608,29 @@ skip_packet_diagnostic_log:
             static_cast<unsigned long long>(submit_count),
             static_cast<unsigned long long>(total_us / 300u),
             static_cast<unsigned long long>(render_us / 300u));
+#if defined(LSX4_PS5_DESKTOP_PATH)
+
+
+        const std::lock_guard runtime_lock{g_runtime.mutex};
+        if (g_ps5_output_mappings.SparseExposureEnabled()) {
+            const auto stats = g_ps5_output_mappings.Stats();
+            __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GFX",
+                "sparse-host-exposure accesses=%llu gap_coalescences=%llu disabled_owners=%llu bound=128",
+                static_cast<unsigned long long>(stats.exposures),
+                static_cast<unsigned long long>(stats.gap_coalescences),
+                static_cast<unsigned long long>(stats.disabled_owners));
+        }
+#endif
     }
     if (log_draw_signature) {
         __android_log_print(
             ANDROID_LOG_INFO, "LSX4-PS5",
+#if defined(LSX4_PS5_DESKTOP_PATH)
+            omitted_texture_guesses_in_dcb
+                ? "draw signature-raw-root-texture=0x%llx submit=%llu dwords=%u draws=%zu "
+                  "flip=%d/%d mode=%u arg=0x%llx"
+                :
+#endif
             "draw signature=0x%llx submit=%llu dwords=%u draws=%zu "
             "flip=%d/%d mode=%u arg=0x%llx",
             static_cast<unsigned long long>(draw_signature),
@@ -15565,17 +20744,291 @@ skip_packet_diagnostic_log:
         __android_log_write(
             ANDROID_LOG_INFO, "LSX4-PS5", summary);
     }
+    if (native_queue) command_capture.Summary(
+        queue, dword_count, parsed_draw_count, opcode_counts, nop_register_counts);
 #endif
     result = 0;
     return true;
 }
+
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+using Ps5CommandJob = Lsx4::Ps5Desktop::Gen5CommandJob;
+using Ps5CommandWorker = Lsx4::Ps5Desktop::Gen5CommandWorker<Ps5CommandJob>;
+Ps5CommandWorker g_gen5_command_worker;
+Lsx4::Ps5Desktop::Gen5SuspendPoint g_gen5_suspend_point;
+
+bool Gen5CommandWorkerHasFollowingWork() {
+
+
+    const auto state = g_gen5_command_worker.Snapshot();
+    return state.running && !state.stopping && !state.poisoned && state.outstanding > 1;
+}
+
+bool DrainGen5CommandWorker() {
+    const bool commands = !g_gen5_command_worker.Snapshot().running || g_gen5_command_worker.Drain();
+    return DrainGen5SubmissionCompletions() && commands;
+}
+void ShutdownGen5CommandWorker() {
+
+
+    g_gen5_suspend_point.Stop();
+    g_gen5_command_worker.Stop();
+    g_gen5_submission_worker.Stop();
+    g_gen5_submission_worker_active.store(false, std::memory_order_release);
+}
+bool CompleteGen5SuspendPoint() {
+    GpuGuestMemoryContext gpu_memory;
+    return
+#if defined(LSX4_PS5_COALESCED_DCB_COMPLETIONS)
+        DrainGen5PendingDcbCompletions() &&
+#endif
+        DrainGen5SubmissionCompletions() &&
+        Lsx4::Ps5Desktop::CompleteVulkanGen5SuspendPoint(
+            &GpuGuestMemoryContext::Read, &GpuGuestMemoryContext::Write, &gpu_memory);
+}
+void ResetGen5SuspendGraphics() {
+    const std::lock_guard submit_lock{g_agc_submit_mutex};
+    const std::lock_guard lock{g_runtime.mutex};
+    g_runtime.agc_native_queues.SuspendGraphics();
+}
+bool ExecuteGen5SuspendPoint(Lsx4::Ps5Desktop::Gen5SuspendPoint::Owner& point) {
+    if (point) {
+        GpuGuestMemoryContext gpu_memory;
+        Ps5SubmissionRetirement retirement;
+        const auto captured = Lsx4::Ps5Desktop::CaptureVulkanGen5SubmissionRetirement(
+            &GpuGuestMemoryContext::Read, &GpuGuestMemoryContext::Write, &gpu_memory, retirement);
+        if (captured == Lsx4::Ps5Desktop::Gen5SubmissionCapture::Failed) {
+            __android_log_write(ANDROID_LOG_ERROR, "LSX4-PS5", "suspend-capture failed; no completion");
+            return false;
+        }
+        if (captured == Lsx4::Ps5Desktop::Gen5SubmissionCapture::Captured) {
+            ResetGen5SuspendGraphics();
+#if defined(LSX4_PS5_COALESCED_DCB_COMPLETIONS)
+            retirement.completion_events=g_gen5_dcb_completion_batch.Take();
+#endif
+            retirement.suspend_point = std::move(point);
+            if (QueueGen5SubmissionCompletion(retirement)) return true;
+
+
+            const bool previous = DrainGen5SubmissionCompletions();
+            const bool current = retirement.AwaitRetirement();
+#if defined(LSX4_PS5_COALESCED_DCB_COMPLETIONS)
+            if(previous && current)
+                for(std::size_t i=0;i<retirement.completion_events;++i)
+                    PostGraphicsSubmissionComplete();
+#endif
+            retirement.suspend_point.Finish(previous && current);
+            return previous && current;
+        }
+    }
+    const bool retired = !point || CompleteGen5SuspendPoint();
+    if (retired) ResetGen5SuspendGraphics();
+    return retired;
+}
+bool ExecuteGen5CommandJob(void*, Ps5CommandJob& job) {
+    Ps5ExecutionLease execution;
+    {
+        const std::lock_guard lock{g_runtime.mutex};
+        if (!g_runtime.initialized || g_runtime.shutdown_requested.load(std::memory_order_acquire))
+            return false;
+        execution.EnterLocked();
+    }
+    const Lsx4::Ps5Desktop::Gen5CommandJobScope owned{job};
+#if defined(LSX4_PS5_DESKTOP_PATH)
+
+
+    static thread_local const Lsx4::Ps5Desktop::ScopedPerformanceThreadRole performance_role{
+        static_cast<std::int32_t>(::gettid()), Lsx4::Ps5Desktop::PerformanceThreadRole::Command};
+#endif
+    static thread_local const bool named = [] {
+        pthread_setname_np(pthread_self(), "ps5-command"); return true;
+    }();
+    (void)named;
+    Lsx4::Translation::HleBridgeRequest request{};
+    std::uint64_t result{};
+    bool ok{};
+    try {
+        if (job.kind == Ps5CommandJob::Kind::SuspendGraphics) {
+            ok = ExecuteGen5SuspendPoint(job.suspend_point);
+            const bool synchronously_retired = ok && bool(job.suspend_point);
+            job.suspend_point.Finish(ok);
+            if (synchronously_retired) {
+                static std::atomic<std::uint64_t> retired{};
+                const auto n = ++retired;
+                if (n == 1 || n % 1024u == 0)
+                    __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5",
+                        "suspend-point gpu-retired=%llu previous-point-handshake=1",
+                        static_cast<unsigned long long>(n));
+            }
+        } else {
+            ok = TryAgcDriverSubmitDcb(request, result, job.queue) && result == 0;
+        }
+    }
+    catch (const std::exception& error) {
+        __android_log_print(ANDROID_LOG_ERROR, "LSX4-PS5",
+            "command-worker exception=%s", error.what());
+        ok = false;
+    }
+    catch (...) {
+        __android_log_write(ANDROID_LOG_ERROR, "LSX4-PS5", "command-worker unknown exception");
+        ok = false;
+    }
+    if (!ok) {
+
+
+        try { FlushDeferredGen5Colors(); } catch (...) {}
+        g_runtime.shutdown_requested.store(true, std::memory_order_release);
+        ClearRuntimePauseForShutdown();
+        SetRuntimeStatus("PS5 command worker failed; completion was not fabricated");
+        __android_log_print(ANDROID_LOG_ERROR, "LSX4-PS5",
+            "command-worker failed; session stopped kind=%u queue=%u result=0x%llx",
+            static_cast<unsigned>(job.kind), job.queue, static_cast<unsigned long long>(result));
+    }
+    return ok;
+}
+
+bool TryAgcDriverQueueDcb(
+    const Lsx4::Translation::HleBridgeRequest& request,
+    std::uint64_t& result, const std::uint32_t queue = 0) {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    const std::lock_guard admission{g_gen5_command_admission_mutex};
+    const bool selected = UseFullGen5Graphics() &&
+        Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled("diag-ps5-command-worker-scoped");
+    if (selected) {
+        if (!Lsx4::Ps5Desktop::NativeAgcQueues::Valid(queue)) {
+            result = OrbisError(UINT32_C(0x80020003)); return true;
+        }
+        const auto packet = request.integer_arguments[0];
+        std::uint64_t address{};
+        std::uint32_t count{};
+        if (!packet || !TryReadGuestValue(packet, address) ||
+                !TryReadGuestValue(packet + 8, count) || !address || !count ||
+                count > 16u * 1024u * 1024u) {
+            result = OrbisError(UINT32_C(0x80020003)); return true;
+        }
+
+
+        if (count <= (16u << 20) / sizeof(std::uint32_t)) {
+            Ps5CommandJob job;
+            bool allocated = true;
+            try { job.words.resize(count); } catch (...) { allocated = false; }
+            if (allocated) {
+                job.address = address; job.queue = queue;
+                {
+
+
+                    const std::lock_guard lock{g_runtime.mutex};
+                    if (g_runtime.shutdown_requested.load(std::memory_order_acquire) ||
+                            !HasLocalGuestAccessLocked(address, job.Bytes(), LSX4_PS5_GUEST_READ)) {
+                        result = OrbisError(UINT32_C(0x80020101)); return true;
+                    }
+                    job.admission_generation = g_runtime.mappings.Generation();
+                    std::memcpy(job.words.data(), reinterpret_cast<const void*>(address), job.Bytes());
+                }
+                if (g_gen5_command_worker.Start(&ExecuteGen5CommandJob, nullptr)) {
+                    const auto bytes = job.Bytes();
+                    const auto admitted = g_gen5_command_worker.Submit(std::move(job), bytes);
+                    if (admitted == Ps5CommandWorker::Admission::Accepted) {
+                        result = 0;
+                        static std::atomic<std::uint64_t> accepted{};
+                        const auto n = ++accepted;
+                        if (n == 1 || n % 1024u == 0) {
+                            const auto s = g_gen5_command_worker.Snapshot();
+                            __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5",
+                                "command-worker accepted=%llu retired=%llu pending=%zu bytes=%zu failed=%llu cancelled=%llu",
+                                static_cast<unsigned long long>(s.accepted), static_cast<unsigned long long>(s.retired),
+                                s.outstanding, s.bytes, static_cast<unsigned long long>(s.failed),
+                                static_cast<unsigned long long>(s.cancelled));
+                        }
+                        return true;
+                    }
+                    result = OrbisError(UINT32_C(0x80020101)); return true;
+                }
+            }
+        }
+    }
+
+    if (!DrainGen5CommandWorker() || g_runtime.shutdown_requested.load(std::memory_order_acquire)) {
+        result = OrbisError(UINT32_C(0x80020101)); return true;
+    }
+#endif
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    struct DirectSubmitScope {
+        bool previous = g_gen5_direct_submit;
+        DirectSubmitScope() { g_gen5_direct_submit = true; }
+        ~DirectSubmitScope() { g_gen5_direct_submit = previous; }
+    } direct_scope;
+#endif
+    return TryAgcDriverSubmitDcb(request, result, queue);
+}
+
+
+
+bool QueueGen5SuspendPoint(std::uint64_t& result) {
+    if (!UseFullGen5Graphics() || !Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+            "diag-ps5-command-worker-scoped")) return false;
+    Ps5CommandJob job;
+    job.kind = Ps5CommandJob::Kind::SuspendGraphics;
+    {
+        const std::lock_guard lock{g_runtime.mutex};
+        if (!g_runtime.initialized || g_runtime.shutdown_requested.load(std::memory_order_acquire)) {
+            result = OrbisError(UINT32_C(0x80020101)); return true;
+        }
+        job.admission_generation = g_runtime.mappings.Generation();
+    }
+    if (!g_gen5_command_worker.Start(&ExecuteGen5CommandJob, nullptr)) return false;
+    if (Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled("diag-ps5-reference-combat-flow-scoped") &&
+            !g_gen5_suspend_point.Acquire(job.suspend_point)) {
+        result = OrbisError(UINT32_C(0x80020101)); return true;
+    }
+    const auto admitted = g_gen5_command_worker.Submit(std::move(job), sizeof(Ps5CommandJob));
+    result = admitted == Ps5CommandWorker::Admission::Accepted
+        ? 0 : OrbisError(UINT32_C(0x80020101));
+    return true;
+}
+#endif
 
 bool TryAgcDriverSubmitAcb(
     const Lsx4::Translation::HleBridgeRequest& request,
     std::uint64_t& result) {
     auto submit = request;
     submit.integer_arguments[0] = request.integer_arguments[1];
-    return TryAgcDriverSubmitDcb(submit, result);
+
+    if (UseFullGen5Graphics() &&
+        (request.integer_arguments[0] < 0x20 ||
+         request.integer_arguments[0] >= 0x58)) {
+        result = OrbisError(UINT32_C(0x80020003));
+        return true;
+    }
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    return TryAgcDriverQueueDcb(submit, result,
+#else
+    return TryAgcDriverSubmitDcb(submit, result,
+#endif
+        UseFullGen5Graphics() ? static_cast<std::uint32_t>(request.integer_arguments[0]) : 0);
+}
+
+bool TryAgcSuspendPoint(std::uint64_t& result) {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    const std::lock_guard admission{g_gen5_command_admission_mutex};
+    if (QueueGen5SuspendPoint(result)) return true;
+    if (!DrainGen5CommandWorker() || g_runtime.shutdown_requested.load(std::memory_order_acquire)) {
+        result = OrbisError(UINT32_C(0x80020101)); return true;
+    }
+#endif
+    if (UseFullGen5Graphics()) {
+
+
+        const std::lock_guard submit_lock{g_agc_submit_mutex};
+        const std::lock_guard lock{g_runtime.mutex};
+        g_runtime.agc_native_queues.SuspendGraphics();
+#ifdef __ANDROID__
+        __android_log_write(ANDROID_LOG_INFO, "LSX4-PS5",
+            "native-agc suspend-point graphics-reset-pending=1");
+#endif
+    }
+    result = 0;
+    return true;
 }
 
 #ifdef __ANDROID__
@@ -15685,6 +21138,9 @@ bool TryAllocateLibcHeap(
         });
     g_runtime.next_libc_heap_hint =
         mapping_base + mapped_size_u64;
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    Ps5TrackFreshPrivateOutputRegionLocked(mapping_base, mapped_size_u64, 3u);
+#endif
 #ifdef __ANDROID__
     if (mapping_base < Ps5LibcHeapHint + UINT64_C(0x100000)) {
         __android_log_print(
@@ -15758,6 +21214,9 @@ void FreeLibcHeap(
                 static_cast<unsigned long long>(free_returns[2]),
                 static_cast<unsigned long long>(free_returns[3]));
         }
+#endif
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+        if (!Ps5OutputBeforeMutationLocked(mapping_base, removed.mapped_size)) return;
 #endif
         (void)g_runtime.mappings.EraseExact(
             mapping_base, removed.mapped_size, true);
@@ -15867,9 +21326,415 @@ bool TryResolveTlsAddress(
 }
 
 std::uint64_t CurrentGuestPthreadHandle() {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+
+
+
+    struct CachedPthread { std::uint64_t handle{}, generation{}, pthread{}; };
+    thread_local CachedPthread cached;
+    const bool claude_cache = Lsx4::Ps5Desktop::Ps5ClaudeHotPathSelected();
+    const auto generation = g_hle_binding_generation.load(std::memory_order_acquire);
+    if (claude_cache && g_current_guest_thread_handle != 0 &&
+            cached.handle == g_current_guest_thread_handle && cached.generation == generation)
+        return cached.pthread;
+#endif
     const std::lock_guard lock{g_runtime.mutex};
     const auto* const thread = CurrentGuestThreadLocked();
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    if (claude_cache && thread != nullptr && g_current_guest_thread_handle != 0 &&
+            thread->handle == g_current_guest_thread_handle)
+        cached = {thread->handle, generation, thread->pthread_handle};
+#endif
     return thread != nullptr ? thread->pthread_handle : 0;
+}
+
+
+
+
+
+
+
+
+std::array<std::atomic<std::uint64_t>, 64> g_guest_exception_handlers{};
+std::mutex g_guest_exception_mutex;
+std::unordered_map<std::uint64_t, std::uint64_t> g_guest_pending_exceptions;
+std::atomic<std::uint32_t> g_guest_pending_exception_threads{};
+thread_local bool g_guest_exception_delivering{};
+
+
+
+
+thread_local int g_guest_run_depth{};
+struct GuestRunDepthScope {
+    GuestRunDepthScope() noexcept { ++g_guest_run_depth; }
+    ~GuestRunDepthScope() { --g_guest_run_depth; }
+    GuestRunDepthScope(const GuestRunDepthScope&) = delete;
+    GuestRunDepthScope& operator=(const GuestRunDepthScope&) = delete;
+};
+
+void DeliverPendingGuestExceptions(const Lsx4::Translation::HleBridgeRequest& request) {
+    if (g_guest_pending_exception_threads.load(std::memory_order_acquire) == 0 ||
+        g_guest_exception_delivering || request.guest_stack == 0 ||
+        g_guest_run_depth > 1) {
+        return;
+    }
+    std::uint64_t pthread_handle{};
+    std::uint64_t fs_base{};
+    {
+        const std::lock_guard lock{g_runtime.mutex};
+        const auto* const thread = CurrentGuestThreadLocked();
+        if (thread == nullptr) {
+            return;
+        }
+        pthread_handle = thread->pthread_handle;
+        fs_base = thread->fs_base;
+    }
+    std::uint64_t pending{};
+    {
+        const std::lock_guard lock{g_guest_exception_mutex};
+        const auto found = g_guest_pending_exceptions.find(pthread_handle);
+        if (found == g_guest_pending_exceptions.end()) {
+            return;
+        }
+        pending = found->second;
+        g_guest_pending_exceptions.erase(found);
+        g_guest_pending_exception_threads.fetch_sub(1, std::memory_order_acq_rel);
+    }
+    std::array<std::uint64_t, 16> gpr{};
+    std::uint64_t rflags{0x202};
+    (void)Lsx4::Translation::SnapshotActiveGuestRegisters(gpr, rflags);
+    std::uint64_t return_address{};
+    (void)TryReadGuestValue(request.guest_stack, return_address);
+    constexpr std::uint64_t ContextBytes = 0x800;
+    const auto context = (request.guest_stack - 0x400 - ContextBytes) & ~UINT64_C(0x3f);
+    std::array<std::uint8_t, ContextBytes> bytes{};
+    const auto put = [&](const std::size_t offset, const std::uint64_t value) {
+        std::memcpy(bytes.data() + 0x40 + offset, &value, sizeof(value));
+    };
+    put(0x08, request.integer_arguments[0]);
+    put(0x10, request.integer_arguments[1]);
+    put(0x18, request.integer_arguments[2]);
+    put(0x20, request.integer_arguments[3]);
+    put(0x28, request.integer_arguments[4]);
+    put(0x30, request.integer_arguments[5]);
+    put(0x38, gpr[0]);
+    put(0x40, gpr[3]);
+    put(0x48, gpr[5]);
+    put(0x50, gpr[10]);
+    put(0x58, gpr[11]);
+    put(0x60, gpr[12]);
+    put(0x68, gpr[13]);
+    put(0x70, gpr[14]);
+    put(0x78, gpr[15]);
+    put(0xa0, return_address);
+    put(0xb0, rflags);
+    put(0xb8, request.guest_stack);
+    if (!TryWriteGuestBytes(context, bytes.data(), bytes.size())) {
+        return;
+    }
+    g_guest_exception_delivering = true;
+    for (std::uint64_t signal = 0; signal < g_guest_exception_handlers.size(); ++signal) {
+        if ((pending & (UINT64_C(1) << signal)) == 0) {
+            continue;
+        }
+        const auto handler = g_guest_exception_handlers[signal].load(std::memory_order_acquire);
+        if (handler == 0) {
+            continue;
+        }
+        Lsx4::Translation::EntryRequest entry{};
+        entry.arguments[0] = signal;
+        entry.arguments[1] = context;
+        entry.argument_count = 2;
+        entry.thread_segment_origin = fs_base;
+        entry.permit_return_sentinel = true;
+        static std::atomic<std::uint32_t> delivery_logs{};
+        const bool log = delivery_logs.fetch_add(1, std::memory_order_relaxed) < 16u;
+        try {
+            const GuestRunDepthScope depth_scope;
+            (void)ExecutePs5NestedGuest(handler, entry);
+        } catch (const std::exception& error) {
+#ifdef __ANDROID__
+            __android_log_print(ANDROID_LOG_WARN, "LSX4-PS5", "guest exception handler failed signal=%llu: %s",
+                static_cast<unsigned long long>(signal), error.what());
+#endif
+            continue;
+        }
+#ifdef __ANDROID__
+        if (log) {
+            __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5",
+                "guest exception delivered signal=%llu handler=0x%llx thread=0x%llx rsp=0x%llx rip=0x%llx",
+                static_cast<unsigned long long>(signal), static_cast<unsigned long long>(handler),
+                static_cast<unsigned long long>(pthread_handle),
+                static_cast<unsigned long long>(request.guest_stack),
+                static_cast<unsigned long long>(return_address));
+        }
+#else
+        (void)log;
+#endif
+    }
+    g_guest_exception_delivering = false;
+}
+
+
+
+
+
+struct GuestUmtxBucket {
+    std::mutex mutex;
+    std::condition_variable wake;
+    std::uint64_t generation{};
+};
+std::array<GuestUmtxBucket, 64> g_guest_umtx_buckets;
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+Lsx4::Ps5Desktop::Ps5AddressWaitQueue g_ps5_address_wait_queue;
+bool Ps5AddressWaitQueueSelected() {
+    if (!g_ps5_marker_title_ready.load(std::memory_order_acquire)) return false;
+    static const bool selected = Ps5ReferenceFlowTitle() &&
+        Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled("diag-ps5-address-wait-queue-scoped");
+    return selected;
+}
+
+
+
+
+
+void WritePs5WaitObservation(const char* record, const int length) {
+    if (length <= 0 || length >= 768) return;
+    const int saved_errno = errno;
+    static const int file = [] {
+        char name[256];
+        const auto stamp = std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+        const int n = std::snprintf(name, sizeof(name),
+            "/data/user/0/app.lsx4.android/files/lsx4-home/diag-ps5-wait-exit-%d-%lld.txt",
+            getpid(), static_cast<long long>(stamp));
+        return n > 0 && n < sizeof(name) ?
+            ::open(name, O_WRONLY | O_CREAT | O_EXCL | O_APPEND | O_CLOEXEC | O_NOFOLLOW, 0600) : -1;
+    }();
+    if (file >= 0) (void)::write(file, record, static_cast<std::size_t>(length));
+    errno = saved_errno;
+}
+#endif
+
+GuestUmtxBucket& GuestUmtxBucketFor(const std::uint64_t address) {
+    return g_guest_umtx_buckets[(address >> 3) * UINT64_C(0x9e3779b97f4a7c15) >> 58];
+}
+
+bool GuestExceptionPendingForCurrentThread() {
+    if (g_guest_pending_exception_threads.load(std::memory_order_acquire) == 0) {
+        return false;
+    }
+    std::uint64_t pthread_handle{};
+    {
+        const std::lock_guard lock{g_runtime.mutex};
+        const auto* const thread = CurrentGuestThreadLocked();
+        if (thread == nullptr) {
+            return false;
+        }
+        pthread_handle = thread->pthread_handle;
+    }
+    const std::lock_guard lock{g_guest_exception_mutex};
+    return g_guest_pending_exceptions.contains(pthread_handle);
+}
+
+void WakeGuestUmtx(const std::uint64_t address, const std::uint64_t limit = UINT64_MAX) {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    if (Ps5AddressWaitQueueSelected()) {
+        const auto selected = g_ps5_address_wait_queue.Wake(address, limit);
+        auto& diagnostic = Lsx4::Ps5Desktop::g_ps5_stage_accounting;
+        thread_local unsigned wake_observations{};
+        if (wake_observations < 16u && diagnostic.eligible.load(std::memory_order_relaxed) &&
+                diagnostic.accounting.MayBegin()) {
+            ++wake_observations;
+            static std::atomic<unsigned> emitted{};
+            const auto number = emitted.fetch_add(1u, std::memory_order_relaxed);
+            if (number < 1024u) {
+                char record[768];
+                const auto stamp = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    std::chrono::steady_clock::now().time_since_epoch()).count();
+                const auto n = std::snprintf(record, sizeof(record),
+                    "wake n=%u mono-ns=%lld tid=%ld guest-thread=%llu address=0x%llx limit=%llu selected=%llu observer-only=1\n",
+                    number, static_cast<long long>(stamp), static_cast<long>(syscall(SYS_gettid)),
+                    (unsigned long long)g_current_guest_thread_handle, (unsigned long long)address,
+                    (unsigned long long)limit, (unsigned long long)selected);
+                WritePs5WaitObservation(record, n);
+            }
+        }
+        static std::atomic<std::uint64_t> calls{};
+        const auto n = calls.fetch_add(1u, std::memory_order_relaxed) + 1u;
+        if (n <= 4u || (n & (n - 1u)) == 0u) {
+            const auto c = g_ps5_address_wait_queue.Snapshot();
+            __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5",
+                "address-wait calls=%llu selected=%llu same-address=%llu collision-waiters=%llu requested-one=%llu requested-zero=%llu active=%llu",
+                (unsigned long long)c.calls, (unsigned long long)c.selected,
+                (unsigned long long)c.same_address, (unsigned long long)c.other_address,
+                (unsigned long long)c.requested_one, (unsigned long long)c.requested_zero,
+                (unsigned long long)c.active);
+        }
+        return;
+    }
+#else
+    (void)limit;
+#endif
+    auto& bucket = GuestUmtxBucketFor(address);
+    {
+        const std::lock_guard lock{bucket.mutex};
+        ++bucket.generation;
+    }
+    bucket.wake.notify_all();
+}
+
+void WakeAllGuestUmtx() {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    if (Ps5AddressWaitQueueSelected()) { g_ps5_address_wait_queue.WakeAll(); return; }
+#endif
+    for (auto& bucket : g_guest_umtx_buckets) {
+        {
+            const std::lock_guard lock{bucket.mutex};
+            ++bucket.generation;
+        }
+        bucket.wake.notify_all();
+    }
+}
+
+
+int WaitGuestUmtx(const std::uint64_t address, const std::uint64_t expected, const bool word32,
+                  const std::uint64_t timeout_size, const std::uint64_t timeout_address) {
+    const auto width = word32 ? sizeof(std::uint32_t) : sizeof(std::uint64_t);
+    {
+        const std::lock_guard lock{g_runtime.mutex};
+        if (address == 0 || !HasAccessLocked(address, width, LSX4_PS5_GUEST_READ)) {
+            return 14;
+        }
+    }
+    const auto load = [&] {
+        if (word32) {
+            return static_cast<std::uint64_t>(
+                reinterpret_cast<const std::atomic<std::uint32_t>*>(address)->load(std::memory_order_acquire));
+        }
+        return reinterpret_cast<const std::atomic<std::uint64_t>*>(address)->load(std::memory_order_acquire);
+    };
+    const auto compare = word32 ? (expected & 0xffffffffu) : expected;
+    const auto now = std::chrono::steady_clock::now();
+    auto deadline = std::chrono::steady_clock::time_point::max();
+    if (timeout_address != 0) {
+        std::array<std::int64_t, 2> spec{};
+        std::uint32_t flags{};
+        std::uint32_t clock_id{};
+        if (!TryReadGuestValue(timeout_address, spec[0]) || !TryReadGuestValue(timeout_address + 8, spec[1])) {
+            return 14;
+        }
+        if (timeout_size > 16) {
+            (void)TryReadGuestValue(timeout_address + 16, flags);
+            (void)TryReadGuestValue(timeout_address + 20, clock_id);
+        }
+        auto relative = std::chrono::seconds(spec[0]) + std::chrono::nanoseconds(spec[1]);
+        if ((flags & 1u) != 0) {
+            timespec current{};
+            ::clock_gettime(clock_id == 0 ? CLOCK_REALTIME : CLOCK_MONOTONIC, &current);
+            relative -= std::chrono::seconds(current.tv_sec) + std::chrono::nanoseconds(current.tv_nsec);
+        }
+        if (relative <= std::chrono::nanoseconds::zero()) {
+            return load() == compare ? 60 : 0;
+        }
+        deadline = now + std::chrono::duration_cast<std::chrono::steady_clock::duration>(relative);
+    }
+    const auto slice_end = now + std::chrono::milliseconds(20);
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    if (Ps5AddressWaitQueueSelected()) {
+        using Queue = Lsx4::Ps5Desktop::Ps5AddressWaitQueue;
+        thread_local unsigned observed_long_waits{};
+        auto& diagnostic = Lsx4::Ps5Desktop::g_ps5_stage_accounting;
+        const bool observe = observed_long_waits < 8u &&
+            diagnostic.eligible.load(std::memory_order_relaxed) &&
+            diagnostic.accounting.MayBegin();
+        Queue::Observation observation;
+        const auto expired = g_ps5_address_wait_queue.Wait(address, g_current_guest_thread_handle,
+            compare, deadline, slice_end, load, [] {
+                return GuestExceptionPendingForCurrentThread() ||
+                    g_runtime.shutdown_requested.load(std::memory_order_acquire);
+            }, observe ? &observation : nullptr);
+        if (observe) {
+            const auto elapsed = std::chrono::steady_clock::now() - now;
+            if (elapsed >= std::chrono::milliseconds(5)) {
+                ++observed_long_waits;
+                static std::atomic<unsigned> emitted{};
+                const auto number = emitted.fetch_add(1u, std::memory_order_relaxed);
+                if (number < 1024u) {
+                    const auto timeout_ns = deadline == Queue::Clock::time_point::max() ? -1 :
+                        std::chrono::duration_cast<std::chrono::nanoseconds>(deadline - now).count();
+                    __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-WAIT",
+                        "umtx n=%u tid=%ld guest-thread=%llu address=0x%llx word32=%d expected=0x%llx "
+                        "timeout-size=%llu timeout-address=0x%llx deadline-ns=%lld elapsed-ns=%lld "
+                        "exit=%u last-load=0x%llx parks=%u observer-only=1",
+                        number, static_cast<long>(syscall(SYS_gettid)),
+                        (unsigned long long)g_current_guest_thread_handle,
+                        (unsigned long long)address, word32 ? 1 : 0, (unsigned long long)compare,
+                        (unsigned long long)timeout_size, (unsigned long long)timeout_address,
+                        (long long)timeout_ns,
+                        (long long)std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count(),
+                        static_cast<unsigned>(observation.reason),
+                        (unsigned long long)observation.last_value, observation.parks);
+                    char record[768];
+                    const auto stamp = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                        std::chrono::steady_clock::now().time_since_epoch()).count();
+                    const auto n = std::snprintf(record, sizeof(record),
+                        "wait n=%u mono-ns=%lld tid=%ld guest-thread=%llu address=0x%llx word32=%d expected=0x%llx "
+                        "deadline-ns=%lld elapsed-ns=%lld exit=%u last-original-load=0x%llx parks=%u notified=%u observer-only=1\n",
+                        number, static_cast<long long>(stamp), static_cast<long>(syscall(SYS_gettid)),
+                        (unsigned long long)g_current_guest_thread_handle, (unsigned long long)address,
+                        word32 ? 1 : 0, (unsigned long long)compare, static_cast<long long>(timeout_ns),
+                        (long long)std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count(),
+                        static_cast<unsigned>(observation.reason), (unsigned long long)observation.last_value,
+                        observation.parks, observation.notified ? 1u : 0u);
+                    WritePs5WaitObservation(record, n);
+                }
+            }
+        }
+        return expired ? 60 : 0;
+    }
+#endif
+    auto& bucket = GuestUmtxBucketFor(address);
+    std::unique_lock lock{bucket.mutex};
+    const auto generation = bucket.generation;
+    while (load() == compare && bucket.generation == generation) {
+        if (std::chrono::steady_clock::now() >= deadline) {
+            return 60;
+        }
+        if (GuestExceptionPendingForCurrentThread()) {
+            return 0;
+        }
+        const auto until = std::min({deadline, slice_end, std::chrono::steady_clock::now() + std::chrono::milliseconds(2)});
+        bucket.wake.wait_until(lock, until);
+        if (std::chrono::steady_clock::now() >= slice_end) {
+            break;
+        }
+    }
+    return 0;
+}
+
+
+
+
+thread_local const Lsx4::Translation::HleBridgeRequest* g_current_hle_request{};
+
+void DeliverPendingGuestExceptionsWhileBlocked() {
+    if (g_guest_pending_exception_threads.load(std::memory_order_acquire) == 0 ||
+        g_current_hle_request == nullptr || g_guest_exception_delivering ||
+        !GuestExceptionPendingForCurrentThread()) {
+        return;
+    }
+    DeliverPendingGuestExceptions(*g_current_hle_request);
+}
+
+template <typename Lock>
+void DeliverGuestExceptionsUnlocked(Lock& lock) {
+    if (g_guest_pending_exception_threads.load(std::memory_order_acquire) == 0) {
+        return;
+    }
+    lock.unlock();
+    DeliverPendingGuestExceptionsWhileBlocked();
+    lock.lock();
 }
 
 std::uint64_t GuestPthreadHandleForRuntimeThread(
@@ -15973,7 +21838,11 @@ bool TryGuestPthreadAttributeOperation(
             return true;
         }
         const std::lock_guard lock{g_runtime.mutex};
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+        if (!HasLocalGuestAccessLocked(
+#else
         if (!HasAccessLocked(
+#endif
                 attribute_address, sizeof(std::uint64_t),
                 LSX4_PS5_GUEST_WRITE)) {
             result = OrbisError(MemoryFault);
@@ -16012,7 +21881,11 @@ bool TryGuestPthreadAttributeOperation(
             g_runtime.guest_pthread_attributes.erase(resolved);
         }
         const std::uint64_t zero{};
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+        if (HasLocalGuestAccessLocked(
+#else
         if (HasAccessLocked(
+#endif
                 attribute_address, sizeof(zero),
                 LSX4_PS5_GUEST_WRITE)) {
             std::memcpy(
@@ -16081,7 +21954,11 @@ bool TryGuestPthreadAttributeOperation(
             GuestPthreadAttributeForAddressLocked(attribute_address);
         if (symbol == "JaRMy+QcpeU" ||
             symbol == "VUT1ZSrHT0I") {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+            if (!HasLocalGuestAccessLocked(
+#else
             if (!HasAccessLocked(
+#endif
                     output_address, sizeof(state.detach_state),
                     LSX4_PS5_GUEST_WRITE)) {
                 result = OrbisError(MemoryFault);
@@ -16096,7 +21973,11 @@ bool TryGuestPthreadAttributeOperation(
         }
         if (symbol == "FXPWHNk8Of0" ||
             symbol == "qlk9pSLsUmM") {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+            if (!HasLocalGuestAccessLocked(
+#else
             if (!HasAccessLocked(
+#endif
                     output_address, sizeof(state.sched_priority),
                     LSX4_PS5_GUEST_WRITE)) {
                 result = OrbisError(MemoryFault);
@@ -16228,7 +22109,11 @@ bool TryGuestPthreadAttributeOperation(
         std::int32_t priority{};
         const std::lock_guard lock{g_runtime.mutex};
         if (parameter_address == 0 ||
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+            !HasLocalGuestAccessLocked(
+#else
             !HasAccessLocked(
+#endif
                 parameter_address, sizeof(priority),
                 LSX4_PS5_GUEST_READ)) {
             result = OrbisError(MemoryFault);
@@ -16261,21 +22146,91 @@ std::shared_ptr<GuestMutex> FindOrCreateGuestMutex(
     if (address == 0) {
         return {};
     }
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    thread_local Lsx4::Ps5Desktop::Gen5ObjectLookupCache<GuestMutex> lookup_cache;
+    const bool cached_lookup = g_ps5_mutex_lookup_cache_selected.load(std::memory_order_acquire) &&
+        !g_runtime.shutdown_requested.load(std::memory_order_acquire);
+    if (cached_lookup) {
+
+
+        const auto fresh_handle = [](std::uint64_t at, std::uint64_t& value) noexcept {
+            static_assert(std::atomic_ref<std::uint64_t>::is_always_lock_free);
+            if ((at & (std::atomic_ref<std::uint64_t>::required_alignment - 1u)) ||
+                    !GuestCopyLeaseEnabled()) return false;
+            GuestMappingRegistry::BeginCopy();
+            const bool admitted = HasFastCachedAccess(at, sizeof(value), LSX4_PS5_GUEST_READ);
+            if (admitted) value = std::atomic_ref<std::uint64_t>(
+                *reinterpret_cast<std::uint64_t*>(at)).load(std::memory_order_acquire);
+            GuestMappingRegistry::EndCopy();
+            return admitted;
+        };
+        thread_local std::uint64_t requests{}, hits{};
+        ++requests;
+        auto ready = lookup_cache.Find(address, g_ps5_mutex_lookup_epoch, fresh_handle);
+        hits += ready ? 1u : 0u;
+        if (requests == 4096u || (requests & 65535u) == 0u)
+            __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5",
+                "mutex-lookup-cache thread-requests=%llu hits=%llu fresh-atomic-slot=1 registry-epoch=1",
+                (unsigned long long)requests, (unsigned long long)hits);
+        if (ready) return ready;
+    }
+#endif
+#if defined(__ANDROID__) && defined(LSX4_PS5_LOCK_STAGE_DIAGNOSTIC)
+    Lsx4::Ps5Desktop::Ps5StageScope metadata_admission{Lsx4::Ps5Desktop::Ps5StageKey::RuntimeMetadataAdmission};
+#endif
     const std::lock_guard lock{g_runtime.mutex};
+#if defined(__ANDROID__) && defined(LSX4_PS5_LOCK_STAGE_DIAGNOSTIC)
+    (void)metadata_admission.Finish();
+#endif
     std::uint64_t pointed_address{};
-    if (GuestReadU64Locked(address, pointed_address)) {
+    const bool readable = GuestReadU64Locked(address, pointed_address);
+    if (readable) {
         if (const auto pointed =
                 g_runtime.guest_mutexes.find(pointed_address);
             pointed != g_runtime.guest_mutexes.end()) {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+            if (cached_lookup) lookup_cache.Remember(address, pointed_address,
+                g_ps5_mutex_lookup_epoch.Read(), pointed->second);
+#endif
             return pointed->second;
         }
     }
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+
+
+    if (const auto found = g_runtime.guest_mutexes.find(address);
+            found != g_runtime.guest_mutexes.end() && found->second) {
+        if (cached_lookup && readable) lookup_cache.Remember(address, pointed_address,
+            g_ps5_mutex_lookup_epoch.Read(), found->second);
+        return found->second;
+    }
+    {
+        const Lsx4::Ps5Desktop::Gen5ObjectLookupEpoch::Mutation mutation{g_ps5_mutex_lookup_epoch};
+        auto& mutex = g_runtime.guest_mutexes[address];
+        if (!mutex) mutex = std::make_shared<GuestMutex>();
+    }
+    const auto mutex = g_runtime.guest_mutexes.find(address)->second;
+    if (cached_lookup && readable) lookup_cache.Remember(address, pointed_address,
+        g_ps5_mutex_lookup_epoch.Read(), mutex);
+    return mutex;
+#else
     auto& mutex = g_runtime.guest_mutexes[address];
     if (mutex == nullptr) {
         mutex = std::make_shared<GuestMutex>();
     }
     return mutex;
+#endif
 }
+
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+void PublishPs5GuestMutexHandleLocked(std::uint64_t address, std::uint64_t value) noexcept {
+
+
+    if (!(address & (std::atomic_ref<std::uint64_t>::required_alignment - 1u)))
+        std::atomic_ref<std::uint64_t>(*reinterpret_cast<std::uint64_t*>(address)).store(value, std::memory_order_release);
+    else std::memcpy(reinterpret_cast<void*>(address), &value, sizeof(value));
+}
+#endif
 
 bool TryInitializeGuestMutex(
     const std::uint64_t address, std::uint64_t& result) {
@@ -16286,27 +22241,42 @@ bool TryInitializeGuestMutex(
         return true;
     }
     const std::lock_guard lock{g_runtime.mutex};
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    if (!HasLocalGuestAccessLocked(
+#else
     if (!HasAccessLocked(
+#endif
             address, sizeof(std::uint64_t),
             LSX4_PS5_GUEST_WRITE)) {
         result = OrbisError(MemoryFault);
         return true;
     }
     if (!EnsureHleDataLocked() ||
-        g_runtime.next_mutex_object_offset >
-            Ps5HleDataSize - Ps5MutexObjectSize) {
+        (g_runtime.free_mutex_objects.empty() &&
+         g_runtime.next_mutex_object_offset >
+             Ps5HleDataSize - Ps5MutexObjectSize)) {
         result = OrbisError(InvalidArgument);
         return true;
     }
-    auto* const object =
-        g_runtime.hle_data + g_runtime.next_mutex_object_offset;
+    std::uint8_t* object{};
+    if (!g_runtime.free_mutex_objects.empty()) {
+        object = reinterpret_cast<std::uint8_t*>(g_runtime.free_mutex_objects.back());
+        g_runtime.free_mutex_objects.pop_back();
+    } else {
+        object = g_runtime.hle_data + g_runtime.next_mutex_object_offset;
+        g_runtime.next_mutex_object_offset += Ps5MutexObjectSize;
+    }
     const auto object_address =
         reinterpret_cast<std::uint64_t>(object);
-    g_runtime.next_mutex_object_offset += Ps5MutexObjectSize;
     std::fill_n(object, Ps5MutexObjectSize, std::uint8_t{});
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    const Lsx4::Ps5Desktop::Gen5ObjectLookupEpoch::Mutation mutation{g_ps5_mutex_lookup_epoch};
+    PublishPs5GuestMutexHandleLocked(address, object_address);
+#else
     std::memcpy(
         reinterpret_cast<void*>(address),
         &object_address, sizeof(object_address));
+#endif
     auto mutex = std::make_shared<GuestMutex>();
     g_runtime.guest_mutexes[address] = mutex;
     g_runtime.guest_mutexes[object_address] = std::move(mutex);
@@ -16333,15 +22303,32 @@ bool TryGuestMutexOperation(
         const std::lock_guard lock{g_runtime.mutex};
         std::uint64_t pointed_address{};
         (void)GuestReadU64Locked(address, pointed_address);
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+        const Lsx4::Ps5Desktop::Gen5ObjectLookupEpoch::Mutation mutation{g_ps5_mutex_lookup_epoch};
+#endif
         g_runtime.guest_mutexes.erase(address);
-        g_runtime.guest_mutexes.erase(pointed_address);
+        const auto pool_begin = reinterpret_cast<std::uint64_t>(g_runtime.hle_data) + Ps5MutexObjectPoolOffset;
+        const auto pool_end = reinterpret_cast<std::uint64_t>(g_runtime.hle_data) + Ps5HleDataSize;
+        if (g_runtime.guest_mutexes.erase(pointed_address) != 0 && g_runtime.hle_data != nullptr &&
+            pointed_address >= pool_begin && pointed_address < pool_end &&
+            (pointed_address - pool_begin) % Ps5MutexObjectSize == 0) {
+            g_runtime.free_mutex_objects.push_back(pointed_address);
+        }
         constexpr std::uint64_t DestroyedMutex = 1;
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+        if (HasLocalGuestAccessLocked(
+#else
         if (HasAccessLocked(
+#endif
                 address, sizeof(DestroyedMutex),
                 LSX4_PS5_GUEST_WRITE)) {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+            PublishPs5GuestMutexHandleLocked(address, DestroyedMutex);
+#else
             std::memcpy(
                 reinterpret_cast<void*>(address),
                 &DestroyedMutex, sizeof(DestroyedMutex));
+#endif
         }
         result = 0;
         return true;
@@ -16363,6 +22350,7 @@ bool TryGuestMutexOperation(
         symbol == "7H0iTOciTLo") {
         while (!g_runtime.shutdown_requested.load(
                    std::memory_order_acquire)) {
+            DeliverPendingGuestExceptionsWhileBlocked();
             if (mutex->mutex.try_lock_for(
                     std::chrono::milliseconds(10))) {
                 result = 0;
@@ -16391,10 +22379,13 @@ std::shared_ptr<GuestSemaphore> FindGuestSemaphore(
         : std::shared_ptr<GuestSemaphore>{};
 }
 
+#include "wait_probe.inl"
+
 bool TryGuestSemaphoreOperation(
     const std::string_view symbol,
     const Lsx4::Translation::HleBridgeRequest& request,
     std::uint64_t& result) {
+    const Ps5WaitProbe probe{symbol, request, result};
     constexpr std::uint32_t NotFound = 0x80020002;
     constexpr std::uint32_t InvalidArgument = 0x80020003;
     constexpr std::uint32_t Busy = 0x80020010;
@@ -16433,8 +22424,11 @@ bool TryGuestSemaphoreOperation(
                      g_runtime.guest_semaphores.contains(handle));
             g_runtime.guest_semaphores.emplace(handle, semaphore);
         }
+
+
+        const std::uint64_t guest_handle = handle;
         if (!TryWriteGuestBytes(
-                output_address, &handle, sizeof(handle))) {
+                output_address, &guest_handle, sizeof(guest_handle))) {
             const std::lock_guard lock{g_runtime.mutex};
             g_runtime.guest_semaphores.erase(handle);
             result = OrbisError(MemoryFault);
@@ -16485,6 +22479,10 @@ bool TryGuestSemaphoreOperation(
         bool awakened{};
         if (timeout_address == 0) {
             while (!ready()) {
+                DeliverGuestExceptionsUnlocked(lock);
+                if (ready()) {
+                    break;
+                }
                 semaphore->condition.wait_for(
                     lock, std::chrono::milliseconds(10));
             }
@@ -16552,7 +22550,8 @@ bool TryGuestSemaphoreOperation(
             static_cast<std::int32_t>(request.integer_arguments[1]);
         {
             const std::lock_guard lock{semaphore->mutex};
-            if (signal_count <= 0 ||
+
+            if (signal_count < 0 ||
                 semaphore->count >
                     semaphore->maximum_count - signal_count) {
                 result = OrbisError(InvalidArgument);
@@ -16635,6 +22634,7 @@ bool ReacquireGuestMutex(
     const std::shared_ptr<GuestMutex>& mutex) {
     while (!g_runtime.shutdown_requested.load(
                std::memory_order_acquire)) {
+        DeliverPendingGuestExceptionsWhileBlocked();
         if (mutex->mutex.try_lock_for(
                 std::chrono::milliseconds(10))) {
             return true;
@@ -16647,6 +22647,7 @@ bool TryGuestConditionVariableOperation(
     const std::string_view symbol,
     const Lsx4::Translation::HleBridgeRequest& request,
     std::uint64_t& result) {
+    const Ps5WaitProbe probe{symbol, request, result};
     constexpr std::uint32_t InvalidArgument = 0x80020003;
     constexpr std::uint32_t Busy = 0x80020010;
     constexpr std::uint32_t TimedOut = 0x8002003c;
@@ -16675,7 +22676,7 @@ bool TryGuestConditionVariableOperation(
         symbol == "RXXqi4CtF8w") {
         {
             const std::lock_guard lock{condition->mutex};
-            if (condition->waiting_threads != 0) {
+            if (condition->wake_queue.Waiting() != 0) {
                 result = OrbisError(Busy);
                 return true;
             }
@@ -16695,23 +22696,15 @@ bool TryGuestConditionVariableOperation(
         const bool broadcast =
             symbol == "JGgj7Uvrl+A" ||
             symbol == "mkx2fVhNMsg";
+        bool notified{};
         {
             const std::lock_guard lock{condition->mutex};
-            const auto available =
-                condition->waiting_threads -
-                std::min(
-                    condition->waiting_threads,
-                    condition->pending_signals);
-            if (broadcast) {
-                condition->pending_signals += available;
-            } else if (available != 0) {
-                ++condition->pending_signals;
-            }
+            notified = condition->wake_queue.Signal(broadcast);
         }
-        if (broadcast) {
+        if (notified) {
+
+
             condition->condition.notify_all();
-        } else {
-            condition->condition.notify_one();
         }
         result = 0;
         return true;
@@ -16746,24 +22739,27 @@ bool TryGuestConditionVariableOperation(
     }
 
     std::unique_lock condition_lock{condition->mutex};
-    ++condition->waiting_threads;
+    Lsx4::Ps5Desktop::ConditionWakeQueue::Waiter waiter;
+    condition->wake_queue.Enroll(waiter);
     guest_mutex->mutex.unlock();
     bool signaled{};
     if (!timed) {
         while (!condition->deleted &&
-               condition->pending_signals == 0 &&
+               !waiter.signaled &&
                !g_runtime.shutdown_requested.load(
                    std::memory_order_acquire)) {
             condition->condition.wait_for(
                 condition_lock,
                 std::chrono::milliseconds(10));
+            DeliverGuestExceptionsUnlocked(condition_lock);
+            probe.StillBlocked(condition->wake_queue.Waiting(), condition->wake_queue.Pending());
         }
-        signaled = condition->pending_signals != 0;
+        signaled = waiter.signaled;
     } else {
         const auto deadline =
             std::chrono::steady_clock::now() + timeout;
         while (!condition->deleted &&
-               condition->pending_signals == 0 &&
+               !waiter.signaled &&
                !g_runtime.shutdown_requested.load(
                    std::memory_order_acquire)) {
             if (condition->condition.wait_until(
@@ -16772,12 +22768,9 @@ bool TryGuestConditionVariableOperation(
                 break;
             }
         }
-        signaled = condition->pending_signals != 0;
+        signaled = waiter.signaled;
     }
-    if (signaled) {
-        --condition->pending_signals;
-    }
-    --condition->waiting_threads;
+    condition->wake_queue.Remove(waiter);
     condition_lock.unlock();
 
     if (!ReacquireGuestMutex(guest_mutex)) {
@@ -17744,6 +23737,7 @@ bool TryHandleGuestEventFlag(
                        std::memory_order_acquire)) {
                 state->condition.wait_for(
                     lock, std::chrono::milliseconds(10));
+                DeliverGuestExceptionsUnlocked(lock);
             }
         }
     }
@@ -17767,6 +23761,9 @@ std::uint64_t CurrentThreadTlsScratch(
     const auto* const thread = CurrentGuestThreadLocked();
     return thread != nullptr ? thread->fs_base + offset : 0;
 }
+
+#include "executor/ps5_desktop/pthread_keys_runtime.inl"
+#include "executor/ps5_desktop/posix_semaphore_runtime.inl"
 
 bool TryCreateGuestPthread(
     const Lsx4::Translation::HleBridgeRequest& request,
@@ -17863,6 +23860,17 @@ bool TryCreateGuestPthread(
         g_runtime.guest_host_threads.emplace_back(
             [entry, thread_handle = thread_context.handle,
              thread_name = std::move(thread_name)]() {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+                const Lsx4::Ps5Desktop::ScopedPerformanceThreadRole performance_role{
+                    static_cast<std::int32_t>(::gettid()),
+                    Lsx4::Ps5Desktop::PerformanceThreadRole::GuestWorker};
+                if (!thread_name.empty()) {
+                    std::array<char, 16> host_name{};
+                    std::copy_n(thread_name.data(), std::min(thread_name.size(), host_name.size() - 1u),
+                                host_name.data());
+                    (void)pthread_setname_np(pthread_self(), host_name.data());
+                }
+#endif
                 (void)Common::ApplyCurrentThreadAffinity(
                     Common::ThreadAffinityClass::GuestCompute);
                 if (Ps5DiagnosticFaultProbeEnabled()) {
@@ -17893,6 +23901,10 @@ bool TryCreateGuestPthread(
                 Lsx4Ps5GuestResult thread_result{};
                 (void)executor_lsx4_ps5_runtime_execute(
                     &entry, &thread_result);
+                if (!DrainGuestThreadKeys(thread_handle, entry,
+                        thread_result.status == LSX4_PS5_EXECUTE_OK)) {
+                    thread_result.status = LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+                }
                 if (Ps5DiagnosticFaultProbeEnabled()) {
                     const std::string runtime_status =
                         executor_lsx4_ps5_runtime_status();
@@ -17935,6 +23947,51 @@ bool TryCreateGuestPthread(
     return true;
 }
 
+
+
+
+
+void Ps5DiagnosticFileLine(const std::string& line) {
+#ifdef __ANDROID__
+    static const bool enabled = ::access(
+        "/data/user/0/app.lsx4.android/files/lsx4-home/claude-ps5-hle-trace", F_OK) == 0;
+    static std::mutex file_mutex;
+    static FILE* const file = enabled
+        ? std::fopen("/data/user/0/app.lsx4.android/files/lsx4-home/claude-ps5-diag.txt", "w")
+        : nullptr;
+    if (file == nullptr) {
+        return;
+    }
+    const std::lock_guard lock{file_mutex};
+    std::fputs(line.c_str(), file);
+    std::fputc('\n', file);
+    std::fflush(file);
+#else
+    (void)line;
+#endif
+}
+
+std::string Ps5SymbolNameToNid(const std::string_view name) {
+    static constexpr std::array<std::uint8_t, 16> salt{
+        0x51, 0x8D, 0x64, 0xA6, 0x35, 0xDE, 0xD8, 0xC1,
+        0xE6, 0xB0, 0x39, 0xB1, 0xC3, 0xE5, 0x52, 0x30};
+    sha1::SHA1 sha;
+    sha.processBytes(name.data(), name.size());
+    sha.processBytes(salt.data(), salt.size());
+    sha1::SHA1::digest8_t hash;
+    sha.getDigestBytes(hash);
+    std::uint64_t digest{};
+    std::memcpy(&digest, hash, sizeof(digest));
+    static constexpr std::string_view codes =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+-";
+    std::string nid(11, '\0');
+    for (int i = 0; i < 10; ++i) {
+        nid[i] = codes[(digest >> (58 - i * 6)) & 0x3fu];
+    }
+    nid[10] = codes[(digest & 0xfu) * 4u];
+    return nid;
+}
+
 std::string_view HleSymbol(const std::uint64_t thunk) {
     struct ThreadCache {
         std::uint64_t generation{};
@@ -17960,6 +24017,96 @@ std::string_view HleSymbol(const std::uint64_t thunk) {
         cache.symbols.emplace(thunk, std::move(symbol));
     return cached->second;
 }
+
+#if defined(LSX4_PS5_DESKTOP_PATH)
+Lsx4::Ps5Desktop::FexPureRaxHle ResolvePs5FexPureRaxHle(const std::uint64_t thunk) {
+    using Kind = Lsx4::Ps5Desktop::FexPureRaxHle;
+    struct Entry { std::uint64_t thunk{}; Kind kind{}; };
+    struct Cache { std::uint64_t generation{}; std::array<Entry, 64> entries{}; };
+    thread_local Cache cache;
+    const auto generation = g_hle_binding_generation.load(std::memory_order_acquire);
+    Entry* selected_entry = nullptr;
+#if defined(__ANDROID__)
+    const bool claude_large_cache = Lsx4::Ps5Desktop::Ps5ClaudeHotPathSelected();
+#else
+    constexpr bool claude_large_cache = false;
+#endif
+    if (claude_large_cache) {
+
+
+        struct LargeCache { std::uint64_t generation{}; std::array<Entry, 4096> entries{}; };
+        thread_local std::unique_ptr<LargeCache> large;
+        if (!large) large = std::make_unique<LargeCache>();
+        if (large->generation != generation) {
+            large->entries.fill({});
+            large->generation = generation;
+        }
+        selected_entry = &large->entries[((thunk >> 4u) ^ (thunk >> 16u) ^ (thunk >> 28u)) & 4095u];
+    } else {
+        if (cache.generation != generation) {
+            cache.entries.fill({});
+            cache.generation = generation;
+        }
+        selected_entry = &cache.entries[((thunk >> 8u) ^ (thunk >> 20u)) & 63u];
+    }
+    auto& entry = *selected_entry;
+    if (entry.thunk == thunk && thunk != 0) return entry.kind;
+    const std::lock_guard lock{g_runtime.mutex};
+    const auto found = g_runtime.hle_bindings.find(thunk);
+    const auto kind = found == g_runtime.hle_bindings.end() ? Kind::None :
+        Lsx4::Ps5Desktop::ClassifyFexPureRaxHle(found->second.symbol);
+
+
+
+    entry = {thunk, kind};
+    return kind;
+}
+
+bool TryInvokePs5PureRaxHle(const Lsx4::Ps5Desktop::FexPureRaxHle kind,
+                           std::uint64_t& result) {
+    using Kind = Lsx4::Ps5Desktop::FexPureRaxHle;
+    switch (kind) {
+    case Kind::TscFrequency:
+#if defined(__aarch64__)
+        result = __arm_rsr64("cntfrq_el0");
+#else
+        result = UINT64_C(1000000000);
+#endif
+        return true;
+    case Kind::ReadTsc:
+#if defined(__aarch64__)
+        result = __arm_rsr64("cntvct_el0");
+#else
+        result = static_cast<std::uint64_t>(
+            std::chrono::steady_clock::now().time_since_epoch().count());
+#endif
+        return true;
+    case Kind::ProcessMicroseconds:
+        result = static_cast<std::uint64_t>(std::chrono::duration_cast<
+            std::chrono::microseconds>(std::chrono::steady_clock::now() -
+                g_ps5_process_start).count());
+        return true;
+    case Kind::ProcessCounter:
+        result = static_cast<std::uint64_t>(std::chrono::duration_cast<
+            std::chrono::nanoseconds>(std::chrono::steady_clock::now() -
+                g_ps5_process_start).count());
+        return true;
+    case Kind::CounterFrequency:
+        result = UINT64_C(1000000000);
+        return true;
+    case Kind::ThreadId:
+        result = g_current_guest_thread_handle <= static_cast<std::uint64_t>(
+            std::numeric_limits<std::int32_t>::max()) ? g_current_guest_thread_handle : 0;
+        return true;
+    case Kind::PthreadSelf:
+        result = CurrentGuestPthreadHandle();
+        return true;
+    case Kind::None:
+        return false;
+    }
+    return false;
+}
+#endif
 
 std::uint64_t OrbisError(const std::uint32_t value) noexcept {
     return static_cast<std::uint64_t>(
@@ -18243,6 +24390,11 @@ bool TryReserveVirtualRange(
         .allocation = allocation,
         .byte_count = static_cast<std::size_t>(byte_count),
     });
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    Ps5WatchNewPrivateRegionLocked(address, byte_count,
+        LSX4_PS5_GUEST_READ | LSX4_PS5_GUEST_WRITE);
+    Ps5TrackFreshPrivateOutputRegionLocked(address, byte_count, 3u);
+#endif
     if (!fixed_mapping) {
         g_runtime.next_flexible_map_hint =
             std::max(
@@ -18337,6 +24489,10 @@ bool TryMapFlexibleMemory(
         .allocation = allocation,
         .byte_count = static_cast<std::size_t>(byte_count),
     });
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    Ps5WatchNewPrivateRegionLocked(address, byte_count, guest_protection);
+    Ps5TrackFreshPrivateOutputRegionLocked(address, byte_count, guest_protection);
+#endif
     g_runtime.next_flexible_map_hint =
         std::max(
             g_runtime.next_flexible_map_hint,
@@ -18345,12 +24501,15 @@ bool TryMapFlexibleMemory(
     return true;
 }
 
+bool TryMapDirectCurrent(const Lsx4::Translation::HleBridgeRequest& request, std::uint64_t& result, const char* label);
+
 bool TryMapDirectMemory(
     const Lsx4::Translation::HleBridgeRequest& request,
-    std::uint64_t& result) {
+    std::uint64_t& result, const char* label = nullptr) {
     constexpr auto InvalidArgument = UINT32_C(0x80020003);
     constexpr auto NotFound = UINT32_C(0x80020002);
     constexpr auto MemoryFault = UINT32_C(0x80020101);
+    if (g_runtime.scoped_imports.load(std::memory_order_acquire)) return TryMapDirectCurrent(request, result, label ? label : "ps5-amm-memory");
     const auto in_out_address = request.integer_arguments[0];
     const auto requested_size = request.integer_arguments[1];
     const auto orbis_protection =
@@ -18459,7 +24618,7 @@ bool TryMapDirectMemory(
     }
     if (!RegisterMappingLocked(
             mapped_address, mapped_size_u64, guest_protection,
-            "ps5-direct-memory", true) ||
+            label ? label : "ps5-direct-memory", true) ||
         mprotect(allocation, mapped_size, host_protection) != 0) {
         (void)g_runtime.mappings.EraseExact(
             mapped_address, mapped_size_u64, true);
@@ -18480,6 +24639,11 @@ bool TryMapDirectMemory(
     });
     g_runtime.next_direct_map_hint =
         mapped_address + mapped_size_u64;
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+
+
+    Ps5TrackFreshPrivateOutputRegionLocked(mapped_address, mapped_size_u64, guest_protection);
+#endif
     if (Ps5DiagnosticFaultProbeEnabled()) {
         std::fprintf(
             stderr,
@@ -18506,6 +24670,115 @@ bool TryMapDirectMemory(
 #endif
     }
     result = 0;
+    return true;
+}
+
+#include "executor/ps5_desktop/amm_runtime_memory.inl"
+
+bool TryMapNamedDirectMemory(
+    const Lsx4::Translation::HleBridgeRequest& request,
+    std::uint64_t& result) {
+
+    std::uint64_t name_address{};
+    if (request.guest_stack > std::numeric_limits<std::uint64_t>::max() - 8u ||
+        !TryReadGuestValue(request.guest_stack + 8u, name_address) || !name_address) {
+        result = OrbisError(UINT32_C(0x80020101));
+        return true;
+    }
+    std::string name;
+    for (std::uint64_t index = 0; index < 32u; ++index) {
+        char byte{};
+        if (name_address > std::numeric_limits<std::uint64_t>::max() - index ||
+            !TryReadGuestBytes(name_address + index, &byte, 1u)) {
+            result = OrbisError(UINT32_C(0x80020101));
+            return true;
+        }
+        if (byte == '\0') {
+
+
+            return TryMapDirectMemory(request, result, name.c_str());
+        }
+        name.push_back(byte);
+    }
+    result = OrbisError(UINT32_C(0x8002003f));
+    return true;
+}
+
+bool TryGuestThreadIdOperation(
+    const std::string_view symbol, std::uint64_t& result) {
+    if (symbol != "EI-5-jlq2dE" && symbol != "3eqs37G74-s") {
+        return false;
+    }
+
+
+
+
+    result = g_current_guest_thread_handle <=
+                     static_cast<std::uint64_t>(
+                         std::numeric_limits<std::int32_t>::max())
+        ? g_current_guest_thread_handle
+        : 0;
+    return true;
+}
+
+bool TryGuestStdioConsumer(const std::string_view symbol,
+                          const Lsx4::Translation::HleBridgeRequest& request,
+                          std::uint64_t& result) {
+    const bool line = symbol == "KdP-nULpuGw";
+    const bool write = symbol == "MpxhMh8QFro";
+    const bool unget = symbol == "-LFO7jhD5CE";
+    const bool eof = symbol == "LxcEU+ICu8U";
+    const bool error = symbol == "AHxyhN96dy4";
+    const bool clear = symbol == "St9nbxSoezk";
+    const bool get = symbol == "AEuF3F2f8TA" || symbol == "8Q60JLJ6Rv4";
+    const bool flush = symbol == "MUjC4lbHrK4";
+    if (!line && !write && !unget && !eof && !error && !clear && !get && !flush)
+        return false;
+    const auto& args = request.integer_arguments;
+    const auto handle = args[line ? 2 : write ? 3 : unget ? 1 : 0];
+
+
+    const std::lock_guard lock{g_runtime.mutex};
+    if (flush && handle == 0) {
+        int status = 0;
+        for (const auto& file : g_runtime.stdio_files)
+            if (std::fflush(file.stream) != 0) status = -1;
+        result = static_cast<std::uint64_t>(static_cast<std::int64_t>(status));
+        return true;
+    }
+    const auto found = std::ranges::find(g_runtime.stdio_files, handle,
+                                       &GuestStdioFile::guest_handle);
+    if (found == g_runtime.stdio_files.end()) {
+        result = line || write ? 0 : eof || error ? 1 : UINT64_MAX;
+        return true;
+    }
+    auto* const stream = found->stream;
+    if (line) {
+        const auto count = static_cast<std::int32_t>(args[1]);
+        result = count > 0 && HasAccessLocked(args[0],
+                        static_cast<std::uint64_t>(count), LSX4_PS5_GUEST_WRITE) &&
+                 std::fgets(reinterpret_cast<char*>(args[0]), count, stream) != nullptr
+                     ? args[0] : 0;
+    } else if (write) {
+        const auto size = args[1], count = args[2];
+        result = 0;
+        if (size != 0 && count != 0 && count <= UINT64_MAX / size &&
+            size * count <= std::numeric_limits<std::size_t>::max() &&
+            HasAccessLocked(args[0], size * count, LSX4_PS5_GUEST_READ)) {
+            result = std::fwrite(reinterpret_cast<const void*>(args[0]),
+                                 static_cast<std::size_t>(size),
+                                 static_cast<std::size_t>(count), stream);
+        }
+    } else if (clear) {
+        std::clearerr(stream);
+        result = 0;
+    } else {
+        const int status = eof ? std::feof(stream) : error ? std::ferror(stream) :
+                           get ? std::fgetc(stream) : unget ?
+                           std::ungetc(static_cast<int>(args[0]), stream) :
+                           std::fflush(stream);
+        result = static_cast<std::uint64_t>(static_cast<std::int64_t>(status));
+    }
     return true;
 }
 
@@ -18602,6 +24875,16 @@ bool TryKernelBatchMap(
                         g_runtime.owned_guest_mappings.end() &&
                     found->byte_count ==
                         static_cast<std::size_t>(length)) {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+                    if (!Ps5OutputBeforeMutationLocked(start, length)) {
+                        result = OrbisError(UINT32_C(0x80020010)); break;
+                    }
+                    if ((Ps5PrivateWatchOverlapsLocked(start, length) &&
+                            g_runtime.active_gpu_memory_contexts != 0u) ||
+                            !Ps5ForgetPrivateWatchRegionLocked(start, length)) {
+                        result = OrbisError(UINT32_C(0x80020010)); break;
+                    }
+#endif
                     allocation = found->allocation;
                     g_runtime.owned_guest_mappings.erase(found);
                     (void)g_runtime.mappings.EraseExact(
@@ -18617,6 +24900,21 @@ bool TryKernelBatchMap(
         }
         case 2:
         case 4: {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+
+
+
+            {
+                const std::lock_guard watch_lock{g_runtime.mutex};
+                if (!Ps5OutputBeforeMutationLocked(start, length)) {
+                    result = OrbisError(InvalidArgument); break;
+                }
+                if (g_ps5_immutable_pages.OverlapsVirtual(start, length) &&
+                        !g_ps5_immutable_pages.Disable()) {
+                    result = OrbisError(InvalidArgument); break;
+                }
+            }
+#endif
             std::uint32_t guest_protection{};
             int host_protection{};
             if ((protection & 0x01u) != 0) {
@@ -19352,6 +25650,81 @@ bool TryHandleNgs2(
     return false;
 }
 
+#include "executor/ps5_desktop/font_runtime.inl"
+#include "executor/ps5_desktop/rwlock_runtime.inl"
+#include "executor/ps5_desktop/audio_out2_runtime.inl"
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+#include "executor/ps5_desktop/clock_hle_runtime.inl"
+#endif
+
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+
+
+
+bool InvokeDirectAgcHle(Lsx4::Ps5Desktop::Gen5AgcHleRoute route,
+    const Lsx4::Translation::HleBridgeRequest& request, std::uint64_t& result) {
+    using Route = Lsx4::Ps5Desktop::Gen5AgcHleRoute;
+    switch (route) {
+    case Route::PatchCountContext: return TryAgcPatchIndirectCount(request, 0x9fu, result);
+    case Route::PatchCountShader: return TryAgcPatchIndirectCount(request, 0x63u, result);
+    case Route::PatchCountUconfig: return TryAgcPatchIndirectCount(request, 0x64u, result);
+    case Route::ShRegisterRange: return TryAgcSetShRegisterRange(request, result);
+    case Route::EventWrite: return TryAgcEventWrite(request, result);
+    case Route::AcquireMem: return TryAgcAcquireMem(request, result);
+    case Route::WaitRegMem: return TryAgcWaitRegMem(request, result);
+    case Route::ReleaseMem: return TryAgcReleaseMem(request, result);
+    case Route::IndirectContext: return TryAgcSetRegistersIndirect(request, AgcRCxRegsIndirect, result);
+    case Route::IndirectShader: return TryAgcSetRegistersIndirect(request, AgcRShRegsIndirect, result);
+    case Route::IndirectUconfig: return TryAgcSetRegistersIndirect(request, AgcRUcRegsIndirect, result);
+    case Route::PatchWaitAddress: return TryAgcPatchWaitRegMemAddress(request, result);
+    case Route::WriteData: return TryAgcWriteData(request, result);
+    case Route::DrawIndex: return TryAgcDcbDrawIndex(request, result);
+    case Route::DrawAuto: return TryAgcDcbDrawIndexAuto(request, result);
+    case Route::PopMarker: return TryAgcDcbPopMarker(request, result);
+    case Route::None: case Route::Count: return false;
+    }
+    return false;
+}
+#endif
+
+
+
+bool InvokeGuestUmtxOperation(
+    const Lsx4::Translation::HleBridgeRequest& request,
+    std::uint64_t& result) {
+    const auto object = request.integer_arguments[0];
+    const auto op = static_cast<std::int32_t>(request.integer_arguments[1]);
+    const auto value = request.integer_arguments[2];
+    constexpr std::int32_t Wait = 2, Wake = 3, WaitUint = 11, WaitUintPrivate = 15, WakePrivate = 16,
+                           NwakePrivate = 21;
+    int error{};
+    if (op == Wait || op == WaitUint || op == WaitUintPrivate) {
+        error = WaitGuestUmtx(object, value, op != Wait, request.integer_arguments[3],
+                              request.integer_arguments[4]);
+    } else if (op == Wake || op == WakePrivate) {
+        WakeGuestUmtx(object, value);
+    } else if (op == NwakePrivate) {
+        const auto count = std::min<std::uint64_t>(value, 128);
+        for (std::uint64_t index = 0; index < count; ++index) {
+            std::uint64_t address{};
+            if (TryReadGuestValue(object + index * 8, address)) {
+                WakeGuestUmtx(address);
+            }
+        }
+    } else {
+        WakeAllGuestUmtx();
+    }
+    if (error != 0) {
+        if (const auto errno_address = CurrentThreadTlsScratch(0x40); errno_address != 0) {
+            (void)TryWriteGuestValue(errno_address, static_cast<std::int32_t>(error));
+        }
+        result = ~std::uint64_t{0};
+    } else {
+        result = 0;
+    }
+    return true;
+}
+
 bool TryInvokeBuiltinHle(
     const Lsx4::Translation::HleBridgeRequest& request,
     std::uint64_t& result) {
@@ -19380,19 +25753,87 @@ bool TryInvokeBuiltinHle(
         return false;
     }
     const auto symbol = HleSymbol(request.function);
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    if (GpuGuestMemoryContext::AgcHleDispatchSelected()) {
+        const auto route = Lsx4::Ps5Desktop::ClassifyGen5AgcHle(symbol);
+        if (route != Lsx4::Ps5Desktop::Gen5AgcHleRoute::None) {
+            static std::array<std::atomic<bool>,
+                static_cast<unsigned>(Lsx4::Ps5Desktop::Gen5AgcHleRoute::Count)> logged{};
+            auto& seen = logged[static_cast<unsigned>(route)];
+            if (!seen.load(std::memory_order_relaxed) && !seen.exchange(true))
+                __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-FEX",
+                    "direct-agc-hle route=%u exact-nid=1 original-handler=1",
+                    static_cast<unsigned>(route));
+            return InvokeDirectAgcHle(route, request, result);
+        }
+    }
+
+
+
+    if (GpuGuestMemoryContext::ThreadHleDispatchSelected() &&
+            symbol == "04AjkP0jO9U") {
+        return InvokeGuestUmtxOperation(request, result);
+    }
+    if (GpuGuestMemoryContext::ClockHleDispatchSelected() &&
+            TryGuestDirectClockOperation(symbol, request, result)) return true;
+    if (GpuGuestMemoryContext::ThreadHleDispatchSelected()) {
+        using Route = Lsx4::Ps5Desktop::Gen5ThreadHleRoute;
+        const auto route = Lsx4::Ps5Desktop::ClassifyGen5ThreadHle(symbol);
+        if (route != Route::None) {
+            static std::array<std::atomic<bool>, 4> logged{};
+            auto& seen = logged[static_cast<unsigned>(route)];
+            if (!seen.load(std::memory_order_relaxed) && !seen.exchange(true))
+                __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-FEX",
+                    "direct-thread-hle route=%u exact-nid=1 original-handler=1",
+                    static_cast<unsigned>(route));
+        }
+        switch (route) {
+        case Route::Mutex:
+            return TryGuestMutexOperation(symbol, request.integer_arguments[0], result);
+        case Route::Semaphore:
+            return TryGuestSemaphoreOperation(symbol, request, result);
+        case Route::Condition:
+            return TryGuestConditionVariableOperation(symbol, request, result);
+        case Route::None: break;
+        }
+    }
+#endif
+    if (TryGuestThreadIdOperation(symbol, result)) return true;
+#if defined(LSX4_PS5_DESKTOP_PATH)
+
+
+    if (TryInvokePs5PureRaxHle(
+            Lsx4::Ps5Desktop::ClassifyFexPureRaxHle(symbol), result)) return true;
+#endif
+    if (TryGuestAudioOut2Operation(symbol, request, result)) return true;
+    if (TryGuestFontOperation(symbol, request, result)) return true;
+    if (TryGuestRwlockOperation(symbol, request, result)) return true;
+    if (TryGuestPthreadKeyOperation(symbol, request, result)) return true;
+    if (TryGuestPosixSemaphoreOperation(symbol, request, result)) return true;
 
 
 
     if (symbol == "V++UgBtQhn0") {
         return TryAgcGetDataPacketPayload(request, result);
     }
-    if (symbol == "UglJIZjGssM") {
+
+
+
+    if (symbol == "UglJIZjGssM" || symbol == "AhGvpITrf4M") {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+        return TryAgcDriverQueueDcb(request, result);
+#else
         return TryAgcDriverSubmitDcb(request, result);
+#endif
     }
     if (symbol == "HV4j+E0MBHE") {
         return TryAgcCreateInterpolantMapping(request, result);
     }
+    if (symbol == "dbOlWdppb4o") {
+        return TryAgcCreateInterpolantMapping(request, result, true);
+    }
     if (symbol == "j3YMu1MVNNo") {
+        const std::lock_guard event_lock{g_runtime.guest_login_event_mutex};
         g_runtime.guest_login_event_delivered.store(
             false, std::memory_order_release);
         result = 0;
@@ -19424,24 +25865,108 @@ bool TryInvokeBuiltinHle(
             result = OrbisError(UINT32_C(0x80960005));
             return true;
         }
-        if (g_runtime.guest_login_event_delivered.exchange(
-                true, std::memory_order_acq_rel)) {
+        const std::lock_guard event_lock{g_runtime.guest_login_event_mutex};
+        if (g_runtime.guest_login_event_delivered.load(std::memory_order_acquire)) {
             result = OrbisError(UINT32_C(0x80960007));
             return true;
         }
         constexpr std::array<std::int32_t, 2> LoginEvent{
             0, 0x10000000};
-        result = TryWriteGuestBytes(
-                     event, LoginEvent.data(), sizeof(LoginEvent))
-            ? 0
-            : OrbisError(UINT32_C(0x80020101));
+        if (!TryWriteGuestBytes(event, LoginEvent.data(), sizeof(LoginEvent))) {
+
+            result = OrbisError(UINT32_C(0x80020101));
+            return true;
+        }
+        g_runtime.guest_login_event_delivered.store(true, std::memory_order_release);
+        result = 0;
+        return true;
+    }
+    if (symbol == "bwFjS+bX9mA" || symbol == "qbwy0Ub8b3M" ||
+        symbol == "qWYHOFwqCxY" || symbol == "-3Y5GO+-i78" ||
+        symbol == "rnEhHqG-4xo" || symbol == "ZKJtxdgvzwg" ||
+        symbol == "hD-H81EN9Vg" || symbol == "O6IW1-Dwm-w") {
+
+
+
+        const auto user = static_cast<std::int32_t>(request.integer_arguments[0]);
+        const auto output = request.integer_arguments[1];
+        if (output == 0) {
+            result = OrbisError(UINT32_C(0x80960005));
+            return true;
+        }
+        if (user != 0x10000000) {
+            result = OrbisError(UINT32_C(0x80960009));
+            return true;
+        }
+        const std::int32_t value =
+            symbol == "bwFjS+bX9mA" || symbol == "qbwy0Ub8b3M" ||
+            symbol == "qWYHOFwqCxY" || symbol == "-3Y5GO+-i78" ? 1 : 0;
+        result = TryWriteGuestValue(output, value)
+            ? 0 : OrbisError(UINT32_C(0x80020101));
+        return true;
+    }
+    if (symbol == "az-0R6eviZ0") {
+
+        const std::lock_guard event_lock{g_runtime.guest_login_event_mutex};
+        g_runtime.guest_login_event_delivered.store(false, std::memory_order_release);
+        result = 0;
+        return true;
+    }
+    if (symbol == "1xxcMiGu2fo") {
+
+
+        constexpr char Name[] = "LSX4";
+        if (static_cast<std::int32_t>(request.integer_arguments[0]) != 0x10000000) {
+            result = OrbisError(UINT32_C(0x80960009));
+            return true;
+        }
+        if (request.integer_arguments[1] == 0 || request.integer_arguments[2] < sizeof(Name)) {
+            result = OrbisError(UINT32_C(0x80960005));
+            return true;
+        }
+        result = TryWriteGuestBytes(request.integer_arguments[1], Name, sizeof(Name))
+            ? 0 : OrbisError(UINT32_C(0x80020101));
+        return true;
+    }
+    if (symbol == "-sD02mFDBh4") {
+
+
+        const auto output = request.integer_arguments[1];
+        if (output == 0) {
+            result = OrbisError(UINT32_C(0x80960005));
+            return true;
+        }
+        if (static_cast<std::int32_t>(request.integer_arguments[0]) != 0x10000000) {
+            result = OrbisError(UINT32_C(0x80960009));
+            return true;
+        }
+        std::uint64_t requested_size{};
+        if (!TryReadGuestBytes(output, &requested_size, sizeof(requested_size))) {
+            result = OrbisError(UINT32_C(0x80020101));
+            return true;
+        }
+        constexpr std::uint64_t AbiSize = 40;
+        if (requested_size != 0 && requested_size < sizeof(requested_size)) {
+            result = OrbisError(UINT32_C(0x80960005));
+            return true;
+        }
+        const auto write_size = requested_size == 0 || requested_size > AbiSize
+            ? AbiSize : requested_size;
+        std::array<std::uint8_t, AbiSize> presets{};
+        std::memcpy(presets.data(), &AbiSize, sizeof(AbiSize));
+        result = TryWriteGuestBytes(output, presets.data(), static_cast<std::size_t>(write_size))
+            ? 0 : OrbisError(UINT32_C(0x80020101));
+        return true;
+    }
+    if (Lsx4::Ps5Desktop::TryNpOfflineIdentity(
+            symbol, request.integer_arguments, result, TryWriteGuestBytes)) {
         return true;
     }
     if (symbol == "eQH7nWPcAgc") {
-        constexpr std::uint32_t SignedIn = 1;
+        constexpr std::uint32_t SignedOut = 1;
         result = request.integer_arguments[1] != 0 &&
                 TryWriteGuestValue(
-                    request.integer_arguments[1], SignedIn)
+                    request.integer_arguments[1], SignedOut)
             ? 0
             : OrbisError(UINT32_C(0x80020003));
         return true;
@@ -19469,71 +25994,114 @@ bool TryInvokeBuiltinHle(
             : OrbisError(UINT32_C(0x80020003));
         return true;
     }
-    if (symbol == "lQOCF84lvzw") {
+    if (Lsx4::Ps5Desktop::Json2::IsSymbol(symbol)) {
+        const Lsx4::Ps5Desktop::Json2::GuestAccess access{
+            TryReadGuestBytes, TryWriteGuestBytes,
+            [](std::uint64_t address, std::size_t bytes) {
+                const std::lock_guard lock{g_runtime.mutex};
+                return address && bytes && HasAccessLocked(address, bytes, LSX4_PS5_GUEST_WRITE);
+            },
+            [](std::size_t bytes) {
+                std::uint64_t address{};
+                return TryAllocateLibcHeap(bytes, 16, address, 0) ? address : 0;
+            },
+            [](std::uint64_t address) { FreeLibcHeap(address, 0); },
+            [](std::uint64_t address) {
+                const std::lock_guard lock{g_runtime.mutex};
+                return address && HasAccessLocked(address, 1, LSX4_PS5_GUEST_EXECUTE);
+            },
+            [](std::uint64_t address, std::span<const std::uint64_t> args, std::uint64_t& value) {
+                if(args.size()>4 || g_runtime.shutdown_requested.load(std::memory_order_acquire))return false;
 
 
-
-        result = OrbisError(UINT32_C(0x80553407));
-        return true;
+                Lsx4Ps5GuestEntry entry{};entry.address=address;
+                entry.argument_count=static_cast<std::uint32_t>(args.size());
+                std::copy(args.begin(),args.end(),entry.arguments);
+                entry.fs_base=g_current_guest_fs_base;
+                Lsx4Ps5GuestResult callback_result{};
+                const auto status=executor_lsx4_ps5_runtime_execute(&entry,&callback_result);
+                value=callback_result.value;
+                return status==LSX4_PS5_EXECUTE_OK && callback_result.status==LSX4_PS5_EXECUTE_OK;
+            }};
+        return Lsx4::Ps5Desktop::Json2::Dispatch(
+            symbol, request.integer_arguments, request.floating_arguments[0], result, access);
     }
-    if (symbol == "HwP3aM+c85c") {
-        const std::uint64_t empty_length{};
-        if (request.integer_arguments[2] != 0) {
-            (void)TryWriteGuestValue(
-                request.integer_arguments[2], empty_length);
+    if (Lsx4::Ps5Desktop::AvPlayer::IsSymbol(symbol)) {
+        const Lsx4::Ps5Desktop::AvPlayer::GuestAccess access{
+            TryReadGuestBytes, TryWriteGuestBytes,
+            [](std::uint64_t address, std::size_t bytes) {
+                const std::lock_guard lock{g_runtime.mutex};
+                return address && bytes && HasAccessLocked(address, bytes, LSX4_PS5_GUEST_WRITE);
+            },
+            [](std::uint64_t address, std::span<const std::uint64_t> args, std::uint64_t& value) {
+
+
+
+                if (args.size() > 4 || g_runtime.shutdown_requested.load(std::memory_order_acquire))
+                    return false;
+                Lsx4Ps5GuestEntry entry{};
+                entry.address = address;
+                entry.argument_count = static_cast<std::uint32_t>(args.size());
+                std::copy(args.begin(), args.end(), entry.arguments);
+                entry.fs_base = g_current_guest_fs_base;
+                Lsx4Ps5GuestResult callback_result{};
+                const auto status = executor_lsx4_ps5_runtime_execute(&entry, &callback_result);
+                value = callback_result.value;
+                return status == LSX4_PS5_EXECUTE_OK && callback_result.status == LSX4_PS5_EXECUTE_OK;
+            }};
+        return Lsx4::Ps5Desktop::AvPlayer::Dispatch(symbol, request.integer_arguments, result, access);
+    }
+    if (g_np_webapi2.Dispatch(symbol, request.integer_arguments, result,
+            TryReadGuestBytes, TryWriteGuestBytes)) {
+#ifdef __ANDROID__
+
+        if (Ps5DiagnosticFaultProbeEnabled()) {
+            static std::mutex trace_mutex;
+            static unsigned samples{};
+            const std::lock_guard lock{trace_mutex};
+            if (samples < 64) {
+                ++samples;
+                if (auto* file = std::fopen(
+                        "/data/user/0/app.lsx4.android/files/lsx4-home/ps5-np-webapi2-probe.txt", "ab")) {
+                    std::fprintf(file,
+                        "pid=%d n=%u nid=%s result=%llx stack=%llx args=%llx,%llx,%llx,%llx,%llx,%llx\n",
+                        getpid(), samples, std::string(symbol).c_str(),
+                        static_cast<unsigned long long>(result),
+                        static_cast<unsigned long long>(request.guest_stack),
+                        static_cast<unsigned long long>(request.integer_arguments[0]),
+                        static_cast<unsigned long long>(request.integer_arguments[1]),
+                        static_cast<unsigned long long>(request.integer_arguments[2]),
+                        static_cast<unsigned long long>(request.integer_arguments[3]),
+                        static_cast<unsigned long long>(request.integer_arguments[4]),
+                        static_cast<unsigned long long>(request.integer_arguments[5]));
+                    std::fclose(file);
+                }
+            }
         }
-        result = OrbisError(UINT32_C(0x80553407));
+#endif
         return true;
     }
-    if (symbol == "sk54bi6FtYM" ||
-        symbol == "3EI-OSJ65Xc" ||
-        symbol == "egOOvrnF6mI" ||
-        symbol == "vvzWO-DvG1s") {
-        result = 0;
-        return true;
-    }
-    if (symbol == "aesyjrHVWy4") {
+    if (symbol == "aesyjrHVWy4" || symbol == "Ovb2dSJOAuE") {
         const auto left = request.integer_arguments[0];
         const auto right = request.integer_arguments[1];
-        const auto limit = request.integer_arguments[2];
-        if (limit == 0 || left == right) {
-            result = 0;
+
+        const auto limit = symbol == "aesyjrHVWy4"
+            ? request.integer_arguments[2]
+            : std::numeric_limits<std::uint64_t>::max();
+        std::int32_t compare{};
+        if (!Lsx4::Ps5Desktop::CompareGuestStrings(
+                left, right, limit,
+                [](std::uint64_t address, void* bytes, std::size_t size) {
+                    return TryReadGuestBytes(address, bytes, size);
+                }, compare)) {
+            g_runtime.scoped_dispatch_failed.store(true, std::memory_order_release);
+            g_runtime.shutdown_requested.store(true, std::memory_order_release);
+            SetRuntimeStatus("PS5 libc string comparison read invalid guest memory");
+            result = static_cast<std::uint64_t>(LSX4_PS5_EXECUTE_INTERNAL_ERROR);
+            (void)CompletePs5GuestExecution(result);
             return true;
         }
-        if (left == 0 || right == 0) {
-            const std::int64_t compare =
-                left == 0 ? -1 : 1;
-            result = static_cast<std::uint64_t>(compare);
-            return true;
-        }
-        const auto bounded_limit =
-            std::min<std::uint64_t>(
-                limit, UINT64_C(16) * 1024u * 1024u);
-        for (std::uint64_t index = 0;
-             index < bounded_limit; ++index) {
-            std::uint8_t left_byte{};
-            std::uint8_t right_byte{};
-            if (!TryReadGuestBytes(
-                    left + index, &left_byte, 1) ||
-                !TryReadGuestBytes(
-                    right + index, &right_byte, 1)) {
-                result = 0;
-                return true;
-            }
-            if (left_byte != right_byte) {
-                const auto compare =
-                    static_cast<std::int64_t>(
-                        static_cast<std::int32_t>(left_byte) -
-                        static_cast<std::int32_t>(right_byte));
-                result = static_cast<std::uint64_t>(compare);
-                return true;
-            }
-            if (left_byte == 0) {
-                result = 0;
-                return true;
-            }
-        }
-        result = 0;
+        result = static_cast<std::uint64_t>(static_cast<std::int64_t>(compare));
         return true;
     }
     if (TryHandleNgs2(symbol, request, result)) {
@@ -19976,6 +26544,13 @@ bool TryInvokeBuiltinHle(
             request.integer_arguments[0],
             request.integer_arguments[1], result);
     }
+    if (symbol == "KdP-nULpuGw" || symbol == "LxcEU+ICu8U" ||
+        symbol == "AHxyhN96dy4" || symbol == "St9nbxSoezk" ||
+        symbol == "AEuF3F2f8TA" || symbol == "8Q60JLJ6Rv4" ||
+        symbol == "-LFO7jhD5CE" || symbol == "MpxhMh8QFro" ||
+        symbol == "MUjC4lbHrK4") {
+        return TryGuestStdioConsumer(symbol, request, result);
+    }
     if (symbol == "rQFVBXp-Cxg") {
         auto* const stream =
             FindGuestStdio(request.integer_arguments[0]);
@@ -20036,6 +26611,9 @@ bool TryInvokeBuiltinHle(
         return true;
     }
     if (symbol == "lbB+UlZqVG0") {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+        return TryGuestStdioRead(request, result);
+#else
         const auto destination = request.integer_arguments[0];
         const auto element_size = request.integer_arguments[1];
         const auto element_count = request.integer_arguments[2];
@@ -20072,6 +26650,7 @@ bool TryInvokeBuiltinHle(
             static_cast<std::size_t>(element_size),
             static_cast<std::size_t>(element_count), stream);
         return true;
+#endif
     }
     if (symbol == "eV9wAD2riIA") {
         return TryGuestKernelStat(
@@ -20080,6 +26659,48 @@ bool TryInvokeBuiltinHle(
     }
     if (symbol == "1G3lF1Gg1k8") {
         return TryGuestKernelOpen(request, result);
+    }
+    if (symbol == "oib76F-12fk") {
+        return TryGuestKernelLseek(
+            static_cast<std::int32_t>(request.integer_arguments[0]),
+            static_cast<std::int64_t>(request.integer_arguments[1]),
+            static_cast<std::int32_t>(request.integer_arguments[2]), result);
+    }
+    if (symbol == "wuCroIGjt2g" || symbol == "AqBioC2vF3I" ||
+        symbol == "mqQMh1zPPT8" || symbol == "Oy6IpwgtYOk" ||
+        symbol == "bY-PO6JhzhQ" || symbol == "E6ao34wPw+U") {
+
+
+        const auto handle = static_cast<std::int32_t>(request.integer_arguments[0]);
+        if (symbol == "wuCroIGjt2g") {
+            (void)TryGuestKernelOpen(request, result);
+        } else if (symbol == "AqBioC2vF3I") {
+            (void)TryGuestKernelRead(handle, request.integer_arguments[1],
+                request.integer_arguments[2], result);
+        } else if (symbol == "mqQMh1zPPT8") {
+            (void)TryGuestKernelFstat(handle, request.integer_arguments[1], result);
+        } else if (symbol == "E6ao34wPw+U") {
+
+
+
+            (void)TryGuestKernelStat(request.integer_arguments[0],
+                request.integer_arguments[1], result);
+        } else if (symbol == "Oy6IpwgtYOk") {
+            (void)TryGuestKernelLseek(handle,
+                static_cast<std::int64_t>(request.integer_arguments[1]),
+                static_cast<std::int32_t>(request.integer_arguments[2]), result);
+        } else {
+            (void)TryGuestKernelClose(handle, result);
+        }
+        const auto low = static_cast<std::uint32_t>(result);
+        if ((low & UINT32_C(0xffff0000)) == UINT32_C(0x80020000)) {
+            const auto error = static_cast<std::int32_t>(low & UINT32_C(0xffff));
+            if (const auto errno_address = CurrentThreadTlsScratch(0x40); errno_address != 0) {
+                (void)TryWriteGuestValue(errno_address, error);
+            }
+            result = ~std::uint64_t{0};
+        }
+        return true;
     }
     if (symbol == "UK2Tl2DWUns") {
         return TryGuestKernelClose(
@@ -20099,6 +26720,12 @@ bool TryInvokeBuiltinHle(
                 request.integer_arguments[0]),
             request.integer_arguments[1],
             request.integer_arguments[2], result);
+    }
+    if (symbol == "+r3rMFwItV4") {
+        return TryGuestKernelPread(
+            static_cast<std::int32_t>(request.integer_arguments[0]),
+            request.integer_arguments[1], request.integer_arguments[2],
+            static_cast<std::int64_t>(request.integer_arguments[3]), result);
     }
     if (symbol == "4wSze92BhLI") {
         return TryGuestKernelWrite(
@@ -20123,6 +26750,26 @@ bool TryInvokeBuiltinHle(
     }
     if (symbol == "mQ16-QdKv7k") {
         return TryReadAprFile(request, result);
+    }
+    if (symbol == "mZSbNJVJpV8") return TryAppendAprCompactRead(request, 1, result);
+    if (symbol == "Jg-AgkdJHkk") return TryAppendAprCompactRead(request, 2, result);
+    if (symbol == "BVmR1H8l+XI") return TryAppendAprCompactRead(request, 3, result);
+    if (symbol == "YPxkUDhgoNI") return TryAppendAprCompactRead(request, 4, result);
+    if (symbol == "JEVYGhDc97M" || symbol == "ojBkmG7+CgE") return TryAppendAmmCurrent(request, 8, symbol == "ojBkmG7+CgE", result);
+    if (symbol == "8TBE+9XCZbI" || symbol == "kOfZlhbVAkc") return TryAppendAmmCurrent(request, 9, symbol == "kOfZlhbVAkc", result);
+    if (symbol == "M-VFI2DJWQA") return TryAppendAmmCurrent(request, 10, false, result);
+    if (symbol == "lwS-7y3jcBI") return TrySubmitAmmCurrent(request, 0, result);
+    if (symbol == "NnKhlMJtIsI") return TrySubmitAmmCurrent(request, 1, result);
+    if (symbol == "OJf3vCckPAM") return TrySubmitAmmCurrent(request, 2, result);
+    if (symbol == "HXymib4T8gc") return TryWaitAprCurrent(static_cast<std::uint32_t>(request.integer_arguments[0]), result);
+    if (g_runtime.scoped_imports.load(std::memory_order_acquire) &&
+        (symbol == "qesF88X4DRg" || symbol == "7nXGDGMXSqo" || symbol == "DXmgc5op8Yw")) {
+        using namespace Lsx4::Ps5Desktop;
+        const unsigned mode = symbol == "qesF88X4DRg" ? 1 : symbol == "7nXGDGMXSqo" ? 2 : 3;
+        const auto size = request.integer_arguments[mode == 1 ? 0 : 1];
+        const auto offset = mode == 1 ? request.integer_arguments[1] : mode == 2 ? 0 : request.integer_arguments[2];
+        result = AprReadRangeValid(mode == 1 ? 0 : request.integer_arguments[0], size) && AprFileOffsetValid(offset)
+            ? AprCompactReadSize(mode, offset) : static_cast<std::uint32_t>(UINT32_C(0x80020003)); return true;
     }
     if (symbol == "8aI7R7WaOlc") {
         return TryConstructAprCommandBuffer(
@@ -20158,7 +26805,19 @@ bool TryInvokeBuiltinHle(
         return TryAppendAprCompletionEvent(request, result);
     }
     if (symbol == "vWU-odnS+fU") {
+        if (g_runtime.scoped_imports.load(std::memory_order_acquire)) {
+            using namespace Lsx4::Ps5Desktop;
+            const auto offset = request.integer_arguments[3];
+            result = AprReadRangeValid(request.integer_arguments[1], request.integer_arguments[2]) && AprFileOffsetValid(offset)
+                ? AprCompactReadSize(0, offset) : static_cast<std::uint32_t>(UINT32_C(0x80020003)); return true;
+        }
         result = AprReadFileRecordSize;
+        return true;
+    }
+    if (symbol == "6hbai6KIXkk" || symbol == "m+fYyX8oFqw" || symbol == "Ayg6PIon2wA" ||
+        symbol == "ZFDZoN9IbVU" || symbol == "KUjtdPZJo5I") {
+        if (!g_runtime.scoped_imports.load(std::memory_order_acquire)) {result = OrbisError(UINT32_C(0x8002004e)); return true;}
+        result = symbol == "ZFDZoN9IbVU" || symbol == "KUjtdPZJo5I" ? 48 : 32;
         return true;
     }
     if (symbol == "sSAUCCU1dv4" ||
@@ -20185,6 +26844,25 @@ bool TryInvokeBuiltinHle(
     }
     if (symbol == "ASoW5WE-UPo") {
         return TrySubmitAprCommandBuffer(request, result);
+    }
+
+
+
+    if (symbol == "eE4Szl8sil8" || symbol == "qvMUCyyaCSI") {
+        auto submit = request;
+        submit.integer_arguments[2] = 0;
+        submit.integer_arguments[3] =
+            symbol == "qvMUCyyaCSI" ? request.integer_arguments[2] : 0;
+        return TrySubmitAprCommandBuffer(submit, result);
+    }
+    if (symbol == "DLfoNxTFNVk" || symbol == "V7GQTEeUfhw") {
+        return TryAppendAprSynchronization(request, 4, result);
+    }
+    if (symbol == "cQb8Zr8Q0Y0") {
+        return TryAppendAprSynchronization(request, 5, result);
+    }
+    if (symbol == "jK+yuYCI7MA") {
+        return TryAppendAprSynchronization(request, 6, result);
     }
     if (symbol == "rqwFKI4PAiM") {
         return TryWaitAprCommandBuffer(
@@ -20270,6 +26948,44 @@ bool TryInvokeBuiltinHle(
                     static_cast<unsigned long long>(
                         completion_value),
                     completion_ok ? 1 : 0);
+
+
+
+                if (auto* file = std::fopen(
+                        "/data/user/0/app.lsx4.android/files/lsx4-home/"
+                        "ps5-poll-probe.log", "a")) {
+                    std::fprintf(file,
+                        "pid=%ld tid=%ld count=%llu stack=%llx ok=%d "
+                        "returns=%llx,%llx,%llx,%llx "
+                        "args=%llx,%llx,%llx,%llx,%llx,%llx "
+                        "context=%llx,%llx,%llx,%llx ok=%d "
+                        "rbp=%llx completion=%llx value=%llx ok=%d\n",
+                        static_cast<long>(getpid()),
+                        static_cast<long>(syscall(SYS_gettid)),
+                        static_cast<unsigned long long>(count),
+                        static_cast<unsigned long long>(request.guest_stack),
+                        stack_ok ? 1 : 0,
+                        static_cast<unsigned long long>(stack[0]),
+                        static_cast<unsigned long long>(stack[1]),
+                        static_cast<unsigned long long>(stack[2]),
+                        static_cast<unsigned long long>(stack[3]),
+                        static_cast<unsigned long long>(request.integer_arguments[0]),
+                        static_cast<unsigned long long>(request.integer_arguments[1]),
+                        static_cast<unsigned long long>(request.integer_arguments[2]),
+                        static_cast<unsigned long long>(request.integer_arguments[3]),
+                        static_cast<unsigned long long>(request.integer_arguments[4]),
+                        static_cast<unsigned long long>(request.integer_arguments[5]),
+                        static_cast<unsigned long long>(context[0]),
+                        static_cast<unsigned long long>(context[1]),
+                        static_cast<unsigned long long>(context[2]),
+                        static_cast<unsigned long long>(context[3]),
+                        context_ok ? 1 : 0,
+                        static_cast<unsigned long long>(guest_rbp),
+                        static_cast<unsigned long long>(completion_pointer),
+                        static_cast<unsigned long long>(completion_value),
+                        completion_ok ? 1 : 0);
+                    std::fclose(file);
+                }
             }
         }
 #endif
@@ -20448,7 +27164,11 @@ bool TryInvokeBuiltinHle(
         return true;
     }
     if (symbol == "f7KBOafysXo" ||
-        symbol == "RpQJJVKTiFM") {
+        symbol == "RpQJJVKTiFM" ||
+        symbol == "4fU5yvOkVG4") {
+
+
+
         constexpr std::size_t ModuleInfoExSize = 0x1a8;
         constexpr std::size_t ModuleInfoUnwindSize = 0x130;
         const auto queried_address =
@@ -20512,7 +27232,42 @@ bool TryInvokeBuiltinHle(
             module_name.data(), name_bytes);
         const auto image_base = program->image.base;
         const auto image_size = program->image.mapped_size;
+
+
+        const auto eh_frame_header = program->image.eh_frame_header;
+        std::uint64_t eh_frame{};
+        std::uint64_t eh_frame_size{};
+        if (eh_frame_header != 0 &&
+            HasAccessLocked(eh_frame_header, 12, LSX4_PS5_GUEST_READ)) {
+            const auto* const header = reinterpret_cast<const std::uint8_t*>(eh_frame_header);
+            const std::uint8_t encoding = header[1];
+            std::int64_t value{};
+            bool decoded = header[0] == 1;
+            switch (encoding & 0x0fu) {
+            case 0x03: { std::uint32_t raw{}; std::memcpy(&raw, header + 4, 4); value = raw; break; }
+            case 0x0b: { std::int32_t raw{}; std::memcpy(&raw, header + 4, 4); value = raw; break; }
+            case 0x00:
+            case 0x04:
+            case 0x0c: { std::memcpy(&value, header + 4, 8); break; }
+            default: decoded = false; break;
+            }
+            if (decoded) {
+                const auto application = encoding & 0x70u;
+                eh_frame = application == 0x10 ? eh_frame_header + 4 + static_cast<std::uint64_t>(value)
+                         : application == 0x30 ? eh_frame_header + static_cast<std::uint64_t>(value)
+                         : static_cast<std::uint64_t>(value);
+                eh_frame_size = eh_frame < eh_frame_header ? eh_frame_header - eh_frame
+                              : image_base + image_size > eh_frame ? image_base + image_size - eh_frame : 0;
+            }
+        }
         if (symbol == "f7KBOafysXo") {
+            const auto header_size = static_cast<std::uint32_t>(program->image.eh_frame_header_size);
+            const auto frame_size = static_cast<std::uint32_t>(
+                std::min<std::uint64_t>(eh_frame_size, std::numeric_limits<std::uint32_t>::max()));
+            std::memcpy(payload.data() + 0x148, &eh_frame_header, sizeof(eh_frame_header));
+            std::memcpy(payload.data() + 0x150, &eh_frame, sizeof(eh_frame));
+            std::memcpy(payload.data() + 0x158, &header_size, sizeof(header_size));
+            std::memcpy(payload.data() + 0x15c, &frame_size, sizeof(frame_size));
             const auto module_handle =
                 static_cast<std::int32_t>(program->handle);
             std::memcpy(
@@ -20543,6 +27298,9 @@ bool TryInvokeBuiltinHle(
                 payload.data() + 0x1a0,
                 &SegmentCount, sizeof(SegmentCount));
         } else {
+            std::memcpy(payload.data() + 0x108, &eh_frame_header, sizeof(eh_frame_header));
+            std::memcpy(payload.data() + 0x110, &eh_frame, sizeof(eh_frame));
+            std::memcpy(payload.data() + 0x118, &eh_frame_size, sizeof(eh_frame_size));
             std::memcpy(
                 payload.data() + 0x120,
                 &image_base, sizeof(image_base));
@@ -20675,7 +27433,11 @@ bool TryInvokeBuiltinHle(
             destination == 0 ||
             TryWriteGuestBytes(
                 destination, value.data(), sizeof(value));
-        const auto timezone = request.integer_arguments[1];
+
+
+
+        const auto timezone = symbol == "n88vx3C5nW8"
+            ? request.integer_arguments[1] : 0;
         const std::uint64_t zero{};
         const bool wrote_timezone =
             timezone == 0 ||
@@ -20791,7 +27553,38 @@ bool TryInvokeBuiltinHle(
         result = CurrentThreadTlsScratch(0x40);
         return true;
     }
-    if (symbol == "FxVZqBAA7ks") {
+    if (symbol == "PIWqhn9oSxc" || symbol == "beRjXBn-z+o" || symbol == "9wO9XrMsNhc") {
+
+
+
+        const std::int32_t net_errno = symbol == "PIWqhn9oSxc" ? 35 : 57;
+        if (const auto errno_address = CurrentThreadTlsScratch(0x50); errno_address != 0) {
+            (void)TryWriteGuestValue(errno_address, net_errno);
+        }
+        result = OrbisError(UINT32_C(0x80410100) | static_cast<std::uint32_t>(net_errno));
+        return true;
+    }
+    if (symbol == "HQOwnfMGipQ") {
+
+        result = CurrentThreadTlsScratch(0x50);
+        return true;
+    }
+    if (symbol == "FN4gaPmuFV8" &&
+        static_cast<std::int32_t>(request.integer_arguments[0]) != STDOUT_FILENO &&
+        static_cast<std::int32_t>(request.integer_arguments[0]) != STDERR_FILENO) {
+
+        (void)TryGuestKernelWrite(static_cast<std::int32_t>(request.integer_arguments[0]),
+                                  request.integer_arguments[1], request.integer_arguments[2], result);
+        const auto low = static_cast<std::uint32_t>(result);
+        if ((low & UINT32_C(0xffff0000)) == UINT32_C(0x80020000)) {
+            if (const auto errno_address = CurrentThreadTlsScratch(0x40); errno_address != 0) {
+                (void)TryWriteGuestValue(errno_address, static_cast<std::int32_t>(low & UINT32_C(0xffff)));
+            }
+            result = ~std::uint64_t{0};
+        }
+        return true;
+    }
+    if (symbol == "FxVZqBAA7ks" || symbol == "FN4gaPmuFV8") {
         const auto descriptor =
             static_cast<std::int32_t>(request.integer_arguments[0]);
         const auto buffer = request.integer_arguments[1];
@@ -20851,6 +27644,22 @@ bool TryInvokeBuiltinHle(
                     ? " truncated"
                     : "",
                 message.c_str());
+            {
+
+
+                static const bool console_file_enabled = ::access(
+                    "/data/user/0/app.lsx4.android/files/lsx4-home/claude-ps5-hle-trace", F_OK) == 0;
+                static std::mutex console_mutex;
+                static FILE* const console_file = console_file_enabled
+                    ? std::fopen("/data/user/0/app.lsx4.android/files/lsx4-home/claude-ps5-stdout.txt", "w")
+                    : nullptr;
+                if (console_file != nullptr) {
+                    const std::lock_guard console_lock{console_mutex};
+                    std::fprintf(console_file, "[fd%d tid%d] %s\n", descriptor,
+                                 static_cast<int>(gettid()), message.c_str());
+                    std::fflush(console_file);
+                }
+            }
             if (message.find(
                     "increase size of foreach_instancestack") !=
                 std::string::npos) {
@@ -21066,8 +27875,31 @@ bool TryInvokeBuiltinHle(
         result = 0;
         return true;
     }
-    if (symbol == "gjP9-KQzoUk" ||
-        symbol == "hGbf2QTBmqc") {
+    if (symbol == "gjP9-KQzoUk") {
+        if (static_cast<std::int32_t>(request.integer_arguments[0]) != 1) {
+            result = OrbisError(UINT32_C(0x80920003));
+            return true;
+        }
+        if (request.integer_arguments[1] == 0) {
+            result = OrbisError(UINT32_C(0x80920001));
+            return true;
+        }
+
+
+        std::array<std::uint8_t, 28> information{};
+        constexpr float TouchDensity = 44.86f;
+        constexpr std::uint16_t TouchWidth = 1920;
+        constexpr std::uint16_t TouchHeight = 943;
+        std::memcpy(information.data(), &TouchDensity, sizeof(TouchDensity));
+        std::memcpy(information.data() + 4, &TouchWidth, sizeof(TouchWidth));
+        std::memcpy(information.data() + 6, &TouchHeight, sizeof(TouchHeight));
+        information[8] = information[9] = 30;
+        information[11] = information[12] = 1;
+        result = TryWriteGuestBytes(request.integer_arguments[1], information.data(), information.size())
+            ? 0 : OrbisError(MemoryFault);
+        return true;
+    }
+    if (symbol == "hGbf2QTBmqc") {
         std::array<std::uint8_t, 0x40> information{};
         constexpr float TouchDensity = 44.86f;
         constexpr std::uint16_t TouchWidth = 1920;
@@ -21099,18 +27931,93 @@ bool TryInvokeBuiltinHle(
         return true;
     }
     if (symbol == "AcslpN1jHR8") {
-        const std::array<std::uint8_t, 0x20> information{};
+
+
+        constexpr auto InvalidHandle = UINT32_C(0x80920003);
+        constexpr auto InvalidArgument = UINT32_C(0x80920001);
+        if (static_cast<std::int32_t>(request.integer_arguments[0]) != 1) {
+            result = OrbisError(InvalidHandle);
+            return true;
+        }
+        if (request.integer_arguments[1] == 0) {
+            result = OrbisError(InvalidArgument);
+            return true;
+        }
+        const std::array<std::uint8_t, 20> information{};
         result = TryWriteGuestBytes(
                      request.integer_arguments[1],
                      information.data(), information.size())
             ? 0
-            : OrbisError(UINT32_C(0x80020016));
+            : OrbisError(MemoryFault);
+        return true;
+    }
+    if (symbol == "IHPqcbc0zCA") {
+        constexpr auto InvalidHandle = UINT32_C(0x80920003);
+        constexpr auto InvalidArgument = UINT32_C(0x80920001);
+        if (static_cast<std::int32_t>(request.integer_arguments[0]) != 1) {
+            result = OrbisError(InvalidHandle);
+            return true;
+        }
+        const auto input = request.integer_arguments[1];
+        const auto output = request.integer_arguments[2];
+        if (input == 0 || output == 0) {
+            result = OrbisError(InvalidArgument);
+            return true;
+        }
+
+        std::array<std::uint8_t, 120> data{};
+        if (!TryReadGuestBytes(input, data.data(), data.size())) {
+            result = OrbisError(MemoryFault);
+            return true;
+        }
+        std::array<std::uint8_t, 24> parsed{};
+        parsed[4] = data[0x4c] != 0;
+        const auto unique_length = std::min<std::uint8_t>(data[0x6b], 12);
+        if (unique_length != 0) {
+            constexpr std::int32_t UnsupportedClass = -1;
+            std::memcpy(parsed.data(), &UnsupportedClass, sizeof(UnsupportedClass));
+            parsed[8] = unique_length;
+            std::memcpy(parsed.data() + 12, data.data() + 0x6c, unique_length);
+        }
+        result = TryWriteGuestBytes(output, parsed.data(), parsed.size())
+            ? 0 : OrbisError(MemoryFault);
+        return true;
+    }
+    if (symbol == "fCWdlnmB1Ks") {
+        if (static_cast<std::int32_t>(request.integer_arguments[0]) != 1) {
+            result = OrbisError(UINT32_C(0x80920003));
+            return true;
+        }
+        if (request.integer_arguments[1] == 0) {
+            result = OrbisError(UINT32_C(0x80920001));
+            return true;
+        }
+
+        constexpr std::uint8_t IsRemote = 0;
+        result = TryWriteGuestValue(request.integer_arguments[1], IsRemote)
+            ? 0 : OrbisError(MemoryFault);
         return true;
     }
     if (symbol == "YndgXqQVV7c" ||
         symbol == "q1cHNfGycLI" ||
         symbol == "5Wf4q349s+Q" ||
         symbol == "QjwkT2Ycmew") {
+        constexpr auto InvalidHandle = UINT32_C(0x80920003);
+        constexpr auto InvalidArgument = UINT32_C(0x80920001);
+        const bool read_history = symbol == "q1cHNfGycLI" || symbol == "QjwkT2Ycmew";
+        if (static_cast<std::int32_t>(request.integer_arguments[0]) != 1) {
+            result = OrbisError(InvalidHandle);
+            return true;
+        }
+        const auto count = static_cast<std::int32_t>(request.integer_arguments[2]);
+
+
+
+        if (request.integer_arguments[1] == 0 ||
+            (read_history && (count < 1 || count > 64))) {
+            result = OrbisError(InvalidArgument);
+            return true;
+        }
         std::array<std::uint8_t, 0x78> data{};
         const auto buttons =
             g_ps5_pad_buttons.load(std::memory_order_relaxed);
@@ -21168,13 +28075,9 @@ bool TryInvokeBuiltinHle(
         if (!TryWriteGuestBytes(
                 request.integer_arguments[1],
                 data.data(), data.size())) {
-            result = OrbisError(UINT32_C(0x80020016));
+            result = OrbisError(MemoryFault);
         } else {
-            result =
-                symbol == "q1cHNfGycLI" ||
-                symbol == "QjwkT2Ycmew"
-                ? 1
-                : 0;
+            result = read_history ? 1 : 0;
         }
         return true;
     }
@@ -21221,11 +28124,34 @@ bool TryInvokeBuiltinHle(
                 result = OrbisError(InvalidHandle);
                 return true;
             }
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+            const std::int32_t native_resolution_class =
+                port->second.width >= 3840 ||
+                        port->second.height >= 2160
+                    ? 2
+                    : 1;
+            const bool handheld_display_selected =
+                Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled("diag-ps5-handheld-display-scoped");
+            const auto resolution_class = Lsx4::Ps5Desktop::Gen5AndroidSessionDisplayClass(
+                native_resolution_class, g_runtime.configured_artifact_title,
+                g_runtime.active_artifact_title, handheld_display_selected);
+            if (handheld_display_selected) {
+                static std::atomic<std::uint32_t> reported{};
+                const auto report_bit = native_resolution_class == 2 ? 2u : 1u;
+                if ((reported.fetch_or(report_bit, std::memory_order_relaxed) & report_bit) == 0u)
+                    __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-GFX",
+                        "handheld-display configured=%s active=%s original-class=%d reported-class=%d buffers=%ux%u render-scale-unchanged=1",
+                        g_runtime.configured_artifact_title.c_str(),
+                        g_runtime.active_artifact_title.c_str(), native_resolution_class,
+                        resolution_class, port->second.width, port->second.height);
+            }
+#else
             const std::int32_t resolution_class =
                 port->second.width >= 3840 ||
                         port->second.height >= 2160
                     ? 2
                     : 1;
+#endif
             constexpr std::int32_t DynamicRange = 1;
             constexpr std::uint64_t RefreshRate59_94Hz = 3;
             std::memcpy(
@@ -21506,8 +28432,12 @@ bool TryInvokeBuiltinHle(
                 return true;
             }
         }
-        ObserveAgcFlip(
-            handle, buffer_index, flip_mode, flip_argument);
+#if !defined(__ANDROID__) || !defined(LSX4_PS5_DESKTOP_PATH)
+        FlushDeferredGen5Colors();
+#endif
+
+
+        ObserveAgcFlip(handle, buffer_index, flip_mode, flip_argument);
         result = 0;
         return true;
     }
@@ -21653,6 +28583,15 @@ bool TryInvokeBuiltinHle(
         std::memcpy(
             &state.pixel_format,
             attribute.data() + 0x20, sizeof(state.pixel_format));
+        for (std::int32_t buffer = 0;
+             buffer < buffer_count; ++buffer) {
+            state.buffer_attributes[static_cast<std::size_t>(start_index + buffer)] = {
+                .pixel_format = state.pixel_format,
+                .tiling_mode = state.tiling_mode,
+                .width = state.width,
+                .height = state.height,
+            };
+        }
 #ifdef __ANDROID__
         __android_log_print(
             ANDROID_LOG_INFO, "LSX4-PS5",
@@ -21724,6 +28663,67 @@ bool TryInvokeBuiltinHle(
         result = 0;
         return true;
     }
+    if (symbol == "w2rJhmD+dsE") {
+
+        const auto event_queue = request.integer_arguments[0];
+        const auto id = static_cast<std::int32_t>(request.integer_arguments[1]);
+        const auto user_data = request.integer_arguments[2];
+        const std::lock_guard lock{g_runtime.mutex};
+        if (!g_runtime.guest_event_queues.contains(event_queue)) {
+            result = OrbisError(UINT32_C(0x80020009));
+            return true;
+        }
+        const auto existing = std::ranges::find_if(g_graphics_eq_events,
+            [&](const GraphicsEqEventRegistration& registration) {
+                return registration.event_queue == event_queue && registration.id == id;
+            });
+        if (existing != g_graphics_eq_events.end()) {
+            existing->user_data = user_data;
+        } else {
+            g_graphics_eq_events.push_back(
+                {.event_queue = event_queue, .id = id, .user_data = user_data});
+        }
+#ifdef __ANDROID__
+        __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-EQUEUE",
+            "graphics-eq add queue=0x%llx id=0x%x user=0x%llx subscriptions=%zu",
+            static_cast<unsigned long long>(event_queue), static_cast<unsigned>(id),
+            static_cast<unsigned long long>(user_data), g_graphics_eq_events.size());
+#endif
+        result = 0;
+        return true;
+    }
+    if (symbol == "DL2RXaXOy88") {
+
+        const auto event_queue = request.integer_arguments[0];
+        const auto id = static_cast<std::int32_t>(request.integer_arguments[1]);
+        const std::lock_guard lock{g_runtime.mutex};
+        const auto removed = std::erase_if(g_graphics_eq_events,
+            [&](const GraphicsEqEventRegistration& registration) {
+                return registration.event_queue == event_queue && registration.id == id;
+            });
+        result = removed != 0 ? 0 : OrbisError(UINT32_C(0x80020002));
+        return true;
+    }
+    if (symbol == "5CdQTZIQPxM" || symbol == "Zw7uUVPulbw") {
+
+        std::array<std::uint8_t, 0x20> event{};
+        if (request.integer_arguments[0] == 0 ||
+            !TryReadGuestBytes(request.integer_arguments[0], event.data(), event.size())) {
+            result = 0;
+            return true;
+        }
+        std::uint64_t ident{};
+        std::int16_t filter{};
+        std::uint64_t data{};
+        std::memcpy(&ident, event.data() + 0x00, sizeof(ident));
+        std::memcpy(&filter, event.data() + 0x08, sizeof(filter));
+        std::memcpy(&data, event.data() + 0x10, sizeof(data));
+        const bool graphics = filter == -14;
+        result = symbol == "5CdQTZIQPxM"
+            ? static_cast<std::uint64_t>(static_cast<std::uint32_t>(graphics ? ident : data))
+            : static_cast<std::uint64_t>(static_cast<std::uint32_t>(graphics ? data : ident));
+        return true;
+    }
     if (symbol == "fzyMKs9kim0") {
         const auto event_queue = request.integer_arguments[0];
         const auto events = request.integer_arguments[1];
@@ -21753,7 +28753,9 @@ bool TryInvokeBuiltinHle(
             result = OrbisError(UINT32_C(0x80020003));
             return true;
         }
-        std::uint64_t timeout_microseconds{};
+
+
+        std::uint32_t timeout_microseconds{};
         if (timeout != 0 &&
             !TryReadGuestValue(timeout, timeout_microseconds)) {
             result = OrbisError(UINT32_C(0x80020101));
@@ -21949,6 +28951,13 @@ bool TryInvokeBuiltinHle(
         const auto version =
             static_cast<std::uint32_t>(
                 request.integer_arguments[0]);
+
+
+
+        if (UseFullGen5Graphics()) {
+            return TryGetVersionedAgcRegisterDefaults(
+                version, symbol == "wRbq6ZjNop4", result);
+        }
         if (version != 7 && version != 8 &&
             version != 10 && version != 13) {
             result = 0;
@@ -21974,6 +28983,7 @@ bool TryInvokeBuiltinHle(
         return TryAgcResetDrawQueue(request, result);
     }
     if (symbol == "qj7QZpgr9Uw") {
+        if (UseFullGen5Graphics()) return TryAgcNativeContextState(request, result);
         return TryAgcType2Packet(request, result);
     }
     if (symbol == "LtTouSCZjHM") {
@@ -22025,15 +29035,68 @@ bool TryInvokeBuiltinHle(
         return TryAgcSetRegistersIndirect(
             request, AgcRUcRegsIndirect, result);
     }
+    if (symbol == "nNlUtdDDvZ0") {
+        result = 5u * sizeof(std::uint32_t);
+        return true;
+    }
     if (symbol == "vcmNN+AAXnY" ||
         symbol == "Qrj4c+61z4A" ||
         symbol == "6lNcCp+fxi4") {
-        return TryAgcPatchIndirectAddress(request, result);
+        return TryAgcPatchIndirectAddress(request,
+            symbol == "vcmNN+AAXnY" ? 0x9fu : (symbol == "Qrj4c+61z4A" ? 0x63u : 0x64u), result);
     }
     if (symbol == "d-6uF9sZDIU" ||
         symbol == "z2duB-hHQSM" ||
         symbol == "vRoArM9zaIk") {
-        return TryAgcPatchIndirectCount(request, result);
+        return TryAgcPatchIndirectCount(request,
+            symbol == "d-6uF9sZDIU" ? 0x9fu : (symbol == "z2duB-hHQSM" ? 0x63u : 0x64u), result);
+    }
+    if (symbol == "whb1RL7K4Ss" || symbol == "nCUgItdN2ms" || symbol == "fRG-JOH5+sI") {
+        const auto command = request.integer_arguments[0];
+        if (command == 0) {
+            result = OrbisError(UINT32_C(0x80020003));
+            return true;
+        }
+        std::uint32_t header{};
+        if (!TryReadGuestValue(command, header)) {
+            result = OrbisError(MemoryFault);
+            return true;
+        }
+        const auto wrapper = symbol == "whb1RL7K4Ss" ? AgcRCxRegsIndirect
+            : (symbol == "nCUgItdN2ms" ? AgcRShRegsIndirect : AgcRUcRegsIndirect);
+
+
+        if ((header & 0xc0000000u) == 0xc0000000u &&
+            ((header >> 16u) & 0x3fffu) + 2u == 4u &&
+            ((header >> 8u) & 0xffu) == AgcItNop &&
+            ((header >> 2u) & 0x3fu) == wrapper) {
+            std::array<std::uint32_t, 4> legacy{};
+            if (!TryReadGuestBytes(command, legacy.data(), sizeof(legacy))) {
+                result = OrbisError(MemoryFault);
+                return true;
+            }
+            result = TryWriteGuestValue(command + 4u,
+                static_cast<std::uint32_t>(request.integer_arguments[1]) & 0x3fffu)
+                ? 0 : OrbisError(MemoryFault);
+            return true;
+        }
+        std::array<std::uint32_t, 5> packet{};
+        if (!TryReadGuestBytes(command, packet.data(), sizeof(packet))) {
+            result = OrbisError(MemoryFault);
+            return true;
+        }
+        using PacketClass = Lsx4::Ps5Desktop::AgcIndirectClass;
+        const auto expected = symbol == "whb1RL7K4Ss" ? PacketClass::Context
+            : (symbol == "nCUgItdN2ms" ? PacketClass::Shader : PacketClass::Uconfig);
+        if (!Lsx4::Ps5Desktop::SetNativeAgcIndirectCount(
+                packet, expected, static_cast<std::uint32_t>(request.integer_arguments[1]))) {
+            result = OrbisError(UINT32_C(0x8a6c000c));
+            return true;
+        }
+
+        result = TryWriteGuestValue(command + 16u, packet[4])
+            ? 0 : OrbisError(MemoryFault);
+        return true;
     }
     if (symbol == "n2fD4A+pb+g") {
         return TryAgcSetShRegisterRange(request, result);
@@ -22066,6 +29129,15 @@ bool TryInvokeBuiltinHle(
     if (symbol == "B+aG9DUnTKA") {
         return TryAgcDrawIndexOffset(request, result);
     }
+    if (symbol == "q88lQ+GP5Yk") {
+        return TryAgcDcbDrawIndex(request, result);
+    }
+    if (symbol == "-KRzWekV120") {
+        return TryAgcDcbSetIndexType(request, result);
+    }
+    if (symbol == "fPSCdQxgpSw") {
+        return TryAgcWriteDataPatchAddress(request, result);
+    }
     if (symbol == "k3GhuSNmBLU") {
         return TryAgcCbDispatch(request, result);
     }
@@ -22074,6 +29146,9 @@ bool TryInvokeBuiltinHle(
     }
     if (symbol == "JrtiDtKeS38") {
         return TryAgcAcbResetQueue(request, result);
+    }
+    if (symbol == "-RnpfpxIhec") {
+        return TryAgcAcbDmaData(request, result);
     }
     if (symbol == "cFazmnXpJOE") {
         return TryAgcAcbEventWrite(request, result);
@@ -22107,18 +29182,25 @@ bool TryInvokeBuiltinHle(
         return TryAgcDcbGetLodStats(request, result);
     }
     if (symbol == "gSRnr79F8tQ") {
+        const Lsx4::Ps5Desktop::Ps5AccountingScope account{Lsx4::Ps5Desktop::Ps5Accounting::Acb};
         return TryAgcDriverSubmitAcb(request, result);
     }
-    if (symbol == "UglJIZjGssM") {
+
+
+
+    if (symbol == "UglJIZjGssM" || symbol == "AhGvpITrf4M") {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+        return TryAgcDriverQueueDcb(request, result);
+#else
         return TryAgcDriverSubmitDcb(request, result);
+#endif
     }
     if (symbol == "JfEPXVxhFqA") {
         result = 0;
         return true;
     }
     if (symbol == "h9z6+0hEydk") {
-        result = 0;
-        return true;
+        return TryAgcSuspendPoint(result);
     }
     if (symbol == "ekNvsT22rsY") {
         const auto buffer_length = static_cast<std::uint32_t>(
@@ -22168,6 +29250,30 @@ bool TryInvokeBuiltinHle(
         result = static_cast<std::uint64_t>(handle);
         return true;
     }
+    if (symbol == "s1--uE9mBFw") {
+        const auto handle = static_cast<std::int32_t>(
+            request.integer_arguments[0]);
+        GuestAudioOutPort port{};
+        {
+            const std::lock_guard lock{g_runtime.mutex};
+            const auto found = g_runtime.guest_audio_out_ports.find(handle);
+            if (found == g_runtime.guest_audio_out_ports.end()) {
+                result = OrbisError(UINT32_C(0x80020003));
+                return true;
+            }
+
+
+
+            port = std::move(found->second);
+            g_runtime.guest_audio_out_ports.erase(found);
+        }
+#ifdef __ANDROID__
+
+        CloseGuestAudioOut(port);
+#endif
+        result = 0;
+        return true;
+    }
     if (symbol == "b+uAV89IlxE") {
         const auto handle = static_cast<std::int32_t>(
             request.integer_arguments[0]);
@@ -22175,12 +29281,21 @@ bool TryInvokeBuiltinHle(
             static_cast<std::uint32_t>(request.integer_arguments[1]);
         const auto volumes = request.integer_arguments[2];
         std::array<std::int32_t, 8> channel_volumes{};
-        if (volumes != 0 &&
-            !TryReadGuestBytes(
-                volumes, channel_volumes.data(),
-                sizeof(channel_volumes))) {
-            result = OrbisError(UINT32_C(0x80020101));
-            return true;
+
+
+
+        for (std::size_t channel = 0; channel < channel_volumes.size(); ++channel) {
+            if (volumes == 0 || (flags & (1u << channel)) == 0) {
+                continue;
+            }
+            const auto offset = channel * sizeof(channel_volumes[0]);
+            if (volumes > std::numeric_limits<std::uint64_t>::max() - offset ||
+                !TryReadGuestBytes(
+                    volumes + offset, &channel_volumes[channel],
+                    sizeof(channel_volumes[channel]))) {
+                result = OrbisError(UINT32_C(0x80020101));
+                return true;
+            }
         }
         const std::lock_guard lock{g_runtime.mutex};
         const auto found =
@@ -22287,6 +29402,308 @@ bool TryInvokeBuiltinHle(
     if (symbol == "IWIBBdTHit4") {
         return TryMapFlexibleMemory(request, result);
     }
+
+
+
+
+
+    if (symbol == "14bOACANTBo" || symbol == "Z4QosVuAsA0") {
+
+
+        const auto once_control = request.integer_arguments[0];
+        const auto init_routine = request.integer_arguments[1];
+        constexpr std::uint32_t NeverDone = 0, Done = 1, InProgress = 2;
+        bool accessible{};
+        std::uint64_t fs_base{};
+        {
+            const std::lock_guard lock{g_runtime.mutex};
+            accessible = once_control != 0 &&
+                HasAccessLocked(once_control, sizeof(std::uint32_t), LSX4_PS5_GUEST_READ | LSX4_PS5_GUEST_WRITE);
+            const auto* const thread = CurrentGuestThreadLocked();
+            fs_base = thread != nullptr ? thread->fs_base : 0;
+        }
+        if (!accessible || init_routine == 0) {
+            result = OrbisError(UINT32_C(0x80020016));
+            return true;
+        }
+        auto* const state = reinterpret_cast<std::atomic<std::uint32_t>*>(once_control);
+        for (;;) {
+            auto observed = state->load(std::memory_order_acquire);
+            if (observed == Done) {
+                break;
+            }
+            if (observed == NeverDone &&
+                state->compare_exchange_strong(observed, InProgress, std::memory_order_acq_rel)) {
+                Lsx4::Translation::EntryRequest entry{};
+                entry.argument_count = 0;
+                entry.thread_segment_origin = fs_base;
+                entry.permit_return_sentinel = true;
+                try {
+                    const GuestRunDepthScope depth_scope;
+                    (void)ExecutePs5NestedGuest(init_routine, entry);
+                } catch (...) {
+                    state->store(NeverDone, std::memory_order_release);
+                    throw;
+                }
+                state->store(Done, std::memory_order_release);
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::microseconds(100));
+        }
+        result = 0;
+        return true;
+    }
+    if (symbol == "yDBwVAolDgg") {
+
+
+        const auto address = request.integer_arguments[0];
+        std::uint64_t start{};
+        std::uint64_t end{};
+        {
+            const std::lock_guard lock{g_runtime.mutex};
+            for (const auto& thread : g_runtime.threads) {
+                const auto base = reinterpret_cast<std::uint64_t>(thread.allocation);
+                if (base != 0 && address >= base && address - base < thread.mapping_size) {
+                    start = base;
+                    end = base + thread.mapping_size;
+                    break;
+                }
+            }
+        }
+        constexpr std::uint64_t MainStackBase = 0xff800000u, MainStackEnd = UINT64_C(0x100000000);
+        if (start == 0 && address >= MainStackBase && address < MainStackEnd) {
+            start = MainStackBase;
+            end = MainStackEnd;
+        }
+        if (request.integer_arguments[1] != 0) {
+            (void)TryWriteGuestValue(request.integer_arguments[1], start);
+        }
+        if (request.integer_arguments[2] != 0) {
+            (void)TryWriteGuestValue(request.integer_arguments[2], end);
+        }
+        result = 0;
+        return true;
+    }
+    if (symbol == "04AjkP0jO9U") {
+
+        return InvokeGuestUmtxOperation(request, result);
+    }
+    if (symbol == "WkwEd3N7w0Y" || symbol == "Qhv5ARAoOEc") {
+
+        const auto signal = request.integer_arguments[0];
+        if (signal >= g_guest_exception_handlers.size()) {
+            result = OrbisError(UINT32_C(0x80020016));
+            return true;
+        }
+        g_guest_exception_handlers[signal].store(
+            symbol == "WkwEd3N7w0Y" ? request.integer_arguments[1] : 0, std::memory_order_release);
+        result = 0;
+        return true;
+    }
+    if (symbol == "il03nluKfMk") {
+
+        const auto target = request.integer_arguments[0];
+        const auto signal = request.integer_arguments[1];
+        if (signal >= g_guest_exception_handlers.size()) {
+            result = OrbisError(UINT32_C(0x80020016));
+            return true;
+        }
+        bool exists{};
+        bool self{};
+        {
+            const std::lock_guard lock{g_runtime.mutex};
+            exists = std::ranges::any_of(g_runtime.threads, [&](const GuestThreadContext& thread) {
+                return thread.pthread_handle == target;
+            });
+            const auto* const current = CurrentGuestThreadLocked();
+            self = current != nullptr && current->pthread_handle == target;
+        }
+        if (!exists) {
+            result = OrbisError(UINT32_C(0x80020003));
+            return true;
+        }
+        if (g_guest_exception_handlers[signal].load(std::memory_order_acquire) != 0) {
+            const std::lock_guard lock{g_guest_exception_mutex};
+            const auto [entry, inserted] = g_guest_pending_exceptions.try_emplace(target, 0);
+            entry->second |= UINT64_C(1) << signal;
+            if (inserted) {
+                g_guest_pending_exception_threads.fetch_add(1, std::memory_order_acq_rel);
+            }
+        }
+        result = 0;
+        if (self) {
+            DeliverPendingGuestExceptions(request);
+        }
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+        else if (Ps5AddressWaitQueueSelected()) {
+
+
+
+            g_ps5_address_wait_queue.InterruptThread(target);
+        }
+#endif
+        return true;
+    }
+    if (symbol == "wzvqT4UqKX8") {
+
+
+
+        std::string guest_path;
+        std::filesystem::path host_path;
+        if (!TryReadGuestCString(request.integer_arguments[0], 1024, guest_path) ||
+            !TryResolveGuestPath(guest_path, host_path)) {
+            result = OrbisError(UINT32_C(0x80020002));
+            return true;
+        }
+        const auto wanted = LowerAscii(host_path.filename().string());
+        std::uint64_t handle{};
+        std::uint64_t fs_base{};
+        std::vector<std::uint64_t> initializers;
+        {
+            const std::lock_guard lock{g_runtime.mutex};
+            for (auto& program : g_runtime.programs) {
+                if (program.module &&
+                    LowerAscii(std::filesystem::path{program.path}.filename().string()) == wanted) {
+                    handle = program.handle;
+                    if (!program.started) {
+
+
+                        initializers = program.image.initializer_functions;
+                        program.started = true;
+                    }
+                    break;
+                }
+            }
+            const auto* const thread = CurrentGuestThreadLocked();
+            fs_base = thread != nullptr ? thread->fs_base : 0;
+        }
+        int status = handle != 0 ? LSX4_PS5_EXECUTE_OK : LSX4_PS5_EXECUTE_INVALID_ARGUMENT;
+        Lsx4Ps5GuestResult start_result{};
+        for (const auto initializer : initializers) {
+            Lsx4::Translation::EntryRequest entry{};
+            entry.arguments[0] = request.integer_arguments[1];
+            entry.arguments[1] = request.integer_arguments[2];
+            entry.argument_count = 2;
+            entry.thread_segment_origin = fs_base;
+            entry.permit_return_sentinel = true;
+            const GuestRunDepthScope depth_scope;
+            start_result.value = ExecutePs5NestedGuest(initializer, entry);
+        }
+        Ps5DiagnosticFileLine("load-start module path=" + guest_path + " handle=" + std::to_string(handle) +
+                              " status=" + std::to_string(status));
+#ifdef __ANDROID__
+        __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5",
+            "load-start module path=%s handle=%llu status=%d start=0x%llx",
+            guest_path.c_str(), static_cast<unsigned long long>(handle), status,
+            static_cast<unsigned long long>(start_result.value));
+#endif
+        if (handle == 0 || status != LSX4_PS5_EXECUTE_OK) {
+            result = OrbisError(UINT32_C(0x80020002));
+            return true;
+        }
+        if (request.integer_arguments[5] != 0) {
+            (void)TryWriteGuestValue(request.integer_arguments[5],
+                                     static_cast<std::int32_t>(start_result.value));
+        }
+        result = handle;
+        return true;
+    }
+    if (symbol == "LwG8g3niqwA") {
+
+
+        const auto handle = request.integer_arguments[0];
+        const auto name_address = request.integer_arguments[1];
+        const auto out_address = request.integer_arguments[2];
+        std::string name;
+        if (out_address == 0 || !TryReadGuestCString(name_address, 1024, name) || name.empty()) {
+            result = OrbisError(UINT32_C(0x80020016));
+            return true;
+        }
+        const auto nid = Ps5SymbolNameToNid(name);
+        std::uint64_t address{};
+        {
+            const std::lock_guard lock{g_runtime.mutex};
+            for (const auto& program : g_runtime.programs) {
+                if (handle == 0 ? program.module : program.handle != handle) continue;
+                for (const auto& exported : program.image.exported_symbols) {
+                    if (exported.name == nid || exported.name == name) {
+                        address = exported.address;
+                        break;
+                    }
+                }
+                break;
+            }
+        }
+        Ps5DiagnosticFileLine("dlsym handle=" + std::to_string(handle) + " name=" + name + " nid=" + nid +
+                              " address=" + std::to_string(address));
+#ifdef __ANDROID__
+        static std::atomic<std::uint32_t> dlsym_logs{};
+        if (dlsym_logs.fetch_add(1, std::memory_order_relaxed) < 64u) {
+            __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5", "dlsym handle=%llu name=%s nid=%s address=0x%llx",
+                static_cast<unsigned long long>(handle), name.c_str(), nid.c_str(),
+                static_cast<unsigned long long>(address));
+        }
+#endif
+        if (address == 0) {
+            result = OrbisError(UINT32_C(0x80020003));
+            return true;
+        }
+        result = TryWriteGuestValue(out_address, address) ? 0 : OrbisError(UINT32_C(0x8002000e));
+        return true;
+    }
+    if (symbol == "rVjRvHJ0X6c") {
+        const auto address = request.integer_arguments[0];
+        const auto flags = static_cast<std::int32_t>(request.integer_arguments[1]);
+        const auto info_address = request.integer_arguments[2];
+        const auto info_size = request.integer_arguments[3];
+        if (info_address == 0 || info_size != 72u || (flags != 0 && flags != 1)) {
+            result = OrbisError(UINT32_C(0x80020016));
+            return true;
+        }
+        RegisteredMapping found{};
+        bool have{};
+        {
+            const std::lock_guard lock{g_runtime.mutex};
+            g_runtime.mappings.ForEach([&](const RegisteredMapping& mapping) {
+
+
+                if (mapping.byte_count == 0u || mapping.label.starts_with("ps5-hle-") ||
+                    mapping.label == "ps5-stdio-handle") return;
+                const auto end = mapping.address + mapping.byte_count;
+                const bool contains = address >= mapping.address && address < end;
+                const bool above = flags == 1 && mapping.address > address;
+                if (!contains && !above) return;
+                if (!have || (contains && !(address >= found.address &&
+                                            address < found.address + found.byte_count)) ||
+                    (!contains && mapping.address < found.address &&
+                     !(address >= found.address && address < found.address + found.byte_count))) {
+                    found = mapping;
+                    have = true;
+                }
+            });
+        }
+        if (!have) {
+            result = OrbisError(UINT32_C(0x8002000d));
+            return true;
+        }
+        std::array<std::uint8_t, 72> info{};
+        const std::uint64_t start = found.address;
+        const std::uint64_t end = found.address + found.byte_count;
+        std::int32_t protection{};
+        if (found.protection & LSX4_PS5_GUEST_READ) protection |= 0x01 | 0x10;
+        if (found.protection & LSX4_PS5_GUEST_WRITE) protection |= 0x02 | 0x20;
+        if (found.protection & LSX4_PS5_GUEST_EXECUTE) protection |= 0x04;
+        const bool direct = found.label.find("direct") != std::string::npos;
+        const std::uint32_t bits = (direct ? 2u : 1u) | (1u << 4)              ;
+        std::memcpy(info.data() + 0x00, &start, 8);
+        std::memcpy(info.data() + 0x08, &end, 8);
+        std::memcpy(info.data() + 0x18, &protection, 4);
+        std::memcpy(info.data() + 0x20, &bits, 4);
+        std::memcpy(info.data() + 0x24, found.label.data(), std::min<std::size_t>(found.label.size(), 31u));
+        result = TryWriteGuestBytes(info_address, info.data(), info.size())
+            ? 0 : OrbisError(UINT32_C(0x80020016));
+        return true;
+    }
     if (symbol == "mL8NDH86iQI") {
         return TryMapFlexibleMemory(request, result);
     }
@@ -22313,6 +29730,14 @@ bool TryInvokeBuiltinHle(
     if (symbol == "L-Q3LEjIbgA") {
         return TryMapDirectMemory(request, result);
     }
+    if (symbol == "NcaWUxfMNIQ") {
+        return TryMapNamedDirectMemory(request, result);
+    }
+    if (symbol == "jh+8XiK4LeE") {
+
+        result = 0;
+        return true;
+    }
     if (symbol == "2SKEx6bSq-4") {
         return TryKernelBatchMap(request, result);
     }
@@ -22322,6 +29747,10 @@ bool TryInvokeBuiltinHle(
 
 void SetRuntimeStatus(std::string status) {
     const std::lock_guard lock{g_runtime.mutex};
+
+    if (g_runtime.rebind_poisoned.load(std::memory_order_acquire)) {
+        return;
+    }
     g_runtime.status = std::move(status);
 }
 
@@ -22614,12 +30043,43 @@ std::uint64_t HashPs5ExecutableMemoized(
 bool Ps5PersistentCacheMarkerEnabled(
     const std::filesystem::path& root) {
     std::error_code error;
+
+
+
+    if (!root.empty() && std::filesystem::is_regular_file(
+            root / "diag-ps5-no-persistent-cache", error) && !error) {
+        return false;
+    }
+    error.clear();
     return !root.empty() &&
         std::filesystem::is_regular_file(
             root / "run-jit-persistent-jit-cache",
             error) &&
         !error;
 }
+
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+void ConfigureSonsScopedTieringBeforeGuest(const std::string_view title) {
+    if (title != "PPSA28997" || g_ps5_execution_depth != 0 ||
+        !g_ps5_marker_title_ready.load(std::memory_order_acquire) ||
+        g_effective_guest_cpu_backend.load(std::memory_order_acquire) !=
+            Ps5GuestCpuBackend::Current) return;
+
+
+
+    static const unsigned requested = [] {
+        const bool tiered = Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+            "diag-ps5-tiered-jit-scoped");
+        const bool trace = Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+            "diag-ps5-trace-jit-scoped");
+        return trace ? 3u : tiered ? 1u : 0u;
+    }();
+    if ((requested & 1u) != 0 && !Executor::Jit::TieredJitEnabled())
+        (void)executor_lsx4_ps5_runtime_set_managed_optimization(4, 1);
+    if ((requested & 2u) != 0 && !Executor::Jit::JitTraceCompilationEnabled())
+        (void)executor_lsx4_ps5_runtime_set_managed_optimization(5, 1);
+}
+#endif
 
 void ConfigurePs5TranslationSessionForExecutable(
     const std::filesystem::path& executable) noexcept {
@@ -22641,19 +30101,40 @@ void ConfigurePs5TranslationSessionForExecutable(
         const bool marker_enabled =
             Ps5PersistentCacheMarkerEnabled(root);
         bool memo_hit{};
-        const auto identity =
+        const auto executable_identity =
             configured_identity != 0u
             ? configured_identity
             : marker_enabled
             ? HashPs5ExecutableMemoized(
                   executable, root, title, memo_hit)
             : 0u;
+        const auto identity = Lsx4::Ps5Desktop::CurrentCpuCacheIdentity(
+            executable_identity, g_ps5_current_cpu_profile);
         const bool enabled =
             marker_enabled && identity != 0u &&
             !root.empty() && !title.empty();
         Lsx4::Translation::ConfigureArtifactStore(
             enabled ? root.string() : std::string{},
             title, identity, enabled);
+
+
+        if (!g_ps5_marker_title_ready.load(std::memory_order_acquire) && IsConsoleTitleId(title)) {
+            g_ps5_marker_title = title;
+            g_ps5_marker_title_ready.store(true, std::memory_order_release);
+        }
+#ifdef __ANDROID__
+        __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5",
+            "gameplay-preset title=%s name=%s automatic=%u developer-markers-required=0 user-settings-unchanged=1",
+            title.c_str(), Lsx4::Ps5Desktop::HasBuiltinPs5GameplayPreset(title) ?
+                "sons-resident-v1" : "standard",
+            unsigned(Lsx4::Ps5Desktop::HasBuiltinPs5GameplayPreset(title)));
+#endif
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+        ConfigureSonsScopedTieringBeforeGuest(title);
+        g_ps5_mutex_lookup_cache_selected.store((title == "PPSA28997" || Ps5ReferenceFlowTitle()) &&
+            Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled("diag-ps5-mutex-lookup-cache-scoped"),
+            std::memory_order_release);
+#endif
         {
             const std::lock_guard lock{g_runtime.mutex};
             g_runtime.active_artifact_title = title;
@@ -22689,6 +30170,10 @@ void ConfigurePs5TranslationSessionForExecutable(
 void ResetPs5TranslationSession(
     const bool restore_current_title = false) noexcept {
     try {
+        if (!restore_current_title) {
+            const std::lock_guard lock{g_agc_shader_headers_mutex};
+            g_agc_shader_headers.Clear();
+        }
         const auto generation =
             g_translation_session_generation.fetch_add(
                 1, std::memory_order_relaxed);
@@ -23033,6 +30518,39 @@ extern "C" int executor_lsx4_ps5_runtime_set_guest_cpu_backend(
             return static_cast<int>(
                 Ps5GuestCpuBackend::FexExperimental);
         }
+
+
+        g_ps5_current_cpu_profile = Lsx4::Ps5Desktop::ReadCurrentCpuProfile(
+            runtime_root != nullptr ? std::filesystem::path{runtime_root}
+                                    : std::filesystem::path{});
+        const auto& cpu_profile = g_ps5_current_cpu_profile.values;
+        {
+            const std::lock_guard profile_lock{Executor::CpuTuning::ProfileMutex()};
+            Executor::CpuTuning::MutableProfile() = cpu_profile;
+        }
+        Executor::Jit::ConfigureHostFeatureDisableMask(
+            Executor::CpuTuning::EffectiveJitDisableMask(cpu_profile));
+        if (g_ps5_current_cpu_profile.loaded) {
+
+
+
+            Common::ConfigureAndroidThreadScheduler(
+                static_cast<std::uint32_t>(cpu_profile.scheduler),
+                cpu_profile.preferred_heavy_threads);
+        }
+#ifdef __ANDROID__
+        __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5",
+            "cpu-profile source=%s preset=%u execution=%u block=%u atomics=%u "
+            "fp=%u clock=%u identity=0x%llx reason=%s",
+            g_ps5_current_cpu_profile.loaded ? "android-v1" : "legacy-default",
+            static_cast<unsigned>(cpu_profile.preset),
+            static_cast<unsigned>(cpu_profile.execution_mode),
+            static_cast<unsigned>(cpu_profile.jit_block_size),
+            static_cast<unsigned>(cpu_profile.atomics),
+            static_cast<unsigned>(cpu_profile.fp_accuracy), cpu_profile.guest_clock_percent,
+            static_cast<unsigned long long>(Executor::CpuTuning::TranslationCacheIdentity(cpu_profile)),
+            g_ps5_current_cpu_profile.error.c_str());
+#endif
         g_effective_guest_cpu_backend.store(
             Ps5GuestCpuBackend::Current, std::memory_order_release);
         g_guest_cpu_backend_supported = true;
@@ -23072,6 +30590,49 @@ extern "C" int executor_lsx4_ps5_runtime_set_guest_cpu_backend(
     preflight.platform_mask = LSX4_FEX_PLATFORM_PS5;
     preflight.guest_cpu_profile =
         Executor::Fex::GuestCpuProfileKind::Ps5Zen2;
+    const auto fex_cpu_profile = Lsx4::Ps5Desktop::ReadCurrentCpuProfile(root);
+    if (!fex_cpu_profile.loaded) {
+        g_effective_guest_cpu_backend.store(
+            Ps5GuestCpuBackend::Current, std::memory_order_release);
+        g_guest_cpu_backend_supported = false;
+        g_guest_cpu_backend_fallback_reason =
+            "ps5-fex-cpu-profile-invalid:" + fex_cpu_profile.error;
+        RefreshGuestCpuBackendStatusLocked();
+        return static_cast<int>(Ps5GuestCpuBackend::Current);
+    }
+    preflight.cpu_tuning = Lsx4::Ps5Desktop::Ps5FexCpuTuning(fex_cpu_profile.values);
+
+
+
+
+
+    Common::ConfigureAndroidThreadScheduler(
+        static_cast<std::uint32_t>(fex_cpu_profile.values.scheduler),
+        fex_cpu_profile.values.preferred_heavy_threads);
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    const auto geometry_marker = root / "diag-ps5-fex-exact-geometry-scoped";
+    const bool geometry_selected = Lsx4::Ps5Desktop::Gen5FexSonsProfile(root) &&
+        !Ps5MarkerAppliesToTitle(geometry_marker.c_str(), {}) &&
+        Ps5MarkerAppliesToTitle(geometry_marker.c_str(), "PPSA28997");
+    const auto geometry_flags = Lsx4::Ps5Desktop::Gen5FexGeometryFlags(
+        geometry_selected ? "PPSA28997" : "", geometry_selected,
+        preflight.cpu_tuning.block_linking, preflight.cpu_tuning.jit_block_size);
+    preflight.configure_flags |= geometry_flags;
+    __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-FEX",
+        "exact-geometry scoped=%u block-linking=%u block-size=%u flags=0x%x source=cpu-profile memory-ordering-unchanged=1",
+        unsigned(geometry_selected), preflight.cpu_tuning.block_linking,
+        preflight.cpu_tuning.jit_block_size, geometry_flags);
+    const auto trial_marker = root / "diag-ps5-scalar-tso-trial-scoped";
+    if (preflight.cpu_tuning.atomics == 2 && preflight.cpu_tuning.fast_memory != 0 &&
+            preflight.cpu_tuning.memory_manager != 2 &&
+            preflight.cpu_tuning.accurate_cache_line_stores == 0 &&
+            Lsx4::Ps5Desktop::Gen5FexSonsProfile(root) &&
+            !Ps5MarkerAppliesToTitle(trial_marker.c_str(), {}) &&
+            Ps5MarkerAppliesToTitle(trial_marker.c_str(), "PPSA28997")) {
+        preflight.configure_flags |= LSX4_FEX_CONFIG_RELAX_VECTOR_TSO_AB |
+            LSX4_FEX_CONFIG_RELAX_MEMCPY_SET_TSO_AB;
+    }
+#endif
     if (!Executor::Jit::HostFlagMEnabled()) {
         preflight.host_isa_feature_mask &=
             ~(LSX4_FEX_HOST_ISA_FLAGM | LSX4_FEX_HOST_ISA_FLAGM2);
@@ -23156,11 +30717,6 @@ extern "C" void executor_lsx4_ps5_runtime_wait_if_paused() noexcept {
 
 extern "C" int executor_lsx4_ps5_runtime_set_paused(const int paused) {
     const bool requested = paused != 0;
-
-
-    if (requested) {
-        Lsx4::Ps5Desktop::SetPs5AudioSessionPaused(true);
-    }
     {
         const std::lock_guard lock{g_runtime_pause_mutex};
         const bool current =
@@ -23182,7 +30738,6 @@ extern "C" int executor_lsx4_ps5_runtime_set_paused(const int paused) {
     }
     if (!requested) {
         g_runtime_pause_changed.notify_all();
-        Lsx4::Ps5Desktop::SetPs5AudioSessionPaused(false);
     }
     return 0;
 }
@@ -23224,6 +30779,24 @@ extern "C" const char* executor_lsx4_ps5_runtime_lifecycle_status() {
     return snapshot.c_str();
 }
 
+
+extern "C" int executor_lsx4_ps5_runtime_game_frame_stats(
+    std::uint64_t* const values, const std::size_t value_count) {
+    constexpr std::size_t ValueCount = 3u;
+    if (values == nullptr || value_count < ValueCount) {
+        return 0;
+    }
+    values[0] = 1u;
+#if defined(__ANDROID__)
+    values[1] = Lsx4::Ps5Desktop::GetGameFrameCount();
+    values[2] = Lsx4::Ps5Desktop::ExchangeGameFrameMaxIntervalNs();
+#else
+    values[1] = 0u;
+    values[2] = 0u;
+#endif
+    return static_cast<int>(ValueCount);
+}
+
 extern "C" int executor_lsx4_ps5_runtime_hud_stats(
     std::uint64_t* const values, const std::size_t value_count) {
     constexpr std::size_t ValueCount = 99u;
@@ -23235,7 +30808,13 @@ extern "C" int executor_lsx4_ps5_runtime_hud_stats(
     std::uint64_t draw_count{};
     std::uint64_t submit_count{};
     {
-        const std::lock_guard lock{g_runtime.mutex};
+
+
+
+
+
+        const std::unique_lock lock{g_runtime.mutex, std::try_to_lock};
+        if (!lock.owns_lock()) return -2;
         draw_count = g_runtime.agc_draw_count;
         submit_count = g_runtime.agc_submit_count;
     }
@@ -23302,8 +30881,12 @@ extern "C" int executor_lsx4_ps5_runtime_hud_stats(
     values[15] = cpu.stored_native_captured;
     values[16] = cpu.stored_ir_written;
     values[17] = cpu.stored_native_written;
+#ifdef __ANDROID__
+    values[18] = Lsx4::Ps5Desktop::IsVulkanArmGpuFastPathEnabled() ? 1u : 0u;
+#else
     values[18] = g_ps5_managed_optimizations[1].load(
         std::memory_order_acquire) ? 1u : 0u;
+#endif
     values[19] = g_ps5_managed_optimizations[2].load(
         std::memory_order_acquire) ? 1u : 0u;
     values[20] = g_ps5_managed_optimizations[3].load(
@@ -23326,8 +30909,10 @@ extern "C" int executor_lsx4_ps5_runtime_hud_stats(
         : 0u;
     values[26] =
         Lsx4::Ps5Desktop::GetVulkanEffectiveAnisotropy();
-    values[27] = Executor::Jit::TieredJitEnabled() ? 1u : 0u;
+    values[27] = Ps5ManagedOptimizationHasBackendConsumer(4) &&
+        Executor::Jit::TieredJitEnabled() ? 1u : 0u;
     values[28] =
+        Ps5ManagedOptimizationHasBackendConsumer(5) &&
         Executor::Jit::JitTraceCompilationEnabled() ? 1u : 0u;
     const auto vk_readback =
         Lsx4::Ps5Desktop::GetVulkanReadbackBatchStats();
@@ -23438,17 +31023,34 @@ extern "C" int executor_lsx4_ps5_runtime_set_managed_optimization(
             static_cast<int>(g_ps5_managed_optimizations.size())) {
         return LSX4_PS5_EXECUTE_INVALID_ARGUMENT;
     }
+    if (!Ps5ManagedOptimizationHasBackendConsumer(option)) {
+
+        return active ? LSX4_PS5_EXECUTE_UNSUPPORTED : LSX4_PS5_EXECUTE_OK;
+    }
+    if (option >= 16 && option <= 18 &&
+            g_effective_guest_cpu_backend.load(std::memory_order_acquire) ==
+                Ps5GuestCpuBackend::FexExperimental &&
+            active != Ps5ManagedOptimizationEnabled(static_cast<std::size_t>(option))) {
+
+
+        return LSX4_PS5_EXECUTE_BACKEND_NOT_READY;
+    }
     int status = LSX4_PS5_EXECUTE_OK;
     bool effective = active;
     switch (option) {
     case 1:
+#ifdef __ANDROID__
+        Lsx4::Ps5Desktop::SetVulkanArmGpuFastPathEnabled(active);
+        effective = Lsx4::Ps5Desktop::IsVulkanArmGpuFastPathEnabled();
+#else
+        effective = false;
+        if (active) status = LSX4_PS5_EXECUTE_BACKEND_NOT_READY;
+#endif
         break;
     case 2:
         Lsx4::Ps5Desktop::SetVulkanCoarseFragmentShadingEnabled(active);
         effective =
             Lsx4::Ps5Desktop::IsVulkanCoarseFragmentShadingEnabled();
-        break;
-    case 3:
         break;
     case LimitAnisotropy2x:
         break;
@@ -23603,9 +31205,13 @@ extern "C" int executor_lsx4_ps5_runtime_set_managed_optimization(
 
 extern "C" int executor_lsx4_ps5_runtime_initialize(
     const Lsx4Ps5RuntimeConfig* const config) {
+    if (g_ps5_execution_depth != 0) {
+        return LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+    }
     if (config == nullptr || config->size < sizeof(Lsx4Ps5RuntimeConfig) ||
         config->abi_version != LSX4_PS5_RUNTIME_ABI_VERSION ||
         config->guest_page_size != LSX4_PS5_GUEST_PAGE_SIZE ||
+        (config->reserved & ~LSX4_PS5_CONFIG_SCOPED_IMPORTS) != 0 ||
         config->guest_address_limit <= 0x10000) {
         return LSX4_PS5_EXECUTE_INVALID_ARGUMENT;
     }
@@ -23641,6 +31247,16 @@ extern "C" int executor_lsx4_ps5_runtime_initialize(
     }
     Common::InitializeAndroidThreadAffinity();
     executor_lsx4_ps5_runtime_reset();
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+
+    const std::lock_guard command_session{g_gen5_command_admission_mutex};
+    if (!g_gen5_command_worker.ResetSession()) return LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+    if (!g_gen5_submission_worker.ResetSession()) return LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+    g_gen5_suspend_point.ResetSession();
+    g_gen5_submission_worker_active.store(false, std::memory_order_release);
+    g_gen5_submission_accepted.store(0u, std::memory_order_relaxed);
+    g_gen5_submission_completed.store(0u, std::memory_order_relaxed);
+#endif
     g_ps5_pad_buttons.store(0, std::memory_order_relaxed);
     g_ps5_pad_timestamp.store(0, std::memory_order_relaxed);
     for (std::size_t axis = 0;
@@ -23654,6 +31270,8 @@ extern "C" int executor_lsx4_ps5_runtime_initialize(
     {
         const std::lock_guard lock{g_runtime.mutex};
         g_runtime.initialized = true;
+        g_runtime.scoped_imports =
+            (config->reserved & LSX4_PS5_CONFIG_SCOPED_IMPORTS) != 0;
         g_runtime.shutdown_requested.store(
             false, std::memory_order_release);
         g_runtime.guest_address_limit = config->guest_address_limit;
@@ -23661,6 +31279,12 @@ extern "C" int executor_lsx4_ps5_runtime_initialize(
             artifact_root;
         g_runtime.configured_artifact_title =
             configured_artifact_title;
+
+        if (!g_ps5_marker_title_ready.load(std::memory_order_acquire) &&
+            IsConsoleTitleId(configured_artifact_title)) {
+            g_ps5_marker_title = configured_artifact_title;
+            g_ps5_marker_title_ready.store(true, std::memory_order_release);
+        }
         g_runtime.configured_executable_identity =
             configured_executable_identity;
         g_runtime.preferred_image_base =
@@ -23686,9 +31310,23 @@ extern "C" int executor_lsx4_ps5_runtime_initialize(
     }
 
     InstallPs5DiagnosticFaultHandlers();
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    ConfigureSonsScopedTieringBeforeGuest(configured_artifact_title);
+#endif
 #ifdef __ANDROID__
+
+
+    if (Ps5DiagnosticFaultProbeEnabled() &&
+        std::getenv("EXECUTOR_DIAG_JIT_RIP_PROBE") == nullptr) {
+        std::string probe_spec;
+        const auto probe_path = artifact_root / "diag-ps5-rip-probe-spec";
+        (void)Lsx4::Ps5Desktop::ReadBoundedRipProbeSpec(
+            probe_path.string().c_str(), probe_spec);
+        Executor::Jit::ConfigureJitRipProbesForDiagnostics(probe_spec);
+    }
     Lsx4::Ps5Desktop::ConfigureVulkanPipelineCacheIdentity(
         artifact_root.string(), configured_artifact_title);
+    Lsx4::Ps5Desktop::AvPlayer::ConfigureDiagnostics(artifact_root.string());
 #endif
     return 0;
 }
@@ -23701,7 +31339,19 @@ extern "C" int executor_lsx4_ps5_runtime_set_callbacks(
         return LSX4_PS5_EXECUTE_INVALID_ARGUMENT;
     }
     const std::lock_guard lock{g_runtime.mutex};
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+
+
+    if (!g_runtime.amm_guest_mappings.empty()) {
+        g_ps5_gpu_only_amm_pins.DisableAdmission();
+        if (g_ps5_gpu_only_amm_pins.ConflictsPhysical(0, Ps5DirectMemorySize))
+            return LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+    }
+    if (!Ps5OutputDisableAdmissionLocked()) return LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+    if (!g_ps5_immutable_pages.Disable()) return LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+#endif
     g_runtime.callbacks = *callbacks;
+    g_callbacks_generation.fetch_add(1, std::memory_order_release);
     return 0;
 }
 
@@ -23715,6 +31365,10 @@ extern "C" int executor_lsx4_ps5_runtime_register_mapping(
     if (!g_runtime.initialized) {
         return LSX4_PS5_EXECUTE_NOT_INITIALIZED;
     }
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    if (g_ps5_immutable_pages.OverlapsVirtual(mapping->guest_address, mapping->byte_count) &&
+            !g_ps5_immutable_pages.Disable()) return LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+#endif
     return RegisterMappingLocked(mapping->guest_address, mapping->byte_count,
                                  mapping->protection, mapping->label, false)
         ? 0
@@ -23724,6 +31378,11 @@ extern "C" int executor_lsx4_ps5_runtime_register_mapping(
 extern "C" int executor_lsx4_ps5_runtime_unregister_mapping(
     const std::uint64_t guest_address, const std::uint64_t byte_count) {
     const std::lock_guard lock{g_runtime.mutex};
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    if (!Ps5OutputBeforeMutationLocked(guest_address, byte_count)) return LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+    if (g_ps5_immutable_pages.OverlapsVirtual(guest_address, byte_count) &&
+            !g_ps5_immutable_pages.Disable()) return LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+#endif
     const auto removed =
         g_runtime.mappings.EraseExact(guest_address, byte_count, false);
     return removed != 0 ? 0 : LSX4_PS5_EXECUTE_INVALID_ARGUMENT;
@@ -23739,8 +31398,13 @@ extern "C" int executor_lsx4_ps5_runtime_execute(
         return LSX4_PS5_EXECUTE_INVALID_ARGUMENT;
     }
     *result = {};
+    const GuestRunDepthScope depth_scope;
 
     (void)WaitForRuntimeResume();
+    if (g_runtime.rebind_poisoned.load(std::memory_order_acquire)) {
+        result->status = LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+        return result->status;
+    }
     if (g_runtime.shutdown_requested.load(std::memory_order_acquire)) {
         result->status = LSX4_PS5_EXECUTE_NOT_INITIALIZED;
         return result->status;
@@ -23748,14 +31412,31 @@ extern "C" int executor_lsx4_ps5_runtime_execute(
 
     std::uint64_t execution_thread_handle{};
     std::uint64_t execution_pthread_handle{};
+    Ps5ExecutionLease execution_lease;
     {
         const std::lock_guard lock{g_runtime.mutex};
-        if (!g_runtime.initialized) {
+        if (g_runtime.rebind_poisoned.load(std::memory_order_acquire)) {
+            result->status = LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+            return result->status;
+        }
+        if (!g_runtime.initialized ||
+            g_runtime.shutdown_requested.load(std::memory_order_acquire)) {
             result->status = LSX4_PS5_EXECUTE_NOT_INITIALIZED;
             return result->status;
         }
         if (!HasAccessLocked(entry->address, 1, LSX4_PS5_GUEST_EXECUTE)) {
             result->status = LSX4_PS5_EXECUTE_UNMAPPED_ENTRY;
+            return result->status;
+        }
+
+
+
+        if (g_runtime.scoped_imports && std::ranges::any_of(
+                g_runtime.programs, [](const LoadedProgram& program) {
+                    return Lsx4::Ps5Desktop::HasUnresolvedStrongScopedImports(
+                        program.image);
+                })) {
+            result->status = LSX4_PS5_EXECUTE_BACKEND_NOT_READY;
             return result->status;
         }
         const auto thread = std::ranges::find(
@@ -23765,6 +31446,7 @@ extern "C" int executor_lsx4_ps5_runtime_execute(
             execution_thread_handle = thread->handle;
             execution_pthread_handle = thread->pthread_handle;
         }
+        execution_lease.EnterLocked();
     }
 
 #ifndef __ANDROID__
@@ -23867,7 +31549,9 @@ extern "C" int executor_lsx4_ps5_runtime_execute(
     }
     g_current_guest_thread_handle = previous_thread_handle;
     g_current_guest_fs_base = previous_fs_base;
-    result->status = LSX4_PS5_EXECUTE_OK;
+    result->status = (g_runtime.scoped_dispatch_failed.load(std::memory_order_acquire) ||
+        g_runtime.rebind_poisoned.load(std::memory_order_acquire))
+        ? LSX4_PS5_EXECUTE_INTERNAL_ERROR : LSX4_PS5_EXECUTE_OK;
     return result->status;
 }
 
@@ -23880,6 +31564,9 @@ extern "C" int executor_lsx4_ps5_runtime_load_eboot(
     }
     *executable = {};
     const std::lock_guard module_load_lock{g_module_load_mutex};
+    if (g_runtime.rebind_poisoned.load(std::memory_order_acquire)) {
+        return LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+    }
     std::uint64_t handle{};
     Funnel::Ps5Desktop::LoaderOptions loader_options{};
     {
@@ -23899,6 +31586,71 @@ extern "C" int executor_lsx4_ps5_runtime_load_eboot(
     std::string error;
     auto loader_context = SnapshotLoaderContext(handle, false);
     const auto host = Ps5LoaderHost(&loader_context);
+#ifdef __ANDROID__
+
+
+    std::string resolution_title;
+    {
+        const std::lock_guard lock{g_runtime.mutex};
+        resolution_title = Ps5ArtifactTitleForExecutable(
+            std::filesystem::path{path}, g_runtime.configured_artifact_title);
+    }
+    constexpr const char* low_resolution_marker =
+        "/data/user/0/app.lsx4.android/files/lsx4-home/diag-ps5-low-resolution-modes-scoped";
+#if defined(LSX4_PS5_DESKTOP_PATH)
+    constexpr const char* native_fullscreen_marker =
+        "/data/user/0/app.lsx4.android/files/lsx4-home/diag-ps5-sons-native-fullscreen-scoped";
+    const bool native_fullscreen = resolution_title == "PPSA28997" &&
+        (Lsx4::Ps5Desktop::BuiltinPs5GameplaySwitchEnabled(
+            resolution_title, "diag-ps5-sons-native-fullscreen-scoped") ||
+         (!Ps5MarkerAppliesToTitle(native_fullscreen_marker, {}) &&
+          Ps5MarkerAppliesToTitle(native_fullscreen_marker, resolution_title)));
+    if (native_fullscreen) {
+        if (std::filesystem::path{path}.filename() == "eboot.bin") {
+            loader_options.prepare_private_image = [](std::span<std::uint8_t> bytes) {
+
+
+                const bool applied = Lsx4::Ps5Desktop::ConfigureSonsNativeLowResolution(
+                    bytes, "PPSA28997", "eboot.bin", true);
+                Ps5DiagnosticFileLine(std::string{"native-fullscreen title=PPSA28997 applied="} +
+                    (applied ? "1 native-minimum=640 mode-list=320 original-function-sha256="
+                        "c186f0cbee221f44cdcefedebfeda0a1d7f2035e31caaca2c447f289c2f81ede"
+                             : "0 revision-or-filename-mismatch"));
+            };
+        }
+    } else
+#endif
+
+
+    if (resolution_title == "PPSA21564" && std::filesystem::path{path}.filename() == "eboot.bin" &&
+        !Ps5MarkerAppliesToTitle("/data/user/0/app.lsx4.android/files/lsx4-home/diag-ps5-astro-native-resolution",
+            resolution_title)) {
+        loader_options.prepare_private_image = [](std::span<std::uint8_t> bytes) {
+            const auto preset = Lsx4::Ps5Desktop::ApplyAstroRenderPreset(bytes, 960u, 544u);
+            __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5", "astro-render-preset applied=%u %s",
+                unsigned(preset.applied), preset.detail.c_str());
+            if (!Ps5MarkerAppliesToTitle("/data/user/0/app.lsx4.android/files/lsx4-home/diag-ps5-astro-rt", "PPSA21564")) {
+                const auto lighting = Lsx4::Ps5Desktop::ApplyAstroNoRtPreset(bytes);
+                __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5", "astro-lighting-preset non-rt applied=%u %s",
+                    unsigned(lighting.applied), lighting.detail.c_str());
+                Ps5DiagnosticFileLine(std::string{"astro-lighting-preset non-rt applied="} +
+                    (lighting.applied ? "1 " : "0 ") + lighting.detail);
+            }
+            Ps5DiagnosticFileLine(std::string{"astro-render-preset applied="} + (preset.applied ? "1 " : "0 ") +
+                preset.detail);
+        };
+    }
+    if (resolution_title == "PPSA28997" &&
+        !Ps5MarkerAppliesToTitle(low_resolution_marker, {}) &&
+        Ps5MarkerAppliesToTitle(low_resolution_marker, resolution_title)) {
+        loader_options.prepare_private_image = [](std::span<std::uint8_t> bytes) {
+            const bool applied = Lsx4::Ps5Desktop::AddSonsLowResolutionModes(
+                bytes, "PPSA28997", true);
+            Ps5DiagnosticFileLine(std::string{"resolution-modes title=PPSA28997 applied="} +
+                                  (applied ? "1 lower-modes" : "0 revision-mismatch"));
+        };
+    }
+#endif
     if (!Funnel::Ps5Desktop::LoadNextGenExecutable(
             path, host, image, error, loader_options)) {
         SetRuntimeStatus("PS5 eboot load failed: " + error);
@@ -23958,6 +31710,37 @@ extern "C" int executor_lsx4_ps5_runtime_load_eboot(
     return 0;
 }
 
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+void PrepareSonsNativeFullscreenCallerImage(std::span<std::uint8_t> image) {
+    constexpr const char* marker =
+        "/data/user/0/app.lsx4.android/files/lsx4-home/diag-ps5-sons-native-fullscreen-scoped";
+    const bool automatic = g_ps5_marker_title_ready.load(std::memory_order_acquire) &&
+        Lsx4::Ps5Desktop::BuiltinPs5GameplaySwitchEnabled(
+            g_ps5_marker_title, "diag-ps5-sons-native-fullscreen-scoped");
+    if (!automatic && (Ps5MarkerAppliesToTitle(marker, {}) ||
+        !Ps5MarkerAppliesToTitle(marker, "PPSA28997"))) return;
+    const bool applied = Lsx4::Ps5Desktop::ConfigureSonsNativeFullscreenCaller(
+        image, "PPSA28997", "Il2cppUserAssemblies.prx", true);
+    Ps5DiagnosticFileLine(std::string{"native-fullscreen-caller title=PPSA28997 applied="} +
+        (applied ? "1 explicit-native-mode=1 original-function-sha256="
+            "d26e289e874571ed3e54d0d005846d00c78795ebdac39bb764c6a14c7aed550f"
+                 : "0 revision-mismatch"));
+}
+#endif
+
+void PrepareSonsPipelineScaleImage(std::span<std::uint8_t> image,
+                                   const unsigned divisor) {
+    const bool applied = Lsx4::Ps5Desktop::SetSonsPipelineRenderScale(
+        image, "PPSA28997", "Il2cppUserAssemblies.prx", divisor);
+    Ps5DiagnosticFileLine("render-scale title=PPSA28997 divisor=" +
+        std::to_string(divisor) + " applied=" + (applied ? "1" : "0 revision-mismatch"));
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+
+
+    PrepareSonsNativeFullscreenCallerImage(image);
+#endif
+}
+
 extern "C" int executor_lsx4_ps5_runtime_load_module(
     const std::uint64_t owner_handle, const char* const path,
     Lsx4Ps5LoadedExecutable* const module) {
@@ -23967,9 +31750,13 @@ extern "C" int executor_lsx4_ps5_runtime_load_module(
     }
     *module = {};
     const std::lock_guard module_load_lock{g_module_load_mutex};
+    if (g_runtime.rebind_poisoned.load(std::memory_order_acquire)) {
+        return LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+    }
     Funnel::Ps5Desktop::LoaderOptions loader_options{
         .tls_module_id = 1,
     };
+    std::string render_scale_title;
     {
         const std::lock_guard lock{g_runtime.mutex};
         const auto owner = std::ranges::find(
@@ -23980,6 +31767,8 @@ extern "C" int executor_lsx4_ps5_runtime_load_module(
         if (owner == g_runtime.programs.end() || owner->module) {
             return LSX4_PS5_EXECUTE_INVALID_ARGUMENT;
         }
+        render_scale_title = Ps5ArtifactTitleForExecutable(
+            std::filesystem::path{owner->path}, g_runtime.configured_artifact_title);
         loader_options.preferred_image_base =
             g_runtime.preferred_image_base;
         for (const auto& program : g_runtime.programs) {
@@ -24000,6 +31789,44 @@ extern "C" int executor_lsx4_ps5_runtime_load_module(
     std::string error;
     auto loader_context = SnapshotLoaderContext(owner_handle, false);
     const auto host = Ps5LoaderHost(&loader_context);
+#ifdef __ANDROID__
+    if (Lsx4::Ps5Desktop::IsSonsPipelineAssetModule(
+            render_scale_title, std::filesystem::path{path}.filename().string())) {
+        const auto scoped = [&](const char* marker) {
+            return !Ps5MarkerAppliesToTitle(marker, {}) &&
+                Ps5MarkerAppliesToTitle(marker, render_scale_title);
+        };
+        constexpr const char* root = "/data/user/0/app.lsx4.android/files/lsx4-home/";
+        const auto half_path = std::string{root} + "diag-ps5-render-scale-half-scoped";
+        const auto third_path = std::string{root} + "diag-ps5-render-scale-third-scoped";
+        const auto sixth_path = std::string{root} + "diag-ps5-render-scale-sixth-scoped";
+        const bool half = scoped(half_path.c_str());
+        const bool third = scoped(third_path.c_str());
+        const bool sixth = scoped(sixth_path.c_str());
+#if defined(LSX4_PS5_DESKTOP_PATH)
+        const auto native_path = std::string{root} + "diag-ps5-sons-native-fullscreen-scoped";
+        if (Lsx4::Ps5Desktop::BuiltinPs5GameplaySwitchEnabled(
+                render_scale_title, "diag-ps5-sons-native-fullscreen-scoped") ||
+                scoped(native_path.c_str())) {
+            loader_options.prepare_private_image = [](std::span<std::uint8_t> bytes) {
+                PrepareSonsNativeFullscreenCallerImage(bytes);
+            };
+        }
+#endif
+
+        if (unsigned(half) + unsigned(third) + unsigned(sixth) == 1u) {
+            if (half) loader_options.prepare_private_image = [](std::span<std::uint8_t> bytes) {
+                PrepareSonsPipelineScaleImage(bytes, 2u);
+            };
+            if (third) loader_options.prepare_private_image = [](std::span<std::uint8_t> bytes) {
+                PrepareSonsPipelineScaleImage(bytes, 3u);
+            };
+            if (sixth) loader_options.prepare_private_image = [](std::span<std::uint8_t> bytes) {
+                PrepareSonsPipelineScaleImage(bytes, 6u);
+            };
+        }
+    }
+#endif
     if (!Funnel::Ps5Desktop::LoadNextGenExecutable(
             path, host, image, error, loader_options)) {
         SetRuntimeStatus("PS5 module load failed: " + error);
@@ -24042,6 +31869,12 @@ extern "C" int executor_lsx4_ps5_runtime_load_module(
         return LSX4_PS5_EXECUTE_NOT_INITIALIZED;
     }
     if (!RebindProgramFamily(owner_handle, error)) {
+        if (g_runtime.rebind_poisoned.load(std::memory_order_acquire)) {
+
+
+            ClearRuntimePauseForShutdown();
+            return LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+        }
         Funnel::Ps5Desktop::LoadedImage rolled_back_image{};
         {
             const std::lock_guard lock{g_runtime.mutex};
@@ -24266,6 +32099,9 @@ extern "C" int executor_lsx4_ps5_runtime_load_game(
         Lsx4Ps5LoadedExecutable module{};
         const auto status = executor_lsx4_ps5_runtime_load_module(
             owner_handle, candidate.path.string().c_str(), &module);
+        if (g_runtime.rebind_poisoned.load(std::memory_order_acquire)) {
+            return LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+        }
         if (status != 0) {
             ++failed_modules;
         }
@@ -24297,6 +32133,10 @@ extern "C" int executor_lsx4_ps5_runtime_load_game(
 
 extern "C" int executor_lsx4_ps5_runtime_unload_eboot(
     const std::uint64_t handle) {
+    if (g_ps5_execution_depth != 0 ||
+        g_runtime.rebind_poisoned.load(std::memory_order_acquire)) {
+        return LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+    }
     bool unloading_module{};
     bool module_started{};
     {
@@ -24308,6 +32148,13 @@ extern "C" int executor_lsx4_ps5_runtime_unload_eboot(
         }
         unloading_module = found->module;
         module_started = found->started;
+        if (g_runtime.rebind_poisoned.load(std::memory_order_acquire)) {
+            return LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+        }
+        if (!unloading_module) {
+
+            g_runtime.shutdown_requested.store(true, std::memory_order_release);
+        }
     }
     if (unloading_module) {
         if (module_started) {
@@ -24320,7 +32167,14 @@ extern "C" int executor_lsx4_ps5_runtime_unload_eboot(
             }
         }
 
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+        const std::lock_guard command_order{g_gen5_command_admission_mutex};
+        if (!DrainGen5CommandWorker()) return LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+#endif
         const std::lock_guard module_load_lock{g_module_load_mutex};
+        if (g_runtime.rebind_poisoned.load(std::memory_order_acquire)) {
+            return LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+        }
         Funnel::Ps5Desktop::LoadedImage image{};
         {
             const std::lock_guard lock{g_runtime.mutex};
@@ -24345,6 +32199,10 @@ extern "C" int executor_lsx4_ps5_runtime_unload_eboot(
 
     g_runtime.shutdown_requested.store(true, std::memory_order_release);
     ClearRuntimePauseForShutdown();
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    ShutdownGen5CommandWorker();
+#endif
+    ShutdownAprEngine();
     std::vector<std::thread> guest_host_threads;
     std::vector<std::shared_ptr<GuestSemaphore>> guest_semaphores;
     std::vector<std::shared_ptr<GuestConditionVariable>>
@@ -24405,6 +32263,12 @@ extern "C" int executor_lsx4_ps5_runtime_unload_eboot(
         }
     }
 
+    {
+        std::unique_lock lock{g_runtime.mutex};
+        g_runtime.executions_drained.wait(lock, [] {
+            return g_runtime.active_executions == 0;
+        });
+    }
     std::vector<Funnel::Ps5Desktop::LoadedImage> images;
     std::vector<GuestThreadContext> threads;
     {
@@ -24442,6 +32306,10 @@ extern "C" int executor_lsx4_ps5_runtime_unload_eboot(
                 mapping_base, iterator->mapping_size, true);
             iterator = g_runtime.threads.erase(iterator);
         }
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+        g_ps5_mutex_lookup_cache_selected.store(false, std::memory_order_release);
+        const Lsx4::Ps5Desktop::Gen5ObjectLookupEpoch::Mutation mutex_mutation{g_ps5_mutex_lookup_epoch};
+#endif
         g_runtime.guest_mutexes.clear();
         g_runtime.guest_pthread_attributes.clear();
         g_runtime.guest_semaphores.clear();
@@ -24454,6 +32322,7 @@ extern "C" int executor_lsx4_ps5_runtime_unload_eboot(
         g_runtime.apr_files.clear();
         g_runtime.apr_file_ids_by_path.clear();
         g_runtime.apr_submissions.clear();
+        g_runtime.apr_async_submissions.clear();
         g_runtime.apr_completion_writes.clear();
         g_runtime.apr_command_buffers.clear();
         g_runtime.apr_completion_events.clear();
@@ -24481,6 +32350,7 @@ extern "C" int executor_lsx4_ps5_runtime_unload_eboot(
         g_runtime.next_video_out_handle = 1;
         g_runtime.next_audio_out_handle = 1;
         g_runtime.next_net_pool_handle = 1;
+        g_np_webapi2.Reset();
         g_runtime.next_ssl_handle = 1;
         g_runtime.next_http2_handle = 1;
         g_runtime.next_event_queue_handle = 1;
@@ -24495,6 +32365,7 @@ extern "C" int executor_lsx4_ps5_runtime_unload_eboot(
         g_runtime.agc_logged_draw_signatures.clear();
         g_runtime.agc_draw_signature_logs = 0;
         g_runtime.agc_cx_registers.clear();
+        g_runtime.agc_native_queues.Clear();
         g_runtime.agc_sh_registers.clear();
         g_runtime.agc_uc_registers.clear();
         g_runtime.agc_index_buffer_address = 0;
@@ -24555,9 +32426,17 @@ extern "C" int executor_lsx4_ps5_runtime_start_module(
     *result = {};
     std::uint64_t owner_handle{};
     bool already_started{};
+    if (g_runtime.rebind_poisoned.load(std::memory_order_acquire)) {
+        result->status = LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+        return result->status;
+    }
     std::vector<std::uint64_t> initializers;
     {
         const std::lock_guard lock{g_runtime.mutex};
+        if (g_runtime.rebind_poisoned.load(std::memory_order_acquire)) {
+            result->status = LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+            return result->status;
+        }
         const auto module = std::ranges::find(
             g_runtime.programs, module_handle, &LoadedProgram::handle);
         if (module == g_runtime.programs.end() || !module->module) {
@@ -24618,6 +32497,10 @@ extern "C" int executor_lsx4_ps5_runtime_start_module(
         const std::lock_guard lock{g_runtime.mutex};
         const auto module = std::ranges::find(
             g_runtime.programs, module_handle, &LoadedProgram::handle);
+        if (g_runtime.rebind_poisoned.load(std::memory_order_acquire)) {
+            result->status = LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+            return result->status;
+        }
         if (module != g_runtime.programs.end() && module->module) {
             module->started = true;
         }
@@ -24636,9 +32519,17 @@ extern "C" int executor_lsx4_ps5_runtime_stop_module(
     *result = {};
     std::uint64_t owner_handle{};
     bool started{};
+    if (g_runtime.rebind_poisoned.load(std::memory_order_acquire)) {
+        result->status = LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+        return result->status;
+    }
     std::vector<std::uint64_t> finalizers;
     {
         const std::lock_guard lock{g_runtime.mutex};
+        if (g_runtime.rebind_poisoned.load(std::memory_order_acquire)) {
+            result->status = LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+            return result->status;
+        }
         const auto module = std::ranges::find(
             g_runtime.programs, module_handle, &LoadedProgram::handle);
         if (module == g_runtime.programs.end() || !module->module) {
@@ -24690,6 +32581,10 @@ extern "C" int executor_lsx4_ps5_runtime_stop_module(
         const std::lock_guard lock{g_runtime.mutex};
         const auto module = std::ranges::find(
             g_runtime.programs, module_handle, &LoadedProgram::handle);
+        if (g_runtime.rebind_poisoned.load(std::memory_order_acquire)) {
+            result->status = LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+            return result->status;
+        }
         if (module != g_runtime.programs.end() && module->module) {
             module->started = false;
         }
@@ -24707,12 +32602,24 @@ extern "C" int executor_lsx4_ps5_runtime_launch_eboot(
          entry->size < sizeof(Lsx4Ps5GuestEntry))) {
         return LSX4_PS5_EXECUTE_INVALID_ARGUMENT;
     }
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    const Lsx4::Ps5Desktop::ScopedPerformanceThreadRole performance_role{
+        static_cast<std::int32_t>(::gettid()), Lsx4::Ps5Desktop::PerformanceThreadRole::GameMain};
+#endif
     (void)Common::ApplyCurrentThreadAffinity(
         Common::ThreadAffinityClass::LatencyPerformance);
     *result = {};
     std::vector<std::uint64_t> startup_modules;
+    if (g_runtime.rebind_poisoned.load(std::memory_order_acquire)) {
+        result->status = LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+        return result->status;
+    }
     {
         const std::lock_guard lock{g_runtime.mutex};
+        if (g_runtime.rebind_poisoned.load(std::memory_order_acquire)) {
+            result->status = LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+            return result->status;
+        }
         const auto owner = std::ranges::find(
             g_runtime.programs, handle, &LoadedProgram::handle);
         if (owner == g_runtime.programs.end() || owner->module) {
@@ -24883,9 +32790,13 @@ extern "C" int executor_lsx4_ps5_runtime_launch_eboot(
             found->started = true;
         }
     }
-    const auto execute_status =
+    auto execute_status =
         executor_lsx4_ps5_runtime_execute(&request, result);
     if (needs_thread_context) {
+        if (!DrainGuestThreadKeys(automatic_thread.handle, request,
+                execute_status == LSX4_PS5_EXECUTE_OK)) {
+            execute_status = result->status = LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+        }
         (void)executor_lsx4_ps5_runtime_destroy_thread_context(
             automatic_thread.handle);
     }
@@ -24902,6 +32813,9 @@ extern "C" int executor_lsx4_ps5_runtime_create_thread_context(
     Lsx4Ps5GuestThreadContext created{};
     {
         const std::lock_guard lock{g_runtime.mutex};
+        if (g_runtime.rebind_poisoned.load(std::memory_order_acquire)) {
+            return LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+        }
         if (!g_runtime.initialized) {
             return LSX4_PS5_EXECUTE_NOT_INITIALIZED;
         }
@@ -24926,6 +32840,9 @@ extern "C" int executor_lsx4_ps5_runtime_destroy_thread_context(
     GuestThreadContext removed{};
     {
         const std::lock_guard lock{g_runtime.mutex};
+        if (g_runtime.rebind_poisoned.load(std::memory_order_acquire)) {
+            return LSX4_PS5_EXECUTE_INTERNAL_ERROR;
+        }
         if (!RemoveThreadContextLocked(thread_handle, removed)) {
             return LSX4_PS5_EXECUTE_INVALID_ARGUMENT;
         }
@@ -24940,6 +32857,16 @@ extern "C" void executor_lsx4_ps5_runtime_reset() {
 
     g_runtime.shutdown_requested.store(true, std::memory_order_release);
     ClearRuntimePauseForShutdown();
+    if (g_ps5_execution_depth != 0) {
+
+
+        SetRuntimeStatus("PS5 reset deferred until external guest execution returns");
+        return;
+    }
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+    ShutdownGen5CommandWorker();
+#endif
+    ShutdownAprEngine();
     bool had_runtime_session{};
     std::vector<std::thread> guest_host_threads;
     std::vector<std::shared_ptr<GuestSemaphore>> guest_semaphores;
@@ -24998,10 +32925,26 @@ extern "C" void executor_lsx4_ps5_runtime_reset() {
             thread.join();
         }
     }
+    {
+        std::unique_lock lock{g_runtime.mutex};
+        g_runtime.executions_drained.wait(lock, [] {
+            return g_runtime.active_executions == 0;
+        });
+    }
     RestorePs5DiagnosticFaultHandlers();
+    ResetGuestAudioOut2();
+    ResetGuestFonts();
+    ResetGuestRwlocks();
+    ResetGuestPthreadKeys();
+    ResetGuestPosixSemaphores();
+    g_np_webapi2.Reset();
+    Lsx4::Ps5Desktop::AvPlayer::Reset();
+    Lsx4::Ps5Desktop::Json2::Reset();
     std::vector<LoadedProgram> programs;
     std::vector<GuestThreadContext> threads;
     std::vector<OwnedGuestMapping> owned_guest_mappings;
+    int amm_physical_fd{-1};
+    std::vector<AmmGuestMapping> amm_guest_mappings;
     std::unordered_map<std::uint64_t, LibcHeapAllocation>
         libc_heap_allocations;
     std::vector<GuestStdioFile> stdio_files;
@@ -25015,10 +32958,35 @@ extern "C" void executor_lsx4_ps5_runtime_reset() {
     {
         const std::lock_guard lock{g_runtime.mutex};
         g_runtime.callbacks = {};
+        g_callbacks_generation.fetch_add(1, std::memory_order_release);
+
+
+        g_runtime.scoped_imports = false;
+        g_runtime.scoped_dispatch_failed.store(false, std::memory_order_release);
         programs = std::move(g_runtime.programs);
         threads = std::move(g_runtime.threads);
         owned_guest_mappings =
             std::move(g_runtime.owned_guest_mappings);
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+
+
+        g_ps5_outputs_admit = false;
+        if (g_ps5_outputs_started) {
+            if (!g_ps5_gpu_outputs.StopAfterGuestQuiescence() &&
+                    !g_ps5_gpu_outputs.AbandonAfterGuestQuiescence()) {
+                g_runtime.status = "PS5 protected-output teardown failed; mappings retained";
+
+
+                std::abort();
+            }
+            g_ps5_outputs_started.store(false, std::memory_order_release);
+            g_ps5_output_mappings.ClearAfterQuiescence();
+            g_ps5_output_io.reset();
+        }
+        (void)g_ps5_immutable_pages.Disable();
+#endif
+        amm_physical_fd = std::exchange(g_runtime.amm_physical_fd, -1);
+        amm_guest_mappings = std::move(g_runtime.amm_guest_mappings);
         libc_heap_allocations =
             std::move(g_runtime.libc_heap_allocations);
         stdio_files = std::move(g_runtime.stdio_files);
@@ -25039,6 +33007,7 @@ extern "C" void executor_lsx4_ps5_runtime_reset() {
 #endif
         g_runtime.agc_register_defaults = 0;
         g_runtime.agc_internal_register_defaults = 0;
+        g_runtime.agc_versioned_register_defaults = {};
         g_runtime.msg_dialog_status.store(
             0, std::memory_order_release);
         g_runtime.save_data_dialog_status.store(
@@ -25048,6 +33017,10 @@ extern "C" void executor_lsx4_ps5_runtime_reset() {
         g_runtime.save_data_dialog_user_data.store(
             0, std::memory_order_release);
         g_runtime.save_data_dialog_dir_name.fill('\0');
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+        g_ps5_mutex_lookup_cache_selected.store(false, std::memory_order_release);
+        const Lsx4::Ps5Desktop::Gen5ObjectLookupEpoch::Mutation mutex_mutation{g_ps5_mutex_lookup_epoch};
+#endif
         g_runtime.guest_mutexes.clear();
         g_runtime.guest_pthread_attributes.clear();
         g_runtime.guest_semaphores.clear();
@@ -25060,6 +33033,7 @@ extern "C" void executor_lsx4_ps5_runtime_reset() {
         g_runtime.apr_files.clear();
         g_runtime.apr_file_ids_by_path.clear();
         g_runtime.apr_submissions.clear();
+        g_runtime.apr_async_submissions.clear();
         g_runtime.apr_completion_writes.clear();
         g_runtime.apr_command_buffers.clear();
         g_runtime.apr_completion_events.clear();
@@ -25104,6 +33078,7 @@ extern "C" void executor_lsx4_ps5_runtime_reset() {
         hle_data = std::exchange(g_runtime.hle_data, nullptr);
         g_runtime.next_mutex_object_offset =
             Ps5MutexObjectPoolOffset;
+        g_runtime.free_mutex_objects.clear();
         g_runtime.hle_slab_used = 0;
         ++g_runtime.hle_slab_slot;
         g_runtime.hle_bindings.clear();
@@ -25124,6 +33099,7 @@ extern "C" void executor_lsx4_ps5_runtime_reset() {
         g_runtime.agc_dumped_textures = 0;
         g_runtime.agc_submit_count = 0;
         g_runtime.agc_cx_registers.clear();
+        g_runtime.agc_native_queues.Clear();
         g_runtime.agc_sh_registers.clear();
         g_runtime.agc_uc_registers.clear();
         g_runtime.agc_index_buffer_address = 0;
@@ -25159,6 +33135,10 @@ extern "C" void executor_lsx4_ps5_runtime_reset() {
     for (const auto& mapping : owned_guest_mappings) {
         munmap(mapping.allocation, mapping.byte_count);
     }
+    for (const auto& mapping : amm_guest_mappings) {
+        munmap(reinterpret_cast<void*>(mapping.address), static_cast<std::size_t>(mapping.byte_count));
+    }
+    if (amm_physical_fd >= 0) close(amm_physical_fd);
     for (const auto& file : stdio_files) {
         if (file.stream != nullptr) {
             std::fclose(file.stream);
@@ -25193,6 +33173,7 @@ extern "C" void executor_lsx4_ps5_runtime_reset() {
         1u, std::memory_order_relaxed);
     const std::lock_guard lock{g_runtime.mutex};
     g_runtime.mappings.Clear();
+    g_runtime.rebind_poisoned.store(false, std::memory_order_release);
     g_runtime.status = "PS5 runtime is not initialized";
 }
 
@@ -25231,6 +33212,12 @@ extern "C" bool ExecutorJitReadGuestBytesStable(
     return ExecutorJitReadGuestBytes(address, destination, size);
 }
 
+extern "C" bool executor_lsx4_ps5_runtime_try_read_gather(
+    const std::uint64_t* const addresses, const std::uint32_t count,
+    const std::uint32_t lane_bytes, void* const destination) {
+    return TryLeasedGuestGather(addresses, count, lane_bytes, destination);
+}
+
 extern "C" bool ExecutorJitWriteGuestBytes(
     const std::uint64_t address, const void* const source,
     const std::size_t size) {
@@ -25259,13 +33246,47 @@ extern "C" void executor_lsx4_android_note_guest_stack_window(
     executor_lsx4_android_register_guest_readable_range(base, size, label);
 }
 
-extern "C" int executor_jit_classify_hle_thunk(
-    const std::uint64_t thunk) {
+
+
+
+struct HleBindingView {
+    bool bound{};
+    std::uint64_t native_function{};
+};
+
+HleBindingView FindHleBinding(const std::uint64_t thunk) {
+    struct Cache {
+        std::uint64_t generation{};
+        std::unordered_map<std::uint64_t, HleBindingView> entries;
+    };
+    thread_local Cache cache;
+    const auto generation =
+        g_hle_binding_generation.load(std::memory_order_acquire);
+    if (cache.generation != generation) {
+        cache.entries.clear();
+        cache.generation = generation;
+    }
+    if (const auto cached = cache.entries.find(thunk);
+        cached != cache.entries.end()) {
+        return cached->second;
+    }
+    HleBindingView view;
     {
         const std::lock_guard lock{g_runtime.mutex};
-        if (g_runtime.hle_bindings.contains(thunk)) {
-            return 2;
+        if (const auto found = g_runtime.hle_bindings.find(thunk);
+            found != g_runtime.hle_bindings.end()) {
+            view = {true, found->second.native_function};
         }
+    }
+    if (cache.entries.size() >= 4096u) cache.entries.clear();
+    cache.entries.emplace(thunk, view);
+    return view;
+}
+
+extern "C" int executor_jit_classify_hle_thunk(
+    const std::uint64_t thunk) {
+    if (FindHleBinding(thunk).bound) {
+        return 2;
     }
     const auto callbacks = SnapshotCallbacks();
     if (callbacks.classify_hle != nullptr) {
@@ -25323,16 +33344,12 @@ extern "C" int executor_jit_lookup_hle_thunk(
         return 0;
     }
     *native_function = 0;
-    {
-        const std::lock_guard lock{g_runtime.mutex};
-        if (const auto found = g_runtime.hle_bindings.find(thunk);
-            found != g_runtime.hle_bindings.end()) {
-            if (found->second.native_function == 0) {
-                return 0;
-            }
-            *native_function = found->second.native_function;
-            return 2;
+    if (const auto binding = FindHleBinding(thunk); binding.bound) {
+        if (binding.native_function == 0) {
+            return 0;
         }
+        *native_function = binding.native_function;
+        return 2;
     }
     const auto callbacks = SnapshotCallbacks();
     return callbacks.resolve_hle != nullptr
@@ -25444,9 +33461,552 @@ extern "C" int executor_lsx4_android_dispatch_deferred_guest_signal(
         : 0;
 }
 
+namespace {
+
+
+
+
+
+
+struct InFlightHleSlot {
+    std::atomic<std::uint64_t> tid{};
+    std::atomic<std::uint64_t> thunk{};
+    std::atomic<std::uint64_t> guest_stack{};
+    std::array<std::atomic<std::uint64_t>, 3> arguments{};
+    std::atomic<std::int64_t> since_ms{};
+    std::atomic<std::uint32_t> depth{};
+};
+std::array<InFlightHleSlot, 512> g_in_flight_hle;
+std::atomic<std::uint32_t> g_in_flight_hle_slots{};
+std::atomic<std::int64_t> g_in_flight_hle_checked_ms{};
+
+
+
+
+struct HleCallCounter {
+    std::atomic<std::uint64_t> thunk{};
+    std::atomic<std::uint64_t> calls{};
+    std::atomic<std::uint64_t> errors{};
+    std::atomic<std::uint64_t> last_error{};
+    std::atomic<std::uint64_t> last_error_return{};
+    std::atomic<std::uint64_t> last_error_a0{};
+    std::atomic<std::uint64_t> last_error_a1{};
+    std::uint64_t dumped_calls{};
+    std::uint64_t dumped_errors{};
+};
+std::array<HleCallCounter, 2048> g_hle_call_counters;
+std::atomic<bool> g_hle_counts_enabled{};
+
+HleCallCounter* FindHleCallCounter(const std::uint64_t thunk) {
+    const auto start = static_cast<std::size_t>((thunk * UINT64_C(0x9e3779b97f4a7c15)) >> 53u);
+    for (std::size_t probe = 0; probe < g_hle_call_counters.size(); ++probe) {
+        auto& counter = g_hle_call_counters[(start + probe) % g_hle_call_counters.size()];
+        auto key = counter.thunk.load(std::memory_order_acquire);
+        if (key == 0) {
+            if (counter.thunk.compare_exchange_strong(key, thunk, std::memory_order_acq_rel) ||
+                key == thunk) {
+                return &counter;
+            }
+        }
+        if (key == thunk) {
+            return &counter;
+        }
+    }
+    return nullptr;
+}
+
+void CountHleCall(const Lsx4::Translation::HleBridgeRequest& request, const std::uint64_t result) {
+    if (!g_hle_counts_enabled.load(std::memory_order_relaxed)) {
+        return;
+    }
+    auto* counter = FindHleCallCounter(request.function);
+    if (counter == nullptr) {
+        return;
+    }
+    counter->calls.fetch_add(1, std::memory_order_relaxed);
+    const auto low = static_cast<std::uint32_t>(result);
+    const auto high = static_cast<std::uint32_t>(result >> 32u);
+    if ((low & UINT32_C(0xff000000)) != UINT32_C(0x80000000) ||
+        (high != 0u && high != UINT32_C(0xffffffff))) {
+        return;
+    }
+    counter->errors.fetch_add(1, std::memory_order_relaxed);
+    std::uint64_t guest_return{};
+    if (request.guest_stack != 0) {
+        (void)TryReadGuestValue(request.guest_stack, guest_return);
+    }
+    counter->last_error.store(result, std::memory_order_relaxed);
+    counter->last_error_return.store(guest_return, std::memory_order_relaxed);
+    counter->last_error_a0.store(request.integer_arguments[0], std::memory_order_relaxed);
+    counter->last_error_a1.store(request.integer_arguments[1], std::memory_order_relaxed);
+}
+
+std::int64_t InFlightHleNowMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+void DumpInFlightHle() {
+    constexpr const char* marker =
+        "/data/user/0/app.lsx4.android/files/lsx4-home/claude-ps5-hle-dump";
+    const auto now = InFlightHleNowMs();
+    auto checked = g_in_flight_hle_checked_ms.load(std::memory_order_relaxed);
+    if (now - checked < 2000 ||
+        !g_in_flight_hle_checked_ms.compare_exchange_strong(checked, now, std::memory_order_relaxed)) {
+        return;
+    }
+    g_hle_counts_enabled.store(
+        ::access("/data/user/0/app.lsx4.android/files/lsx4-home/claude-ps5-hle-counts", F_OK) == 0,
+        std::memory_order_relaxed);
+    if (::access(marker, F_OK) != 0) {
+        return;
+    }
+    (void)::unlink(marker);
+    executor_jit_dump_thread_states("claude-ps5-hle-dump");
+    auto* file = std::fopen(
+        "/data/user/0/app.lsx4.android/files/lsx4-home/claude-ps5-hle-dump.txt", "a");
+    if (file == nullptr) {
+        return;
+    }
+    std::fprintf(file, "dump now_ms=%lld\n", static_cast<long long>(now));
+    std::fprintf(file, "labels written=%llu dropped=%llu failed=%llu dcb_completion_events=%llu\n",
+        static_cast<unsigned long long>(g_gpu_label_trace_counts[0].load()),
+        static_cast<unsigned long long>(g_gpu_label_trace_counts[1].load()),
+        static_cast<unsigned long long>(g_gpu_label_trace_counts[2].load()),
+        static_cast<unsigned long long>(g_dcb_completion_events.load()));
+    {
+        const auto next = g_gpu_label_trace_next.load(std::memory_order_relaxed);
+        const auto count = std::min<std::uint32_t>(next, g_gpu_label_traces.size());
+        for (std::uint32_t i = 0; i < count; ++i) {
+            const auto& trace = g_gpu_label_traces[(next - count + i) % g_gpu_label_traces.size()];
+            std::fprintf(file, "label kind=%u control=0x%x addr=0x%llx value=0x%llx status=%u age_ms=%lld\n",
+                trace.kind, trace.control, static_cast<unsigned long long>(trace.address),
+                static_cast<unsigned long long>(trace.value), trace.status,
+                static_cast<long long>(now - trace.ms));
+        }
+    }
+    {
+        const auto next = g_dcb_submit_trace_next.load(std::memory_order_relaxed);
+        const auto count = std::min<std::uint32_t>(next, g_dcb_submit_traces.size());
+        std::fprintf(file, "submits total=%u skipped_native_draws=%llu last_skipped=0x%llx\n", next,
+            static_cast<unsigned long long>(g_skipped_native_draws.load()),
+            static_cast<unsigned long long>(g_last_skipped_native_draw.load()));
+        for (std::uint32_t i = 0; i < count; ++i) {
+            const auto& trace = g_dcb_submit_traces[(next - count + i) % g_dcb_submit_traces.size()];
+            std::fprintf(file, "submit cmd=0x%llx end=0x%llx dwords=%u parsed=%u queue=%u completed=%u age_ms=%lld\n",
+                static_cast<unsigned long long>(trace.command),
+                static_cast<unsigned long long>(trace.command + std::uint64_t{trace.dwords} * 4u),
+                trace.dwords, trace.parsed, trace.queue, trace.completed,
+                static_cast<long long>(now - trace.ms));
+        }
+    }
+    {
+        const std::lock_guard lock{g_runtime.mutex};
+        std::fprintf(file, "videoout invalid_flips=%llu\n",
+            static_cast<unsigned long long>(g_runtime.agc_invalid_flip_count));
+        for (const auto& [handle, port] : g_runtime.guest_video_out_ports) {
+            std::uint32_t buffers{};
+            for (const auto address : port.buffer_addresses) {
+                buffers += address != 0 ? 1u : 0u;
+            }
+            std::fprintf(file,
+                "videoout handle=%d %ux%u fmt=0x%llx tiling=%u buffers=%u first=0x%llx flips=%llu "
+                "current=%d flip_events=%zu vblank_events=%zu vblanks=%llu rate=%d\n",
+                handle, port.width, port.height,
+                static_cast<unsigned long long>(port.pixel_format), port.tiling_mode, buffers,
+                static_cast<unsigned long long>(port.buffer_addresses[0]),
+                static_cast<unsigned long long>(port.flip_count), port.current_buffer,
+                port.flip_events.size(), port.vblank_events.size(),
+                static_cast<unsigned long long>(port.vblank_count), port.flip_rate);
+            for (std::size_t slot = 0; slot < port.buffer_addresses.size(); ++slot) {
+                if (port.buffer_addresses[slot] == 0) {
+                    continue;
+                }
+                const auto& attributes = port.buffer_attributes[slot];
+                std::fprintf(file, "videoout slot=%zu group=%d address=0x%llx %ux%u fmt=0x%llx tiling=%u\n",
+                    slot, port.buffer_group_indices[slot],
+                    static_cast<unsigned long long>(port.buffer_addresses[slot]),
+                    attributes.width, attributes.height,
+                    static_cast<unsigned long long>(attributes.pixel_format), attributes.tiling_mode);
+            }
+        }
+    }
+    for (auto& counter : g_hle_call_counters) {
+        const auto thunk = counter.thunk.load(std::memory_order_acquire);
+        if (thunk == 0) {
+            continue;
+        }
+        const auto calls = counter.calls.load(std::memory_order_relaxed);
+        const auto errors = counter.errors.load(std::memory_order_relaxed);
+        if (calls == counter.dumped_calls && errors == counter.dumped_errors) {
+            continue;
+        }
+        const auto symbol = HleSymbol(thunk);
+        std::fprintf(file,
+            "hle symbol=%.*s calls=%llu delta=%llu errors=%llu error_delta=%llu last_error=0x%llx "
+            "a0=0x%llx a1=0x%llx ret=0x%llx\n",
+            static_cast<int>(symbol.size()), symbol.data(),
+            static_cast<unsigned long long>(calls),
+            static_cast<unsigned long long>(calls - counter.dumped_calls),
+            static_cast<unsigned long long>(errors),
+            static_cast<unsigned long long>(errors - counter.dumped_errors),
+            static_cast<unsigned long long>(counter.last_error.load(std::memory_order_relaxed)),
+            static_cast<unsigned long long>(counter.last_error_a0.load(std::memory_order_relaxed)),
+            static_cast<unsigned long long>(counter.last_error_a1.load(std::memory_order_relaxed)),
+            static_cast<unsigned long long>(counter.last_error_return.load(std::memory_order_relaxed)));
+        counter.dumped_calls = calls;
+        counter.dumped_errors = errors;
+    }
+    {
+        const std::lock_guard lock{g_runtime.mutex};
+        for (const auto& registration : g_graphics_eq_events) {
+            const auto queue = g_runtime.guest_event_queues.find(registration.event_queue);
+            std::fprintf(file, "graphics-eq queue=0x%llx id=0x%x user=0x%llx pending=%zu\n",
+                static_cast<unsigned long long>(registration.event_queue),
+                static_cast<unsigned>(registration.id),
+                static_cast<unsigned long long>(registration.user_data),
+                queue == g_runtime.guest_event_queues.end() ? std::size_t{0} : queue->second.size());
+        }
+    }
+    const auto slots = std::min<std::uint32_t>(
+        g_in_flight_hle_slots.load(std::memory_order_acquire), g_in_flight_hle.size());
+    for (std::uint32_t index = 0; index < slots; ++index) {
+        const auto& slot = g_in_flight_hle[index];
+        const auto thunk = slot.thunk.load(std::memory_order_acquire);
+        const auto tid = slot.tid.load(std::memory_order_relaxed);
+        if (thunk == 0 || tid == 0) {
+            continue;
+        }
+        const auto symbol = HleSymbol(thunk);
+        const auto stack = slot.guest_stack.load(std::memory_order_relaxed);
+        std::uint64_t guest_return{};
+        if (stack != 0) {
+            (void)TryReadGuestValue(stack, guest_return);
+        }
+        std::fprintf(file,
+            "tid=%llu symbol=%.*s thunk=0x%llx a0=0x%llx a1=0x%llx a2=0x%llx "
+            "rsp=0x%llx ret=0x%llx blocked_ms=%lld depth=%u\n",
+            static_cast<unsigned long long>(tid),
+            static_cast<int>(symbol.size()), symbol.data(),
+            static_cast<unsigned long long>(thunk),
+            static_cast<unsigned long long>(slot.arguments[0].load(std::memory_order_relaxed)),
+            static_cast<unsigned long long>(slot.arguments[1].load(std::memory_order_relaxed)),
+            static_cast<unsigned long long>(slot.arguments[2].load(std::memory_order_relaxed)),
+            static_cast<unsigned long long>(stack),
+            static_cast<unsigned long long>(guest_return),
+            static_cast<long long>(now - slot.since_ms.load(std::memory_order_relaxed)),
+            slot.depth.load(std::memory_order_relaxed));
+    }
+    std::fclose(file);
+}
+
+class InFlightHleScope {
+public:
+    explicit InFlightHleScope(const Lsx4::Translation::HleBridgeRequest& request) {
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+        if (Lsx4::Ps5Desktop::Ps5ClaudeHotPathSelected()) {
+            static const bool enabled = [] {
+                const bool value = Lsx4::Ps5Desktop::Ps5TitleScopedDiagnosticEnabled(
+                    "diag-ps5-hle-inflight-scoped");
+                __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-HLE",
+                    "inflight-diagnostics enabled=%d restart-only=1", value ? 1 : 0);
+                return value;
+            }();
+            if (!enabled) return;
+        }
+#endif
+        thread_local std::int32_t slot_index = -1;
+        if (slot_index < 0) {
+            const auto claimed = g_in_flight_hle_slots.fetch_add(1, std::memory_order_acq_rel);
+            slot_index = claimed < g_in_flight_hle.size() ? static_cast<std::int32_t>(claimed) : -2;
+        }
+        if (slot_index >= 0) {
+            slot_ = &g_in_flight_hle[static_cast<std::size_t>(slot_index)];
+            if (slot_->depth.fetch_add(1, std::memory_order_relaxed) == 0) {
+                slot_->tid.store(static_cast<std::uint64_t>(::gettid()), std::memory_order_relaxed);
+                slot_->guest_stack.store(request.guest_stack, std::memory_order_relaxed);
+                for (std::size_t i = 0; i < slot_->arguments.size(); ++i) {
+                    slot_->arguments[i].store(request.integer_arguments[i], std::memory_order_relaxed);
+                }
+                slot_->since_ms.store(InFlightHleNowMs(), std::memory_order_relaxed);
+                slot_->thunk.store(request.function, std::memory_order_release);
+                outermost_ = true;
+            }
+        }
+        DumpInFlightHle();
+    }
+    ~InFlightHleScope() {
+        if (slot_ != nullptr) {
+            if (outermost_) {
+                slot_->thunk.store(0, std::memory_order_release);
+            }
+            slot_->depth.fetch_sub(1, std::memory_order_relaxed);
+        }
+    }
+    InFlightHleScope(const InFlightHleScope&) = delete;
+    InFlightHleScope& operator=(const InFlightHleScope&) = delete;
+
+private:
+    InFlightHleSlot* slot_{};
+    bool outermost_{};
+};
+
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+std::int32_t TryDispatchPs5FexPureRaxHle(
+    void*, const std::uint64_t thunk, const std::uint64_t guest_rip,
+    const std::uint64_t guest_rsp,
+    const std::uint64_t gpr[LSX4_FEX_HLE_GPR_ARGUMENT_COUNT],
+    std::uint64_t* const result_rax) {
+
+
+
+
+    if (thunk == 0 || guest_rip == 0 || guest_rsp == 0 || gpr == nullptr ||
+        result_rax == nullptr || g_current_guest_thread_handle == 0 ||
+        g_guest_run_depth != 1 || g_current_hle_request != nullptr ||
+        g_guest_exception_delivering || g_ps5_fex_guest_exit_request.requested ||
+        g_effective_guest_cpu_backend.load(std::memory_order_acquire) !=
+            Ps5GuestCpuBackend::FexExperimental ||
+        g_runtime.shutdown_requested.load(std::memory_order_acquire) ||
+        g_runtime_pause_requested.load(std::memory_order_acquire) ||
+        g_guest_pending_exception_threads.load(std::memory_order_acquire) != 0 ||
+        g_runtime.mappings.ExecutableGeneration() !=
+            g_ps5_fex_published_executable_mapping_generation.load(std::memory_order_acquire)) {
+        return 0;
+    }
+
+
+    if (g_hle_counts_enabled.load(std::memory_order_relaxed) ||
+        Ps5TraceHleEnabled() || Ps5DiagnosticFaultProbeEnabled()) return 0;
+    Lsx4::Ps5Desktop::FexPureRaxHle kind{};
+    std::uint64_t value{};
+    try {
+        kind = ResolvePs5FexPureRaxHle(thunk);
+        if (!TryInvokePs5PureRaxHle(kind, value)) return 0;
+    } catch (...) {
+
+
+        return 0;
+    }
+    *result_rax = value;
+#ifdef __ANDROID__
+
+    thread_local std::uint64_t logged_session{};
+    const auto session = g_translation_session_generation.load(std::memory_order_relaxed);
+    if (logged_session != session) {
+        logged_session = session;
+        __android_log_print(ANDROID_LOG_INFO, "LSX4-PS5-FEX",
+            "pure-rax accepted tid=%d kind=%u binding=0x%llx session=%llu",
+            static_cast<int>(gettid()), static_cast<unsigned>(kind),
+            static_cast<unsigned long long>(thunk), static_cast<unsigned long long>(session));
+    }
+#endif
+    return 1;
+}
+#endif
+
+}
+
+#ifdef __ANDROID__
+namespace Lsx4::Ps5Desktop {
+#if defined(LSX4_PS5_DESKTOP_PATH)
+VulkanGen5CompareBytes ResolveVulkanGen5CompareBytes(const VulkanGen5ReadBytes read) {
+    return read == &GpuGuestMemoryContext::Read ? &GpuGuestMemoryContext::Compare : nullptr;
+}
+VulkanGen5CompareRetainedBytes ResolveVulkanGen5CompareRetainedBytes(const VulkanGen5ReadBytes read) {
+    return read == &GpuGuestMemoryContext::Read ? &GpuGuestMemoryContext::CompareRetained<false> : nullptr;
+}
+VulkanGen5CompareRetainedWindow ResolveVulkanGen5CompareRetainedWindow(const VulkanGen5ReadBytes read) {
+    return read == &GpuGuestMemoryContext::Read && g_ps5_immutable_pages.Enabled()
+        ? &GpuGuestMemoryContext::CompareRetainedWindow<false> : nullptr;
+}
+VulkanGen5CompareRetainedBytes ResolveVulkanGen5CompareFreshRetainedBytes(const VulkanGen5ReadBytes read) {
+    return read == &GpuGuestMemoryContext::Read && GpuGuestMemoryContext::FreshUploadFlowSelected()
+        ? &GpuGuestMemoryContext::CompareRetained<true> : nullptr;
+}
+VulkanGen5CompareRetainedWindow ResolveVulkanGen5CompareFreshRetainedWindow(const VulkanGen5ReadBytes read) {
+    return read == &GpuGuestMemoryContext::Read && g_ps5_immutable_pages.Enabled() &&
+        GpuGuestMemoryContext::FreshUploadFlowSelected()
+        ? &GpuGuestMemoryContext::CompareRetainedWindow<true> : nullptr;
+}
+VulkanGen5ReadSourceWindow ResolveVulkanGen5ReadSourceWindow(const VulkanGen5ReadBytes read) {
+    return read == &GpuGuestMemoryContext::Read && GpuGuestMemoryContext::FreshUploadFlowSelected()
+        ? &GpuGuestMemoryContext::ReadSourceWindow : nullptr;
+}
+VulkanGen5UpdateCanonicalImage ResolveVulkanGen5UpdateCanonicalImage(
+        const VulkanGen5ReadBytes read, const VulkanGen5WriteBytes write) {
+    return read == &GpuGuestMemoryContext::Read && write == &GpuGuestMemoryContext::Write
+        ? &GpuGuestMemoryContext::UpdateCanonicalImage : nullptr;
+}
+VulkanGen5RelieveImageCreditPressure ResolveVulkanGen5RelieveImageCreditPressure(
+        const VulkanGen5ReadBytes read,const VulkanGen5WriteBytes write) {
+    return read==&GpuGuestMemoryContext::Read && write==&GpuGuestMemoryContext::Write
+        ?&GpuGuestMemoryContext::RelieveImageCreditPressure:nullptr;
+}
+VulkanGen5DeferRetiredOutput ResolveVulkanGen5DeferRetiredOutput(
+        const VulkanGen5ReadBytes read, const VulkanGen5WriteBytes write) {
+    return read == &GpuGuestMemoryContext::Read && write == &GpuGuestMemoryContext::Write
+        ? &GpuGuestMemoryContext::DeferRetiredOutput : nullptr;
+}
+bool Ps5GpuOwnedOutputCovers(const std::uint64_t address, const std::size_t bytes) {
+    if (!g_ps5_outputs_started.load(std::memory_order_acquire)) return false;
+    const std::lock_guard lock{g_runtime.mutex};
+    return g_ps5_gpu_outputs.GpuOwnedVersionCovers(address, bytes);
+}
+VulkanGen5CapturePrivateProducer ResolveVulkanGen5CapturePrivateProducer(
+        const VulkanGen5ReadBytes read, const VulkanGen5WriteBytes write) {
+    return read == &GpuGuestMemoryContext::Read && write == &GpuGuestMemoryContext::Write
+        ? &GpuGuestMemoryContext::CapturePrivateProducer : nullptr;
+}
+VulkanGen5CaptureOverwriteProducer ResolveVulkanGen5CaptureOverwriteProducer(
+        const VulkanGen5ReadBytes read, const VulkanGen5WriteBytes write) {
+    return read == &GpuGuestMemoryContext::Read && write == &GpuGuestMemoryContext::Write
+        ? &GpuGuestMemoryContext::CaptureOverwriteProducer : nullptr;
+}
+VulkanGen5CommitQueuedOutputs ResolveVulkanGen5CommitQueuedOutputs(
+        const VulkanGen5ReadBytes read, const VulkanGen5WriteBytes write) {
+    return read == &GpuGuestMemoryContext::Read && write == &GpuGuestMemoryContext::Write
+        ? &GpuGuestMemoryContext::CommitQueuedOutputs : nullptr;
+}
+VulkanGen5ComparePrivateProducer ResolveVulkanGen5ComparePrivateProducer(
+        const VulkanGen5ReadBytes read, const VulkanGen5WriteBytes write) {
+    return read == &GpuGuestMemoryContext::Read && write == &GpuGuestMemoryContext::Write
+        ? &GpuGuestMemoryContext::ComparePrivateProducer : nullptr;
+}
+VulkanGen5InheritPrivateProducer ResolveVulkanGen5InheritPrivateProducer(
+        const VulkanGen5ReadBytes read, const VulkanGen5WriteBytes write) {
+    return read == &GpuGuestMemoryContext::Read && write == &GpuGuestMemoryContext::Write
+        ? &GpuGuestMemoryContext::InheritPrivateProducer : nullptr;
+}
+VulkanGen5CheckProtectedOutput ResolveVulkanGen5CheckProtectedOutput(const VulkanGen5ReadBytes read) {
+    return read == &GpuGuestMemoryContext::Read ? &GpuGuestMemoryContext::CheckProtectedOutput : nullptr;
+}
+VulkanGen5CheckPrivateRange ResolveVulkanGen5CheckPrivateRange(
+        const VulkanGen5ReadBytes read, const VulkanGen5WriteBytes write) {
+    return read == &GpuGuestMemoryContext::Read && write == &GpuGuestMemoryContext::Write
+        ? &GpuGuestMemoryContext::CheckPrivateRange : nullptr;
+}
+VulkanGen5AcquireGpuOnlyRange ResolveVulkanGen5AcquireGpuOnlyRange(
+        const VulkanGen5ReadBytes read, const VulkanGen5WriteBytes write) {
+    return read == &GpuGuestMemoryContext::Read && write == &GpuGuestMemoryContext::Write
+        ? &GpuGuestMemoryContext::AcquireGpuOnlyRange : nullptr;
+}
+VulkanGen5DeferGpuOutput ResolveVulkanGen5DeferGpuOutput(
+        const VulkanGen5ReadBytes read, const VulkanGen5WriteBytes write) {
+    return read == &GpuGuestMemoryContext::Read && write == &GpuGuestMemoryContext::Write
+        ? &GpuGuestMemoryContext::DeferGpuOutput : nullptr;
+}
+#endif
+VulkanGen5ReadPreservedBytes ResolveVulkanGen5ReadPreservedBytes(const VulkanGen5ReadBytes read) {
+#if defined(LSX4_PS5_DESKTOP_PATH)
+    return read == &GpuGuestMemoryContext::Read ? &GpuGuestMemoryContext::ReadPreserved : nullptr;
+#else
+    (void)read;
+    return nullptr;
+#endif
+}
+
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+bool Ps5TitleScopedDiagnosticEnabledUncached(const char* marker_name);
+#endif
+
+bool Ps5TitleScopedDiagnosticEnabled(const char* const marker_name) {
+    if (!g_ps5_marker_title_ready.load(std::memory_order_acquire) ||
+        marker_name == nullptr || std::strncmp(marker_name, "diag-ps5-", 9u) != 0 ||
+        std::strchr(marker_name, '/') != nullptr || std::strchr(marker_name, '\\') != nullptr) {
+        return false;
+    }
+    if (BuiltinPs5GameplaySwitchEnabled(g_ps5_marker_title, marker_name)) return true;
+#if defined(LSX4_PS5_CLAUDE_MARKER_CACHE)
+
+
+    if (marker_name != nullptr && Ps5ClaudeHotPathSelected()) {
+        thread_local Gen5DiagnosticAnswerCache<> cache;
+        const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+        return cache.Resolve(marker_name, now, Ps5TitleScopedDiagnosticEnabledUncached);
+    }
+#endif
+    const std::string marker =
+        std::string{"/data/user/0/app.lsx4.android/files/lsx4-home/"} + marker_name;
+    return !Ps5MarkerAppliesToTitle(marker.c_str(), {}) &&
+        Ps5MarkerAppliesToTitle(marker.c_str(), g_ps5_marker_title);
+}
+
+#if defined(__ANDROID__) && defined(LSX4_PS5_DESKTOP_PATH)
+
+bool Ps5TitleScopedDiagnosticEnabledUncached(const char* const marker_name) {
+    if (!g_ps5_marker_title_ready.load(std::memory_order_acquire) ||
+        marker_name == nullptr || std::strncmp(marker_name, "diag-ps5-", 9u) != 0 ||
+        std::strchr(marker_name, '/') != nullptr || std::strchr(marker_name, '\\') != nullptr) {
+        return false;
+    }
+    if (BuiltinPs5GameplaySwitchEnabled(g_ps5_marker_title, marker_name)) return true;
+    const std::string marker =
+        std::string{"/data/user/0/app.lsx4.android/files/lsx4-home/"} + marker_name;
+    return !Ps5MarkerAppliesToTitle(marker.c_str(), {}) &&
+        Ps5MarkerAppliesToTitle(marker.c_str(), g_ps5_marker_title);
+}
+
+
+
+bool Ps5ClaudeHotPathSelected() {
+    static std::atomic<int> answer{-1};
+    const auto latched = answer.load(std::memory_order_acquire);
+    if (latched >= 0) return latched == 1;
+    if (!g_ps5_marker_title_ready.load(std::memory_order_acquire)) return false;
+    const bool selected = Ps5TitleScopedDiagnosticEnabledUncached("diag-ps5-claude-hot-path-scoped");
+    answer.store(selected ? 1 : 0, std::memory_order_release);
+    return selected;
+}
+#endif
+
+#if defined(LSX4_PS5_DESKTOP_PATH)
+extern "C" bool executor_lsx4_ps5_runtime_vector_helper_residency_enabled() {
+    if (!g_ps5_marker_title_ready.load(std::memory_order_acquire)) return false;
+
+    static const bool enabled = Ps5TitleScopedDiagnosticEnabled(
+        "diag-ps5-vector-helper-residency-scoped");
+    return enabled;
+}
+extern "C" bool executor_lsx4_ps5_runtime_indirect_edge_reuse_enabled() {
+    if (!g_ps5_marker_title_ready.load(std::memory_order_acquire)) return false;
+    static const bool enabled = Ps5TitleScopedDiagnosticEnabled(
+        "diag-ps5-indirect-edge-reuse-scoped");
+    return enabled;
+}
+#endif
+
+bool Ps5IndependentComputeDiagnosticEnabled() {
+    if (!g_ps5_marker_title_ready.load(std::memory_order_acquire)) return false;
+    constexpr const char* marker =
+        "/data/user/0/app.lsx4.android/files/lsx4-home/diag-ps5-deferred-independent-compute";
+
+
+    thread_local auto next = std::chrono::steady_clock::time_point{};
+    thread_local bool enabled{};
+    const auto now = std::chrono::steady_clock::now();
+    if (now >= next) {
+        enabled = !Ps5MarkerAppliesToTitle(marker, {}) &&
+            Ps5MarkerAppliesToTitle(marker, g_ps5_marker_title);
+        next = now + std::chrono::seconds(2);
+    }
+    return enabled;
+}
+}
+#endif
+
 namespace Lsx4::Translation {
 
 std::uint64_t InvokeRuntimeHle(const HleBridgeRequest& request) {
+    const InFlightHleScope in_flight{request};
+    struct CurrentHleRequestScope {
+        const HleBridgeRequest* previous;
+        explicit CurrentHleRequestScope(const HleBridgeRequest& current)
+            : previous{std::exchange(g_current_hle_request, &current)} {}
+        ~CurrentHleRequestScope() { g_current_hle_request = previous; }
+    } const current_request_scope{request};
+    DeliverPendingGuestExceptions(request);
 
 
 
@@ -25455,6 +34015,26 @@ std::uint64_t InvokeRuntimeHle(const HleBridgeRequest& request) {
     std::uint64_t builtin_result{};
     const auto handled =
         TryInvokeBuiltinHle(request, builtin_result);
+    if (!handled && g_runtime.scoped_imports.load(std::memory_order_relaxed)) {
+        bool scoped_binding = false;
+        {
+            const std::lock_guard lock{g_runtime.mutex};
+            const auto found = g_runtime.hle_bindings.find(request.function);
+            scoped_binding = found != g_runtime.hle_bindings.end() &&
+                !found->second.scope.module.empty();
+        }
+        if (scoped_binding) {
+
+
+            SetRuntimeStatus("PS5 scoped HLE provider has no implementation");
+            g_runtime.scoped_dispatch_failed.store(true, std::memory_order_release);
+            g_runtime.shutdown_requested.store(true, std::memory_order_release);
+            constexpr auto failure = static_cast<std::uint64_t>(
+                LSX4_PS5_EXECUTE_INTERNAL_ERROR);
+            (void)CompletePs5GuestExecution(failure);
+            return failure;
+        }
+    }
     Lsx4Ps5HleCall call{
         .function = request.function,
         .guest_stack = request.guest_stack,
@@ -25473,6 +34053,50 @@ std::uint64_t InvokeRuntimeHle(const HleBridgeRequest& request) {
     }
     const auto result =
         handled ? builtin_result : callback_result;
+#ifdef __ANDROID__
+
+
+
+    {
+        static const bool trace_enabled =
+            ::access("/data/user/0/app.lsx4.android/files/lsx4-home/claude-ps5-hle-trace", F_OK) == 0;
+        static std::atomic<std::uint32_t> traced{};
+        const auto traced_symbol = trace_enabled ? HleSymbol(request.function) : std::string_view{};
+        const bool noisy = traced_symbol == "04AjkP0jO9U" || traced_symbol == "aI+OeCz8xrQ" ||
+            traced_symbol == "tsvEmnenz48" || traced_symbol == "tn3VlD0hG60" ||
+            traced_symbol == "9UK1vLZQft4" || traced_symbol == "7H0iTOciTLo" ||
+            traced_symbol == "2Z+PpY6CaJg" || traced_symbol == "fgxnMeTNUtY" ||
+            traced_symbol == "lLMT9vJAck0" || traced_symbol == "K-jXhbt2gn4" ||
+            traced_symbol == "EotR8a3ASf4" || traced_symbol == "vNe1w4diLCs" ||
+            traced_symbol == "0-KXaS70xy4" || traced_symbol == "WrOLvHU0yQM";
+        if (trace_enabled && !noisy && traced.load(std::memory_order_relaxed) < 400000u) {
+            static std::mutex trace_mutex;
+            static FILE* trace_file = std::fopen(
+                "/data/user/0/app.lsx4.android/files/lsx4-home/claude-ps5-hle-trace.txt", "w");
+            std::uint64_t guest_return{};
+            if (request.guest_stack != 0) {
+                (void)TryReadGuestValue(request.guest_stack, guest_return);
+            }
+            const auto symbol = HleSymbol(request.function);
+            const std::lock_guard lock{trace_mutex};
+            if (trace_file != nullptr) {
+                std::fprintf(trace_file,
+                    "%u tid=%d %s ret=0x%llx result=0x%llx a=%llx,%llx,%llx,%llx,%llx,%llx\n",
+                    traced.fetch_add(1, std::memory_order_relaxed), static_cast<int>(gettid()),
+                    symbol.empty() ? "<unbound>" : std::string{symbol}.c_str(),
+                    static_cast<unsigned long long>(guest_return),
+                    static_cast<unsigned long long>(result),
+                    static_cast<unsigned long long>(request.integer_arguments[0]),
+                    static_cast<unsigned long long>(request.integer_arguments[1]),
+                    static_cast<unsigned long long>(request.integer_arguments[2]),
+                    static_cast<unsigned long long>(request.integer_arguments[3]),
+                    static_cast<unsigned long long>(request.integer_arguments[4]),
+                    static_cast<unsigned long long>(request.integer_arguments[5]));
+                std::fflush(trace_file);
+            }
+        }
+    }
+#endif
     if (Ps5TraceHleEnabled()) {
         const auto symbol = HleSymbol(request.function);
         std::fprintf(
@@ -25498,6 +34122,8 @@ std::uint64_t InvokeRuntimeHle(const HleBridgeRequest& request) {
             request.guest_stack);
     }
 #endif
+    CountHleCall(request, result);
+    DeliverPendingGuestExceptions(request);
     return result;
 }
 

@@ -28,7 +28,13 @@ final class UiChrome {
     }
 
     static void applyInsets(View root, int left, int top, int right, int bottom) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        applyInsets(root, left, top, right, bottom, true);
+    }
+
+    static void applyInsets(View root, int left, int top, int right, int bottom,
+                            boolean showSystemBars) {
+        root.setPadding(left, top, right, bottom);
+        if (showSystemBars && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 @Override
                 public void onViewAttachedToWindow(View view) {
@@ -53,7 +59,7 @@ final class UiChrome {
             int insetRight;
             int insetBottom;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                android.graphics.Insets bars = insets.getInsets(
+                android.graphics.Insets bars = insets.getInsetsIgnoringVisibility(
                         WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 insetLeft = bars.left;
                 insetTop = bars.top;
@@ -64,6 +70,13 @@ final class UiChrome {
                 insetTop = insets.getSystemWindowInsetTop();
                 insetRight = insets.getSystemWindowInsetRight();
                 insetBottom = insets.getSystemWindowInsetBottom();
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && insets.getDisplayCutout() != null) {
+                    android.view.DisplayCutout cutout = insets.getDisplayCutout();
+                    insetLeft = Math.max(insetLeft, cutout.getSafeInsetLeft());
+                    insetTop = Math.max(insetTop, cutout.getSafeInsetTop());
+                    insetRight = Math.max(insetRight, cutout.getSafeInsetRight());
+                    insetBottom = Math.max(insetBottom, cutout.getSafeInsetBottom());
+                }
             }
             view.setPadding(left + insetLeft, top + insetTop,
                     right + insetRight, bottom + insetBottom);

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="skin_classic98">Classic 98</string>
+    <string name="skin_terminal">Phosphor Terminal</string>
+    <string name="skin_orbital">Orbital Station</string>
+    <string name="skin_blueprint">Blueprint</string>
+    <string name="skin_pocket">Pocket Pixel</string>
+    <string name="skin_archive">Archivist</string>
+    <string name="skin_tokyo">Tokyo Afterhours</string>
+    <string name="skin_ink">Ink &amp; Panels</string>
+    <string name="skin_garden">Solarpunk Garden</string>
+    <string name="skin_analog">Analog Studio</string>
+    <string name="skin_effects">Decorative effects</string>
+    <string name="skin_applied">Applied</string>
+</resources>

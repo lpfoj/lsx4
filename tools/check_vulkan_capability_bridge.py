@@ -36,6 +36,20 @@ METHOD_ALLOWLIST = {
 }
 
 REQUIRED_TOKENS = {
+    "video_core/renderer_vulkan/host_passes/arm_asr_pass.cpp": (
+        "ArmAsrPhysicalDispatchAvailable()",
+        "lsx4ArmAsrEnumerateDeviceExtensionProperties",
+        "lsx4ArmAsrGetPhysicalDeviceMemoryProperties",
+        "VULKAN_HPP_DEFAULT_DISPATCHER.vkEnumerateDeviceExtensionProperties",
+        "dispatch.vkGetPhysicalDeviceProperties2KHR",
+        "dispatch.vkGetPhysicalDeviceFeatures2KHR",
+    ),
+    "CMakeLists.txt": (
+        "vkEnumerateDeviceExtensionProperties=lsx4ArmAsrEnumerateDeviceExtensionProperties",
+        "vkGetPhysicalDeviceMemoryProperties=lsx4ArmAsrGetPhysicalDeviceMemoryProperties",
+        "vkGetPhysicalDeviceProperties2=lsx4ArmAsrGetPhysicalDeviceProperties2",
+        "vkGetPhysicalDeviceFeatures2=lsx4ArmAsrGetPhysicalDeviceFeatures2",
+    ),
     "shader_recompiler/backend/spirv/emit_spirv_quad_rect.cpp": (
         "supported_spirv",
         "std::clamp(supported_spirv",

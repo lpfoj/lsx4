@@ -868,9 +868,9 @@ void TestManifestClosingAndPersistentAbi(const Targets& targets) {
           "manifest-low-reserve-race-or-cache", low_after_seal,
           low_race_result);
 
-  // A leased slot is a process-lifetime ABI obligation.  Beginning a fresh
-  // generation must not forget an invalid target merely because it is no
-  // longer present in the current generation's resolved-target set.
+
+
+
   (void)executor_lsx4_fex_hle_integration_begin_generation();
   const std::uint64_t missing_target =
       kFakeTargetBase + UINT64_C(0x1000) * (kRaceTargets + 3);
@@ -894,7 +894,7 @@ void TestManifestClosingAndPersistentAbi(const Targets& targets) {
           "manifest-missing-abi-not-forgotten");
 }
 
-} // namespace
+}
 
 int main(const int argc, char** argv) {
   const Targets targets = RegisterTargets();

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_patch_preset_enabled">Mobiles Patch-Preset verwenden</string>
+    <string name="game_patch_preset_note">Nur Standard-Patches werden angewendet. Manuelle Auswahl unter Patches bleibt erhalten. Spiel nach Änderungen neu starten. Experimentell: Gameplay noch nicht geprüft.</string>
+    <string name="patch_gow3_0100_720p">720p · CUSA01715 01.00 · experimentell (Neustart)</string>
+</resources>

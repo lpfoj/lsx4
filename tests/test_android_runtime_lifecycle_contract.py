@@ -23,6 +23,70 @@ SIGNALS = ROOT / "funnel-arm/src/core/signals.cpp"
 
 
 class AndroidRuntimeLifecycleContractTest(unittest.TestCase):
+    def test_pause_transition_does_not_query_native_diagnostics(self):
+        javac = shutil.which("javac")
+        java = shutil.which("java")
+        if not javac or not java:
+            self.skipTest("JDK is unavailable")
+        source = ACTIVITY.read_text(encoding="utf-8")
+        start = source.index("    private int applyNativeRuntimePaused(boolean paused) {")
+        end = source.index("    private void setRuntimePauseReason(", start)
+        method = source[start:end]
+        harness = textwrap.dedent("""
+            package app.lsx4.android;
+            public final class PauseTransitionHarness {
+                private static final String TAG = "test";
+                METHOD
+                public static void main(String[] args) {
+                    PauseTransitionHarness activity = new PauseTransitionHarness();
+                    for (int result : new int[] {0, 1, -7}) {
+                        RuntimeBridge.result = result;
+                        for (boolean paused : new boolean[] {true, false}) {
+                            if (activity.applyNativeRuntimePaused(paused) != result
+                                    || RuntimeBridge.paused != paused) {
+                                throw new AssertionError("pause result was changed");
+                            }
+                        }
+                    }
+                    if (RuntimeBridge.calls != 6 || RuntimeBridge.statusCalls != 0) {
+                        throw new AssertionError("native diagnostics on lifecycle thread");
+                    }
+                    RuntimeBridge.fail = true;
+                    if (activity.applyNativeRuntimePaused(true) != -1) {
+                        throw new AssertionError("native failure was not preserved");
+                    }
+                }
+            }
+            final class RuntimeBridge {
+                static int result, calls, statusCalls;
+                static boolean paused, fail;
+                static int setRuntimePaused(boolean value) {
+                    calls++;
+                    paused = value;
+                    if (fail) throw new UnsatisfiedLinkError("unavailable");
+                    return result;
+                }
+                static String runtimeLifecycleStatus() {
+                    statusCalls++;
+                    throw new AssertionError("TLS diagnostic must not run here");
+                }
+            }
+            final class Log {
+                static void i(String tag, String text) {}
+                static void e(String tag, String text, Throwable error) {}
+            }
+        """).replace("METHOD", method)
+        with tempfile.TemporaryDirectory() as raw_temp:
+            package = pathlib.Path(raw_temp) / "app/lsx4/android"
+            package.mkdir(parents=True)
+            harness_path = package / "PauseTransitionHarness.java"
+            harness_path.write_text(harness, encoding="utf-8")
+            subprocess.run([javac, str(harness_path)], check=True,
+                           capture_output=True, text=True)
+            subprocess.run([java, "-cp", raw_temp,
+                            "app.lsx4.android.PauseTransitionHarness"],
+                           check=True, capture_output=True, text=True)
+
     def test_activity_owns_independent_pause_reasons(self):
         source = ACTIVITY.read_text(encoding="utf-8")
         for token in (

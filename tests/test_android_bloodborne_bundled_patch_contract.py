@@ -175,6 +175,7 @@ class AndroidBloodborneBundledPatchContractTest(unittest.TestCase):
                 "label": "Disable Chromatic Aberration",
                 "preferenceKey": "disable_chromatic_aberration",
                 "inverted": False,
+                "defaultEnabled": True,
             },
         )
         self.assertEqual(
@@ -184,6 +185,7 @@ class AndroidBloodborneBundledPatchContractTest(unittest.TestCase):
                 "label": "Disable AA",
                 "preferenceKey": "disable_anti_aliasing",
                 "inverted": False,
+                "defaultEnabled": True,
             },
         )
 
@@ -264,7 +266,9 @@ class AndroidBloodborneBundledPatchContractTest(unittest.TestCase):
         files_manifest = json.loads(FILES_PATH.read_text(encoding="utf-8"))
         self.assertEqual(self.game["titleIds"], EXPECTED_TITLE_IDS)
         self.assertEqual(xml_ids, EXPECTED_TITLE_IDS)
-        self.assertEqual(files_manifest, {"Bloodborne.xml": EXPECTED_TITLE_IDS})
+        self.assertEqual(files_manifest, {"Bloodborne.xml": EXPECTED_TITLE_IDS,
+                                         "TheLastOfUsRemastered.xml": ["CUSA00556"],
+                                         "GodOfWarIIIRemastered.xml": ["CUSA01715"]})
 
     def test_android_ui_cross_process_and_atomic_materialization_contract(self):
         catalog_java = (JAVA_ROOT / "GamePatchCatalog.java").read_text(encoding="utf-8")
@@ -287,7 +291,10 @@ class AndroidBloodborneBundledPatchContractTest(unittest.TestCase):
         self.assertIn("File.createTempFile", main_java)
         self.assertIn("StandardCopyOption.ATOMIC_MOVE", main_java)
         self.assertIn("output.getFD().sync()", main_java)
-        self.assertIn("for (String key : crossProcessSettingKeys())", main_java)
+
+        self.assertIn("for (String key : crossProcessSettingKeys(titleId))", main_java)
+        self.assertIn("Set<String> allowedKeys = crossProcessSettingKeys(titleId);", main_java)
+        self.assertIn("keys.add(patch.presetPreferenceKey);", main_java)
         self.assertGreaterEqual(
             main_java.count("materializeBundledGamePatches(this);"), 3
         )

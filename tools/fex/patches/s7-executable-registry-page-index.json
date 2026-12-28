@@ -1,0 +1,12 @@
+[
+  {
+    "path": "src/executable_registry.h",
+    "before_sha256": "ef84823fb0089b1a7e87a8d14c3bdac5800792446d37615bda238afbc9b18d20",
+    "after_sha256": "9baa6ed14e7083d26a0c7eb939c73813a504469b24fb2c4543528e0509d1ba2a"
+  },
+  {
+    "path": "tests/executable_registry_tests.cpp",
+    "before_sha256": "00511eb75850632929d5f0a230a54d90d79679bedb594ddad00527ce5c5dc058",
+    "after_sha256": "801854e3d51575d8c45297724126622e2aa54968f286d268a99c2c6e66b254d2"
+  }
+]

@@ -1,8 +1,8 @@
 package app.lsx4.android;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
+import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
 import android.graphics.Canvas;
@@ -20,6 +20,7 @@ import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -29,21 +30,21 @@ import java.util.List;
 import java.util.Map;
 
 
-public final class OverlayEditorActivity extends Activity {
+public class OverlayEditorActivity extends UiActivity {
     private SharedPreferences preferences;
     private MainActivity.DualShockOverlayView gameplayPreview;
     private EditorCanvas editor;
     private TextView selectionLabel;
 
-    @Override
-    protected void attachBaseContext(Context base) {
+    @Override protected void attachBaseContext(Context base) {
         super.attachBaseContext(AppLocale.wrap(base));
     }
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+        setRequestedOrientation(UiOrientation.gameRequested(this));
+        UiChrome.preparePortraitWindow(this);
         getWindow().setStatusBarColor(0xff070a0f);
         getWindow().setNavigationBarColor(0xff070a0f);
         String titleId = getIntent().getStringExtra(
@@ -63,7 +64,21 @@ public final class OverlayEditorActivity extends Activity {
         root.addView(editor, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        LinearLayout toolbar = new LinearLayout(this);
+        LinearLayout toolbar = new LinearLayout(this) {
+            @Override protected void onMeasure(int widthSpec, int heightSpec) {
+                boolean compact = MeasureSpec.getSize(widthSpec)
+                        / getResources().getDisplayMetrics().density < 640;
+                int orientation = compact ? VERTICAL : HORIZONTAL;
+                if (getChildCount() == 2 && getOrientation() != orientation) {
+                    setOrientation(orientation);
+                    getChildAt(0).setLayoutParams(new LinearLayout.LayoutParams(
+                            compact ? -1 : 0, -2, compact ? 0 : 1));
+                    getChildAt(1).setLayoutParams(new LinearLayout.LayoutParams(
+                            compact ? -1 : -2, dp(48)));
+                }
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
         toolbar.setOrientation(LinearLayout.HORIZONTAL);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
         toolbar.setPadding(dp(12), dp(8), dp(12), dp(8));
@@ -77,10 +92,16 @@ public final class OverlayEditorActivity extends Activity {
         selectionLabel = actionLabel(getString(R.string.overlay_editor_select_hint), false);
         toolbar.addView(selectionLabel, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        addAction(toolbar, R.string.overlay_editor_hide, view -> editor.hideSelected());
-        addAction(toolbar, R.string.overlay_editor_add, view -> showHiddenElements());
-        addAction(toolbar, R.string.overlay_editor_reset, view -> confirmReset());
-        addAction(toolbar, R.string.overlay_editor_done, view -> finish());
+        LinearLayout actions = new LinearLayout(this);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        addAction(actions, R.string.overlay_editor_hide, view -> editor.hideSelected());
+        addAction(actions, R.string.overlay_editor_add, view -> showHiddenElements());
+        addAction(actions, R.string.overlay_editor_reset, view -> confirmReset());
+        addAction(actions, R.string.overlay_editor_done, view -> finish());
+        HorizontalScrollView actionScroll = new HorizontalScrollView(this);
+        actionScroll.setHorizontalScrollBarEnabled(false);
+        actionScroll.addView(actions);
+        toolbar.addView(actionScroll, new LinearLayout.LayoutParams(-2, dp(48)));
 
         FrameLayout.LayoutParams toolbarParams = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -96,6 +117,7 @@ public final class OverlayEditorActivity extends Activity {
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         hintParams.setMargins(dp(16), 0, dp(16), dp(12));
         root.addView(hint, hintParams);
+        UiChrome.applyInsets(root, 0, 0, 0, 0, false);
         setContentView(root);
         hideSystemBarsWhenAttached(root);
     }

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="menu_settings_card">Настройки</string>
+    <string name="menu_compatibility_card">Проверенные совместимые игры</string>
+    <string name="menu_section_open">Выберите пункт для просмотра подробностей.</string>
+    <string name="menu_emulation_settings">Настройки эмуляции</string>
+    <string name="menu_theme_apply">Выберите тему, чтобы применить её ко всем меню.</string>
+    <string name="menu_selected">Выбрано</string>
+    <string name="menu_apply">Применить</string>
+    <string name="menu_vertical">Вертикально</string>
+    <string name="menu_horizontal">Горизонтально</string>
+    <string name="menu_screenshot_loading">Загружается скриншот геймплея…</string>
+    <string name="menu_screenshot_unavailable">Скриншот недоступен. Подключитесь к интернету и выберите игру повторно.</string>
+    <string name="menu_screenshot_source">Геймплей LSX4 на Android · скриншот из GitHub</string>
+    <string name="menu_fps_unpublished">Не указан в источнике</string>
+    <string name="menu_test_devices">Устройства тестирования каталога</string>
+    <string name="menu_device_scope">В каталоге указаны эти тестовые устройства. Отдельный результат каждой игры на каждом GPU не опубликован.</string>
+    <string name="menu_shader_features">Шейдерные возможности Vulkan</string>
+    <string name="menu_fps_video">FPS в выбранных кадрах видео</string>
+    <string name="menu_fps_estimate">Оценка тестера</string>
+    <string name="menu_fps_sample_scope">Показания HUD отдельных игровых кадров, не средний FPS и не стабильный диапазон. Поправка на запись не прибавляется. Сборка и настройки в видео могут отличаться.</string>
+    <string name="menu_fps_indie_policy">Ориентир тестера для небольших инди; не индивидуальный замер этой игры на устройстве.</string>
+    <string name="menu_fps_aaa_policy">Оценка тестера: поправка %1$s FPS к показаниям видео; не замер на этом устройстве.</string>
+    <string name="menu_catalog_video">YouTube · Видео</string>
+</resources>

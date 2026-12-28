@@ -1,0 +1,45 @@
+diff --git a/src/adapter.cpp b/src/adapter.cpp
+index 9cafacd..8d64793 100644
+--- a/src/adapter.cpp
++++ b/src/adapter.cpp
+@@ -1411,6 +1411,23 @@ lsx4_fex_backend_dirty_pages_configure_v1(uint8_t* const table,
+                               : LSX4_FEX_STATUS_NOT_FOUND;
+ }
+ 
++extern "C" __attribute__((visibility("default"))) int32_t
++lsx4_fex_backend_dirty_pages_configure_v2(uint8_t* const table, const uint32_t flags,
++                                         const uint32_t stride_shift) noexcept {
++  if (LoadLifecycle() != LSX4_FEX_LIFECYCLE_ACTIVE) {
++    return LSX4_FEX_STATUS_INVALID_STATE;
++  }
++  void* const bridge_handle = __atomic_load_n(&g_state.bridge_handle, __ATOMIC_ACQUIRE);
++  if (bridge_handle == nullptr) {
++    return LSX4_FEX_STATUS_INVALID_STATE;
++  }
++  using Configure = int32_t (*)(uint8_t*, uint32_t, uint32_t) noexcept;
++  const auto configure = reinterpret_cast<Configure>(
++      dlsym(bridge_handle, "lsx4_fex2608_dirty_pages_configure_v2"));
++  return configure != nullptr ? configure(table, flags, stride_shift)
++                              : LSX4_FEX_STATUS_NOT_FOUND;
++}
++
+ extern "C" __attribute__((visibility("default"))) int32_t
+ lsx4_fex_backend_exact_store_watch_take_v1(
+     Lsx4Fex2608ExactStoreWatchHitV1* const hit) noexcept {
+diff --git a/src/fex_context_bridge.cpp b/src/fex_context_bridge.cpp
+index 354ed2b..f089264 100644
+--- a/src/fex_context_bridge.cpp
++++ b/src/fex_context_bridge.cpp
+@@ -8266,6 +8266,12 @@ lsx4_fex2608_dirty_pages_configure_v1(uint8_t *const table,
+   return lsx4_fexcore_dirty_pages_configure_v1(table, core_flags);
+ }
+ 
++extern "C" __attribute__((visibility("default"))) int32_t
++lsx4_fex2608_dirty_pages_configure_v2(uint8_t* const table, const uint32_t flags,
++                                     const uint32_t stride_shift) noexcept {
++  return lsx4_fexcore_dirty_pages_configure_v2(table, flags, stride_shift);
++}
++
+ extern "C" __attribute__((visibility("default"))) int32_t
+ lsx4_fex2608_exact_store_watch_take_v1(
+     Lsx4Fex2608ExactStoreWatchHitV1 *const hit) noexcept {

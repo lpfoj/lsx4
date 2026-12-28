@@ -1,0 +1,14 @@
+<resources>
+    <string name="members_title">Все пользователи</string>
+    <string name="members_intro">Зарегистрированные пользователи LSX4. Список общий с приложением для iOS.</string>
+    <string name="members_empty">Зарегистрированных пользователей пока нет.</string>
+    <string name="members_search">Поиск пользователей</string>
+    <string name="members_no_matches">Среди загруженных пользователей совпадений нет.</string>
+    <string name="members_loaded_note">Поиск выполняется среди загруженных пользователей. Загрузите следующую страницу, чтобы увидеть остальных.</string>
+    <string name="members_more">Загрузить ещё</string>
+    <string name="members_reports">Отчётов: %1$d</string>
+    <string name="members_unknown">Приложение регистрации не указано</string>
+    <string name="members_android">Android</string>
+    <string name="members_ios">iOS</string>
+    <string name="members_macos">macOS</string>
+</resources>

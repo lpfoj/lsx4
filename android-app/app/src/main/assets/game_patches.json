@@ -30,13 +30,15 @@
           "id": "bloodborne_0109_disable_chromatic_aberration",
           "label": "Disable Chromatic Aberration",
           "preferenceKey": "disable_chromatic_aberration",
-          "inverted": false
+          "inverted": false,
+          "defaultEnabled": true
         },
         {
           "id": "bloodborne_0109_disable_aa",
           "label": "Disable AA",
           "preferenceKey": "disable_anti_aliasing",
-          "inverted": false
+          "inverted": false,
+          "defaultEnabled": true
         },
         {
           "id": "bloodborne_0109_performance_patch",
@@ -60,14 +62,16 @@
           "label": "Disable DoF",
           "preferenceKey": "disable_depth_of_field",
           "marker": "run-disable-dof",
-          "inverted": false
+          "inverted": false,
+          "defaultEnabled": true
         },
         {
           "id": "bloodborne_0109_disable_ssao",
           "label": "Disable SSAO",
           "preferenceKey": "disable_ssao",
           "marker": "run-disable-ssao",
-          "inverted": false
+          "inverted": false,
+          "defaultEnabled": true
         },
         {
           "id": "bloodborne_0109_enable_ssr",
@@ -189,6 +193,69 @@
           "marker": "lsx4-bb-0109-90-fps-plus-plus",
           "group": "fps",
           "inverted": false
+        }
+      ]
+    },
+    {
+      "name": "The Last of Us Remastered — 01.00 (experimental)",
+      "titleIds": ["CUSA00556"],
+      "patches": [
+        {"id":"tlou_0100_ssao","title":"patch_title_tlou_0100_ssao","label":"Disable SSAO","preferenceKey":"tlou_0100_ssao","marker":"lsx4-tlou-0100-ssao","inverted":false,"defaultEnabled":true},
+        {"id":"tlou_0100_motion_blur","title":"patch_title_tlou_0100_motion_blur","label":"Disable Motion Blur","preferenceKey":"tlou_0100_motion_blur","marker":"lsx4-tlou-0100-motion-blur","inverted":false,"defaultEnabled":true},
+        {"id":"tlou_0100_dof","title":"patch_title_tlou_0100_dof","label":"Disable Depth of Field","preferenceKey":"tlou_0100_dof","marker":"lsx4-tlou-0100-dof","inverted":false,"defaultEnabled":true},
+        {"id":"tlou_0100_sun_shadows","title":"patch_title_tlou_0100_sun_shadows","label":"Disable Sunlight Shadows","preferenceKey":"tlou_0100_sun_shadows","marker":"lsx4-tlou-0100-sun-shadows","inverted":false,"defaultEnabled":true},
+        {"id":"tlou_0100_subsurface","title":"patch_title_tlou_0100_subsurface","label":"Disable Subsurface Pass","preferenceKey":"tlou_0100_subsurface","marker":"lsx4-tlou-0100-subsurface","inverted":false,"defaultEnabled":true},
+        {"id":"tlou_0100_frame_assert","title":"patch_title_tlou_0100_frame_assert","label":"Remove 2-second frame assert · shadPS4 (not an FPS boost)","preferenceKey":"tlou_0100_frame_assert","marker":"lsx4-tlou-0100-frame-assert","inverted":false,"defaultEnabled":true},
+        {"id":"tlou_0100_standard_shadows","title":"patch_title_tlou_0100_standard_shadows","label":"Standard shadow defaults · LSX4 experimental (restart)","preferenceKey":"tlou_0100_standard_shadows","marker":"lsx4-tlou-0100-standard-shadows","inverted":false},
+        {"id":"tlou_0100_foreground_lod_08","title":"patch_title_tlou_0100_foreground_lod_08","label":"Foreground LOD distance 0.8 · LSX4 experimental (restart)","preferenceKey":"tlou_0100_foreground_lod_08","marker":"lsx4-tlou-0100-foreground-lod-08","group":"tlou_0100_foreground_lod","inverted":false},
+        {"id":"tlou_0100_idle_worker_wait","title":"patch_title_tlou_0100_idle_worker_wait","label":"Idle job workers wait instead of spinning · LSX4 (restart)","preferenceKey":"tlou_0100_idle_worker_wait","marker":"lsx4-tlou-0100-idle-worker-wait","inverted":false,"defaultEnabled":true},
+        {"id":"tlou_0100_local_shadow_fade","title":"patch_title_tlou_0100_local_shadow_fade","label":"Local light shadows fade at 8-12 m · LSX4 (restart)","preferenceKey":"tlou_0100_local_shadow_fade","marker":"lsx4-tlou-0100-local-shadow-fade","inverted":false,"defaultEnabled":true},
+        {"id":"tlou_0100_local_shadow_range","title":"patch_title_tlou_0100_local_shadow_range","label":"Local light shadow range 10 m · LSX4 (restart)","preferenceKey":"tlou_0100_local_shadow_range","marker":"lsx4-tlou-0100-local-shadow-range","inverted":false,"defaultEnabled":true},
+        {"id":"tlou_0100_l2_fxaa_off","title":"patch_title_tlou_0100_l2_fxaa_off","label":"L2 · FXAA off · LSX4 (restart)","preferenceKey":"tlou_0100_l2_fxaa_off","marker":"lsx4-tlou-0100-l2-fxaa-off","inverted":false},
+        {"id":"tlou_0100_l2_ssr_8","title":"patch_title_tlou_0100_l2_ssr_8","label":"L2 · Screen-space reflections: 8 steps · LSX4 (restart)","preferenceKey":"tlou_0100_l2_ssr_8","marker":"lsx4-tlou-0100-l2-ssr-8","group":"tlou_0100_ssr","inverted":false},
+        {"id":"tlou_0100_l2_fade_60","title":"patch_title_tlou_0100_l2_fade_60","label":"L2 · Objects fade out at 50–60 m · LSX4 (restart)","preferenceKey":"tlou_0100_l2_fade_60","marker":"lsx4-tlou-0100-l2-fade-60","group":"tlou_0100_fadeout","inverted":false},
+        {"id":"tlou_0100_l2_lod_075","title":"patch_title_tlou_0100_l2_lod_075","label":"L2 · Geometry LOD distance ×0.75 · LSX4 (restart)","preferenceKey":"tlou_0100_l2_lod_075","marker":"lsx4-tlou-0100-l2-lod-075","group":"tlou_0100_lod_scale","inverted":false},
+        {"id":"tlou_0100_l3_spot_shadows_off","title":"patch_title_tlou_0100_l3_spot_shadows_off","label":"L3 · All spotlight shadows off (incl. flashlight) · LSX4 (restart)","preferenceKey":"tlou_0100_l3_spot_shadows_off","marker":"lsx4-tlou-0100-l3-spot-shadows-off","inverted":false},
+        {"id":"tlou_0100_l3_ssr_2","title":"patch_title_tlou_0100_l3_ssr_2","label":"L3 · Screen-space reflections: 2 steps · LSX4 (restart)","preferenceKey":"tlou_0100_l3_ssr_2","marker":"lsx4-tlou-0100-l3-ssr-2","group":"tlou_0100_ssr","inverted":false},
+        {"id":"tlou_0100_l3_fade_30","title":"patch_title_tlou_0100_l3_fade_30","label":"L3 · Objects fade out at 25–30 m · LSX4 (restart)","preferenceKey":"tlou_0100_l3_fade_30","marker":"lsx4-tlou-0100-l3-fade-30","group":"tlou_0100_fadeout","inverted":false},
+        {"id":"tlou_0100_l3_lod_050","title":"patch_title_tlou_0100_l3_lod_050","label":"L3 · Geometry LOD distance ×0.5 · LSX4 (restart)","preferenceKey":"tlou_0100_l3_lod_050","marker":"lsx4-tlou-0100-l3-lod-050","group":"tlou_0100_lod_scale","inverted":false},
+        {"id":"tlou_0100_l4_local_lights_off","title":"patch_title_tlou_0100_l4_local_lights_off","label":"L4 · Lamps and point lights off (may include flashlight) · LSX4 (restart)","preferenceKey":"tlou_0100_l4_local_lights_off","marker":"lsx4-tlou-0100-l4-local-lights-off","inverted":false},
+        {"id":"tlou_0100_l4_fade_15","title":"patch_title_tlou_0100_l4_fade_15","label":"L4 · Objects fade out at 12–15 m · LSX4 (restart)","preferenceKey":"tlou_0100_l4_fade_15","marker":"lsx4-tlou-0100-l4-fade-15","group":"tlou_0100_fadeout","inverted":false},
+        {"id":"tlou_0100_l4_lod_025","title":"patch_title_tlou_0100_l4_lod_025","label":"L4 · Geometry LOD distance ×0.25 · LSX4 (restart)","preferenceKey":"tlou_0100_l4_lod_025","marker":"lsx4-tlou-0100-l4-lod-025","group":"tlou_0100_lod_scale","inverted":false},
+        {"id":"tlou_0100_l5_depth_prepass_skip","title":"patch_title_tlou_0100_l5_depth_prepass_skip","label":"L5 · Skip depth prepass (−28% draw calls) · LSX4 (restart)","preferenceKey":"tlou_0100_l5_depth_prepass_skip","marker":"lsx4-tlou-0100-l5-depth-prepass-skip","inverted":false,"native":true},
+        {"id":"tlou_0100_l5_ssr_off","title":"patch_title_tlou_0100_l5_ssr_off","label":"L5 · Screen-space reflections off · LSX4 (restart)","preferenceKey":"tlou_0100_l5_ssr_off","marker":"lsx4-tlou-0100-l5-ssr-off","inverted":false},
+        {"id":"tlou_0100_l5_fade_8","title":"patch_title_tlou_0100_l5_fade_8","label":"L5 · Objects fade out at 6–8 m · LSX4 (restart)","preferenceKey":"tlou_0100_l5_fade_8","marker":"lsx4-tlou-0100-l5-fade-8","group":"tlou_0100_fadeout","inverted":false},
+        {"id":"tlou_0100_l5_sun_cascades_2","title":"patch_title_tlou_0100_l5_sun_cascades_2","label":"L5 · Sun shadows: 2 cascades · LSX4 (restart)","preferenceKey":"tlou_0100_l5_sun_cascades_2","marker":"lsx4-tlou-0100-l5-sun-cascades-2","group":"tlou_0100_sun_cascades","inverted":false},
+        {"id":"tlou_0100_l6_sun_cascades_1","title":"patch_title_tlou_0100_l6_sun_cascades_1","label":"L6 · Sun shadows: 1 cascade · LSX4 (restart)","preferenceKey":"tlou_0100_l6_sun_cascades_1","marker":"lsx4-tlou-0100-l6-sun-cascades-1","group":"tlou_0100_sun_cascades","inverted":false},
+        {"id":"tlou_0100_l6_texture_bias_1","title":"patch_title_tlou_0100_l6_texture_bias_1","label":"L6 · Textures ½ resolution (mip +1) · LSX4 (restart)","preferenceKey":"tlou_0100_l6_texture_bias_1","marker":"lsx4-tlou-0100-l6-texture-bias-1","group":"tlou_0100_texture_bias","inverted":false},
+        {"id":"tlou_0100_l6_lod_010","title":"patch_title_tlou_0100_l6_lod_010","label":"L6 · Geometry LOD distance ×0.1 · LSX4 (restart)","preferenceKey":"tlou_0100_l6_lod_010","marker":"lsx4-tlou-0100-l6-lod-010","group":"tlou_0100_lod_scale","inverted":false},
+        {"id":"tlou_0100_l6_foot_light_off","title":"patch_title_tlou_0100_l6_foot_light_off","label":"L6 · No fill light around the player · LSX4 (restart)","preferenceKey":"tlou_0100_l6_foot_light_off","marker":"lsx4-tlou-0100-l6-foot-light-off","inverted":false},
+        {"id":"tlou_0100_l7_fade_5","title":"patch_title_tlou_0100_l7_fade_5","label":"L7 · Objects fade out at 4–5 m · LSX4 (restart)","preferenceKey":"tlou_0100_l7_fade_5","marker":"lsx4-tlou-0100-l7-fade-5","group":"tlou_0100_fadeout","inverted":false},
+        {"id":"tlou_0100_l7_texture_bias_2","title":"patch_title_tlou_0100_l7_texture_bias_2","label":"L7 · Textures ¼ resolution (mip +2) · LSX4 (restart)","preferenceKey":"tlou_0100_l7_texture_bias_2","marker":"lsx4-tlou-0100-l7-texture-bias-2","group":"tlou_0100_texture_bias","inverted":false},
+        {"id":"tlou_0100_l7_sun_shadow_setup_off","title":"patch_title_tlou_0100_l7_sun_shadow_setup_off","label":"L7 · Skip sun-shadow setup (CPU) · LSX4 (restart)","preferenceKey":"tlou_0100_l7_sun_shadow_setup_off","marker":"lsx4-tlou-0100-l7-sun-shadow-setup-off","inverted":false},
+        {"id":"tlou_0100_l8_sun_light_off","title":"patch_title_tlou_0100_l8_sun_light_off","label":"L8 · Sun/moon light off · LSX4 (restart)","preferenceKey":"tlou_0100_l8_sun_light_off","marker":"lsx4-tlou-0100-l8-sun-light-off","inverted":false},
+        {"id":"tlou_0100_l8_texture_bias_3","title":"patch_title_tlou_0100_l8_texture_bias_3","label":"L8 · Textures ⅛ resolution (mip +3) · LSX4 (restart)","preferenceKey":"tlou_0100_l8_texture_bias_3","marker":"lsx4-tlou-0100-l8-texture-bias-3","group":"tlou_0100_texture_bias","inverted":false},
+        {"id":"tlou_0100_l8_fade_3","title":"patch_title_tlou_0100_l8_fade_3","label":"L8 · Objects fade out at 2.5–3 m · LSX4 (restart)","preferenceKey":"tlou_0100_l8_fade_3","marker":"lsx4-tlou-0100-l8-fade-3","group":"tlou_0100_fadeout","inverted":false},
+        {"id":"tlou_0100_l9_ambient_off","title":"patch_title_tlou_0100_l9_ambient_off","label":"L9 · Ambient light off · LSX4 (restart)","preferenceKey":"tlou_0100_l9_ambient_off","marker":"lsx4-tlou-0100-l9-ambient-off","inverted":false},
+        {"id":"tlou_0100_l9_lod_001","title":"patch_title_tlou_0100_l9_lod_001","label":"L9 · Lowest geometry LOD everywhere · LSX4 (restart)","preferenceKey":"tlou_0100_l9_lod_001","marker":"lsx4-tlou-0100-l9-lod-001","group":"tlou_0100_lod_scale","inverted":false},
+        {"id":"tlou_0100_l10_gbuffer_skip","title":"patch_title_tlou_0100_l10_gbuffer_skip","label":"L10 · Skip G-buffer pass (−27% draw calls, broken lighting) · LSX4 (restart)","preferenceKey":"tlou_0100_l10_gbuffer_skip","marker":"lsx4-tlou-0100-l10-gbuffer-skip","inverted":false,"native":true},
+        {"id":"tlou_0100_l10_texture_bias_5","title":"patch_title_tlou_0100_l10_texture_bias_5","label":"L10 · Textures 1/32 resolution (mip +5) · LSX4 (restart)","preferenceKey":"tlou_0100_l10_texture_bias_5","marker":"lsx4-tlou-0100-l10-texture-bias-5","group":"tlou_0100_texture_bias","inverted":false}
+      ]
+    },
+    {
+      "name": "God of War III Remastered",
+      "titleIds": ["CUSA01715"],
+      "presetPreferenceKey": "gow3_0100_mobile_preset_enabled",
+      "patches": [
+        {
+          "id": "gow3_0100_resolution_720p",
+          "title": "patch_gow3_0100_720p",
+          "label": "720p · CUSA01715 01.00 · experimental (restart)",
+          "preferenceKey": "gow3_0100_resolution_720p",
+          "marker": "lsx4-gow3-0100-720p",
+          "group": "gow3_0100_resolution",
+          "inverted": false,
+          "defaultEnabled": false
         }
       ]
     }

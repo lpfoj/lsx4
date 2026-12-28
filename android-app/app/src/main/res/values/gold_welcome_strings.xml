@@ -1,0 +1,13 @@
+<resources>
+    <string name="gold_welcome_title">Thank you for supporting LSX4</string>
+    <string name="gold_welcome_message">Additional themes are available in the Themes section. You\'ll be among the first to receive app updates.\n\nIf you\'d like to appear in Thanks, enter the nickname you\'d like us to use.</string>
+    <string name="gold_welcome_nickname">Nickname (optional)</string>
+    <string name="gold_welcome_hint">Your nickname, up to 40 characters</string>
+    <string name="gold_welcome_public_note">This nickname will be public in Thanks on Android and iOS after review. Nothing is sent until you tap Send.</string>
+    <string name="gold_welcome_send">Send</string>
+    <string name="gold_welcome_close">Close</string>
+    <string name="gold_welcome_sending">Sending your nickname…</string>
+    <string name="gold_welcome_sent">Nickname sent. It will appear in Thanks after review.</string>
+    <string name="gold_welcome_failed">Could not send your nickname. Check your connection and try again.</string>
+    <string name="gold_welcome_open">Add your nickname to Thanks</string>
+</resources>
