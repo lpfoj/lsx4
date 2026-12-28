@@ -13,7 +13,7 @@ enum class CodegenQuirk : u8 {
     LowerAliasedSharedU64ToU32 = 1U << 2,
     LowerNon32BitSharedToU32 = 1U << 3,
     SegmentedBdaPageTable = 1U << 4,
-    // Exact zero reads/discarded writes are required by guest compute buffers.
+
     RequireExactComputeBufferBounds = 1U << 5,
 };
 
@@ -46,10 +46,10 @@ struct Profile {
     bool supports_fragment_shader_barycentric{};
     bool has_incomplete_fragment_shader_barycentric{};
     bool has_broken_spirv_float_controls{};
-    // This byte replaces the former has_broken_spirv_clamp bool. Keeping the
-    // field one byte wide preserves the serialized Profile layout, while the
-    // bit mask gives device-scoped code generation workarounds distinct cache
-    // identities without invalidating unaffected devices.
+
+
+
+
     u8 codegen_quirks{};
     bool lower_left_origin_mode{};
     bool needs_manual_interpolation{};
@@ -68,8 +68,8 @@ struct Profile {
 };
 
 static_assert(sizeof(CodegenQuirk) == sizeof(u8));
-// Profile is serialized as raw bytes. Replacing the former bool with the u8
-// mask must not move fields or invalidate zero-mask caches on other devices.
+
+
 static_assert(sizeof(Profile) == 64);
 static_assert(static_cast<u8>(CodegenQuirk::BrokenSpirvClamp) == 1U);
 static_assert(static_cast<u8>(CodegenQuirk::DeferFormattedBufferTypesUntilLowering) == 2U);

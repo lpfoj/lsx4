@@ -5,8 +5,8 @@
 #include <utility>
 
 namespace Lsx4::Portable {
-// Completion callbacks publish immutable work; only the owning safe boundary
-// consumes it. No callback executes a consumer while a producer lock is held.
+
+
 template<class Key, class Work>
 class StagedWorkMap {
     struct Entry { bool enabled{}; std::vector<Work> work; };

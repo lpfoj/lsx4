@@ -83,8 +83,8 @@ enum class SnapshotTransactionAction : u8 {
 
 class MemoryTracker {
 public:
-    // Select the existing exact bit-range queries without changing mutation,
-    // ownership, locks, layout or default behavior of another profile.
+
+
     static bool AppleExactDirtyQueryEnabled() noexcept {
 #if defined(LSX4_APPLE_RUNTIME)
         const char* value = std::getenv("LSX4_APPLE_EXACT_DIRTY_QUERY");
@@ -421,10 +421,10 @@ public:
 
         bool has_upload_range = false;
         for (const Slice& slice : slices) {
-            // A dirty physical sibling makes the complete primary range stale
-            // in ForEachUploadRange. Include that prospective state in this
-            // read-only plan without publishing an ownership stamp or changing
-            // page protection.
+
+
+
+
             slice.manager->ForEachUploadRangeReadOnly(
                 slice.manager->GetCpuAddr() + slice.offset, slice.size,
                 alias_source_dirty,
@@ -556,11 +556,11 @@ public:
         };
         const bool alias_source_dirty =
             std::ranges::any_of(snapshot_slices, snapshot_dirty);
-        // A dirty sibling alias makes the primary Vulkan copy stale, but it
-        // does not make every page of a large primary buffer host-owned.  If
-        // the primary still contains GPU-newer pages, resolve/publish those
-        // exact pages first.  Only after that is it safe to upload the shared
-        // backing range without overwriting unrelated GPU results.
+
+
+
+
+
         if (alias_source_dirty && std::ranges::any_of(slices, gpu_dirty)) {
             return SnapshotTransactionResult::GpuDirty;
         }
@@ -624,9 +624,9 @@ public:
             return SnapshotTransactionResult::NoUpload;
         }
         const bool upload_succeeded = on_upload();
-        // Direct-VA fallback reads must finish before GPU read protection is
-        // installed; otherwise the same thread faults while holding the region
-        // lock.  Still publish ownership before unlock on every normal path.
+
+
+
         if (!upload_succeeded) {
             return finish_descriptor_snapshot()
                        ? SnapshotTransactionResult::CopyFailed
@@ -898,9 +898,9 @@ private:
     std::deque<std::array<RegionManager, MANAGER_POOL_SIZE>> manager_pool;
     std::vector<RegionManager*> free_managers;
     std::array<RegionManager*, NUM_HIGH_PAGES> top_tier{};
-    // Fast HLE publication is allowed only for already-existing managers.
-    // Keep a release-published mirror so the guest thread never races the
-    // renderer-owned pool/free-list or creates a RegionManager itself.
+
+
+
     std::array<std::atomic<RegionManager*>, NUM_HIGH_PAGES>
         published_top_tier{};
 };

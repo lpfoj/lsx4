@@ -2,15 +2,15 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
-// Generated from complete Android DisplayScaling.java policy.
-/**
- * Pure presentation-geometry policy for the game SurfaceView.
- *
- * <p>This class deliberately does not select a different guest/output resolution or touch the
- * native renderer. It is evaluated only from {@code View.onMeasure()}, so changing the policy
- * adds no work to the per-frame renderer path. A fixed-resolution SurfaceHolder keeps its buffer
- * extent; Native output continues to follow Android's layout-sized surface contract.</p>
- */
+
+
+
+
+
+
+
+
+
 struct AndroidDisplayScaling {
     static constexpr int CURRENT = 0;
     static constexpr int FIT = 1;
@@ -72,12 +72,12 @@ struct AndroidDisplayScaling {
         return position >= 0 && position < static_cast<int>(std::size(ORDER)) ? ORDER[position] : DEFAULT;
     }
 
-    /**
-     * Calculates only the displayed SurfaceView bounds.
-     *
-     * @param legacyCurrentFits preserves the exact pre-setting behavior: fixed output resolutions
-     *                          were aspect-fitted, while native/layout-sized output was stretched.
-     */
+
+
+
+
+
+
     static Dimensions measure(int availableWidth, int availableHeight,
                               int sourceWidth, int sourceHeight,
                               int requestedMode, bool legacyCurrentFits) {

@@ -6,9 +6,9 @@
 extern "C" int executor_lsx4_runtime_set_managed_optimization(int, int);
 
 namespace AppleManagedOptionControl {
-// Launch-only experiment: retain every original Android resolver call, then
-// disable selected options before CPU/profile/game initialization. No polling,
-// persistence, title routing, or changes when the diagnostic is absent.
+
+
+
 inline bool Parse(const char* value, std::uint32_t& mask) {
     mask = 0;
     if (!value) return true;

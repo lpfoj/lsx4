@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
-// Synthetic native-Metal pixel-center fixture; no game code or game data.
+
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 #include <cstdio>
@@ -64,9 +64,9 @@ extern "C" int LSX4RunAppleRasterPrecisionFixture() {
             182.5f, 180, 624.f / 1024, 364.f / 376,
             189.5f, 180, 631.f / 1024, 364.f / 376,
         };
-        // The shader correction is an independent reference. The viewport route
-        // is the implementation used by the Vulkan bridge. Zero is a diagnostic
-        // control; positive0.5 is the AMD PIX_CENTER=0 contract.
+
+
+
         for (bool viewportRoute : {false, true}) {
             for (float offset : {0.f, 0.5f}) {
                 auto command = [queue commandBuffer];
@@ -92,8 +92,8 @@ extern "C" int LSX4RunAppleRasterPrecisionFixture() {
                 [color getBytes:pixels.data() bytesPerRow:432 * 4
                     fromRegion:MTLRegionMake2D(0, 0, 432, 240) mipmapLevel:0];
                 unsigned mismatches = 0;
-                // Include a transparent border to catch a shift into another row
-                // or column, not only the pixels inside the glyph rectangle.
+
+
                 for (int y = -1; y <= 8; ++y) {
                     for (int x = -1; x <= 7; ++x) {
                         const bool expected = x >= 0 && x < 7 && y >= 0 && y < 8 && glyph[y][x] == '#';

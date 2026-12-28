@@ -32,9 +32,9 @@ std::vector<std::uint32_t> CompileSurfaceShader32(std::uint32_t tileMode,bool ti
     }
     if(tile)define("IS_TILER",1);
     std::string source=SharedTilingSource;
-    // All members of this 32-bit specialization have scalar alignment under
-    // std430. Readonly SSBO metadata keeps the common offsets without requiring
-    // Vulkan scalarBlockLayout/uniformBufferStandardLayout features.
+
+
+
     auto replace=[&](std::string_view before,std::string_view after) {
         std::size_t at=0;unsigned count=0;
         while((at=source.find(before,at))!=std::string::npos){source.replace(at,before.size(),after);at+=after.size();++count;}

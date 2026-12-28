@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
-// Exercise exhaustion of the primary arena through public common memory APIs.
-// Reservations are PROT_NONE; only two pages of actual physical backing are touched.
+
+
 namespace FragmentedGuestArenaFixture {
 static void TestAdjacentReservation(Core::MemoryManager* memory) {
     constexpr u64 page=16ULL<<10;
@@ -19,8 +19,8 @@ static void TestAdjacentReservation(Core::MemoryManager* memory) {
     auto& space=memory->GetAddressSpace();
     const auto first=reinterpret_cast<VAddr>(window);
     const auto middle=first+page;
-    // Only the new middle page becomes owned by AddressSpace. The live pages
-    // on either side must survive both a successful hint and a rejected hint.
+
+
     Require(space.ReserveAdditionalRange(page,page,middle)==middle &&
             space.ContainsOwnedRange(middle,page),"Adjacent host hole was not reserved exactly");
     Require(space.ReserveAdditionalRange(page,page,first)==0 &&

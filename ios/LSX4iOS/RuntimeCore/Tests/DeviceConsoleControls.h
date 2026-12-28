@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Physical-device fixture controls. The production library UI has a separate
-// session lifecycle and must not pretend that this probe supports cancellation.
+
+
 #import <UIKit/UIKit.h>
 #include <cstdint>
 #include "../AppleConsoleInput.h"

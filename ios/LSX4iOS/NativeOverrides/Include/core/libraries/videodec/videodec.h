@@ -6,7 +6,7 @@
 
 namespace Core::Loader { class SymbolsResolver; }
 namespace Libraries::Videodec {
-// Guest ABI follows shadPS4's libSceVideodec interface (not Videodec2).
+
 struct Config {
     u64 thisSize;
     u32 codecType, profile, maxLevel;

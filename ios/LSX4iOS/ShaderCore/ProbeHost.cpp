@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Host policy for the bounded Apple shader routes and standalone probes.
-// Callers validate guest code and resources before translation. No replay,
-// captures, direct guest pointers, or diagnostic shader substitutions.
+
+
+
 #include "common/logging/log.h"
 #include "common/path_util.h"
 #include "core/libraries/gnmdriver/gnmdriver.h"

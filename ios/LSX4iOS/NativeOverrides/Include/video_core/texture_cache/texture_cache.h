@@ -144,13 +144,13 @@ public:
 
     void InvalidateMemory(VAddr addr, size_t size);
 
-    // A protected guest write is observed before the faulting CPU instruction
-    // is retried. Publish GPU-authored images first when the write covers only
-    // part of their guest allocation, so the later CPU upload cannot replace
-    // untouched GPU texels with stale backing memory.
+
+
+
+
     void PublishGpuImagesBeforeCpuWrite(VAddr addr, size_t size);
 
-    // Caller already owns TextureCache::mutex (for example RefreshImage).
+
     void InvalidateMemoryLocked(VAddr addr, size_t size);
 
     void InvalidateMemoryFromGPU(VAddr address, size_t max_size);
@@ -314,9 +314,9 @@ public:
         };
     }
 
-    /// Device-local residency threshold shared with small renderer-owned
-    /// auxiliary pools. This keeps those pools inside the same mobile memory
-    /// policy instead of each inventing an unrelated absolute limit.
+
+
+
     [[nodiscard]] u64 ManagedResidencyTriggerBytes() const noexcept {
         return trigger_gc_memory;
     }

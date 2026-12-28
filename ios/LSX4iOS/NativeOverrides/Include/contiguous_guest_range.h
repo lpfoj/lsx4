@@ -4,8 +4,8 @@
 #include <limits>
 
 namespace Lsx4::Portable {
-// A descriptor can cover adjacent mappings, but cannot jump an unmapped hole.
-// The caller holds the mapping table's read lease for the complete traversal.
+
+
 template <class Iterator>
 std::uint64_t ClampContiguousMappedRange(Iterator current, Iterator finish,
                                        std::uint64_t address, std::uint64_t requested) noexcept {
@@ -27,4 +27,4 @@ std::uint64_t ClampContiguousMappedRange(Iterator current, Iterator finish,
     }
     return std::min(available, requested);
 }
-} // namespace Lsx4::Portable
+}

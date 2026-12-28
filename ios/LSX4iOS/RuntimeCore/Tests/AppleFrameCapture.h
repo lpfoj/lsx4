@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Apple fixture only. Captures completed drawable pixels before presentation.
-// MoltenVK is statically linked in this diagnostic, so its native texture
-// accessor is available without a Vulkan loader or an optional extension route.
+
+
+
 #import <Metal/Metal.h>
 #import <Foundation/Foundation.h>
 #import <CoreGraphics/CoreGraphics.h>
@@ -58,8 +58,8 @@ static void CaptureAppleFrame(void* image) noexcept {
             std::fprintf(stderr,"[APPLE_CAPTURE_FAILED] %s\n",commands.error.description.UTF8String);
             return;
         }
-        // Borrow the completed readback buffer until every ImageIO/CG object is
-        // released below. A full NSData copy can itself exhaust the host heap.
+
+
         if (!pixels.contents) {
             std::fprintf(stderr,"[APPLE_CAPTURE_FAILED] missing_buffer_contents\n");return;
         }
@@ -86,8 +86,8 @@ static void CaptureAppleFrame(void* image) noexcept {
             temporary[0]=0;
             std::fprintf(stderr,"[APPLE_CAPTURE_FAILED] path_too_long\n");return;
         }
-        // ImageIO writes to a temporary file instead of retaining a second
-        // complete PNG in NSMutableData. Only publish a finalized image.
+
+
         NSURL* url=[NSURL fileURLWithPath:[NSString stringWithUTF8String:temporary]];
         if (!url) {
             std::fprintf(stderr,"[APPLE_CAPTURE_FAILED] invalid_path\n");return;
@@ -102,8 +102,8 @@ static void CaptureAppleFrame(void* image) noexcept {
         std::fprintf(stderr,"[APPLE_CAPTURE] saved=%d path=%s extent=%lux%lu performanceRun=0\n",
             saved,path,width,height);
         } @catch (NSException* exception) {
-            // Capturing is optional diagnostics; an Objective-C allocation
-            // exception must not terminate the game's presentation thread.
+
+
             std::fprintf(stderr,"[APPLE_CAPTURE_FAILED] objc_exception class=%s\n",
                 object_getClassName(exception));
         } @finally {

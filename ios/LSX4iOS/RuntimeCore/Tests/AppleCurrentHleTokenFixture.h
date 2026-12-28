@@ -48,8 +48,8 @@ static void Put64(std::vector<u8>& code,u64 value) {
 }
 static std::vector<u8> Call(u64 target) {
     std::vector<u8> code{0x53,0x41,0x54,0x41,0x55,0x41,0x56,0x41,0x57};
-    // Five pushes keep SysV call alignment; all callee-saved guest registers
-    // receive distinct canaries, observed only after the HLE returns.
+
+
     constexpr std::array<u8,5> regs{0xbb,0xbc,0xbd,0xbe,0xbf};
     constexpr std::array<u64,5> values{0x123456789ab0ULL,0x13579abcde10ULL,
         0x2468abcdef20ULL,0x35679abcde30ULL,0x45689abcde40ULL};
@@ -121,8 +121,8 @@ static void Run(Core::MemoryManager* memory) {
                 "HLE token lost/duplicated invocation or leaked nested callback state");
         Require(is_token(leaf) && is_token(nested),"HLE dispatch modified token bytes");
     }
-    // An identical but unregistered token must not fabricate a successful HLE.
-    // Interpreter execution contains the negative case without a native trap.
+
+
     std::memcpy(code+8192,reinterpret_cast<void*>(leaf),16);
     bool rejected=false;
     try{(void)DispatchGuestOnArm64(reinterpret_cast<u64>(code+8192),packet);}
@@ -135,8 +135,8 @@ static void Run(Core::MemoryManager* memory) {
             Executor::CpuTuning::ExecutionMode::Jit;
         profile.persistent_cache=Executor::CpuTuning::PersistentCacheMode::Off;
         Executor::CpuTuning::SetForTesting(profile);
-        // Four SysV stack arguments plus alignment padding. Host ARM64 has
-        // different register/stack cutoffs, so a generic eight-word call fails.
+
+
         std::vector<u8> call{0x48,0x83,0xec,0x28};
         for(unsigned i=0;i<4;++i) {
             call.insert(call.end(),{0x48,0xb8});Put64(call,7+i);
@@ -173,8 +173,8 @@ static void Run(Core::MemoryManager* memory) {
             Executor::CpuTuning::ExecutionMode::Jit;
         profile.persistent_cache=Executor::CpuTuning::PersistentCacheMode::Off;
         Executor::CpuTuning::SetForTesting(profile);
-        // Exhaust both independent SysV argument banks. The seventh integer
-        // and ninth FP argument spill to stack in declaration order.
+
+
         std::vector<u8> call{0x48,0x83,0xec,0x18};
         for(unsigned i=0;i<8;++i) {
             call.insert(call.end(),{0x48,0xb8});
@@ -190,8 +190,8 @@ static void Run(Core::MemoryManager* memory) {
         auto* entry=code+12288+interpreter*1536;
         std::memcpy(entry,call.data(),call.size());
         const auto observed=DispatchGuestOnArm64(reinterpret_cast<u64>(entry),packet);
-        // An unrecognized symbol still needs its registered scalar FP result
-        // in guest XMM0, not the host integer callback return register.
+
+
         std::vector<u8> fp{0x48,0x83,0xec,0x08,0x48,0xb8};Put64(fp,DoubleBits(2));
         fp.insert(fp.end(),{0x66,0x48,0x0f,0x6e,0xc0,0x48,0xb8});Put64(fp,0x40400000);
         fp.insert(fp.end(),{0x66,0x48,0x0f,0x6e,0xc8,0x48,0xb8});Put64(fp,floating);
@@ -221,4 +221,4 @@ static void Run(Core::MemoryManager* memory) {
         "interpreterCall=1 interpreterTail=1 nestedCallbacks=2 preserved=1 poisonUnchanged=1 "
         "unknownRejected=1 scratchPoolBytes=0 calls=%u\n",calls);
 }
-} // namespace AppleCurrentHleTokenFixture
+}

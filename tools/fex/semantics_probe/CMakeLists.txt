@@ -84,8 +84,8 @@ else()
   if(MSVC)
     target_compile_options(fp_semantics_x86_oracle PRIVATE /W4 /WX)
     target_compile_options(inside_wwise_simd_x86_oracle PRIVATE /W4 /WX)
-    # C4324 is expected: the litmus state deliberately places publication
-    # fields on separate cache lines.
+
+
     target_compile_options(memory_tso_x86_oracle PRIVATE /W4 /WX /wd4324)
   else()
     target_compile_options(fp_semantics_x86_oracle PRIVATE

@@ -12,8 +12,8 @@
 namespace AmdGpu {
 
 struct Buffer {
-    // Hardware ignores descriptor bits 40..43.  They are reserved metadata,
-    // not part of the guest GPU virtual address.
+
+
     u64 base_address : 40;
     u64 _padding0 : 8;
     u64 stride : 14;
@@ -30,7 +30,7 @@ struct Buffer {
     u32 index_stride : 2;
     u32 add_tid_enable : 1;
     u32 _padding1 : 3;
-    u32 mtype : 3; // Guest descriptor bits 125:123; existing reserved storage.
+    u32 mtype : 3;
     u32 type : 2;
 
     static constexpr Buffer Null() {

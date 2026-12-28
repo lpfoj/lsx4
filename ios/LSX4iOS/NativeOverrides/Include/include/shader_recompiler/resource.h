@@ -26,8 +26,8 @@ enum class BufferType : u32 {
     FaultBuffer,
     GdsBuffer,
     SharedMemory,
-    // Appended to preserve the serialized numeric identity of every existing
-    // buffer type. BdaPagetable itself is segment zero on the segmented route.
+
+
     BdaPagetableSegment1,
     BdaPagetableSegment2,
     BdaPagetableSegment3,
@@ -73,7 +73,7 @@ struct BufferResource {
     }
 
     bool IsCoherent(const AmdGpu::Buffer buffer) const noexcept {
-        // Port the current dirty Gold policy; no CPU mapping semantics here.
+
         return is_written && (buffer_type == BufferType::SharedMemory || buffer.mtype == 3);
     }
 
@@ -83,8 +83,8 @@ struct BufferResource {
 
     constexpr AmdGpu::Buffer GetSharp(const auto& info) const noexcept {
         AmdGpu::Buffer buffer{};
-        // Descriptor origin is independent of record count. An immediate
-        // zero-length buffer still has no user-data descriptor to read.
+
+
         if (IsSpecial() || sharp_idx == std::numeric_limits<u32>::max()) {
             buffer = inline_cbuf;
             if (inline_cbuf.base_address != 1) {
@@ -153,7 +153,7 @@ struct SamplerResource {
     u32 is_inline_sampler : 1;
     u32 associated_image : 4;
     u32 disable_aniso : 1;
-    u32 is_depth : 1; // _C image opcode; uses existing reserved flag storage.
+    u32 is_depth : 1;
 
     constexpr AmdGpu::Sampler GetSharp(const auto& info) const noexcept {
         return is_inline_sampler ? inline_sampler

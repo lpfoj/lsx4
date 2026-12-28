@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Exercise LIB_OBJ against the production runtime registry and semantic reader.
+
 #pragma once
 
 #include "core/libraries/libs.h"
@@ -65,8 +65,8 @@ inline void CheckSymbol(const Core::Loader::SymbolsResolver& resolver, const cha
 }
 
 inline void Run() {
-    // The production registry is append-only. Keep every published test object
-    // alive until process exit, and run registration/boundary checks only once.
+
+
     static const bool passed=[] {
         const auto page=static_cast<std::size_t>(getpagesize());
         auto* const storage=static_cast<unsigned char*>(
@@ -124,8 +124,8 @@ inline void Run() {
         CheckSymbol(resolver,"null",0);
         CheckRejected(0,8);
 
-        // Use the exact production guard storage and LIB_OBJ declaration route,
-        // without starting unrelated kernel service threads in this fixture.
+
+
         auto* const guard=Libraries::Kernel::GetStackChkGuardExportStorage();
         const u64 guardValue=*guard;
         LIB_OBJ("f7uOxY9mM1U","libkernel",1,"libkernel",guard);

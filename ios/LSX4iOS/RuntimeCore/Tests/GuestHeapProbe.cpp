@@ -20,9 +20,9 @@ u64 ExecutorLibcRealloc(u64 old, u64 size);
 }
 extern "C" bool ExecutorJitIsReadableGuestRange(std::uint64_t address, std::size_t size);
 
-// Run only in a fresh fixture process, before another fixture or a game selects
-// the allocator owner. Guest-libc ownership keeps the default HLE mspace absent,
-// so the actual libc wrappers below must take the fallback arena path.
+
+
+
 int LSX4RunAerolibGuestHeapProbe() {
     using namespace Core::AeroLib;
     const auto page = static_cast<std::size_t>(getpagesize());
@@ -63,8 +63,8 @@ int LSX4RunAerolibGuestHeapProbe() {
     reinterpret_cast<unsigned char*>(aligned)[0] = 0x31;
     reinterpret_cast<unsigned char*>(aligned)[512] = 0x73;
 
-    // This single allocation cannot fit the initial chunk. Do not touch a large
-    // prefix merely to exhaust a bump allocator: first/last bytes suffice.
+
+
     const auto growthSize = preferred + page;
     const auto growth = ExecutorLibcMalloc(growthSize);
     if (!Check(growth && snapshot(growth, growthSize) &&

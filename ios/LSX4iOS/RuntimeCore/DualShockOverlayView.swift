@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Geometry, colours and control behaviour follow MainActivity.DualShockOverlayView.
+
 import UIKit
 #if !LSX4_FULL_CONSOLE_UI
 import SwiftUI
@@ -17,8 +17,8 @@ struct TouchController: UIViewRepresentable {
 #endif
 @objc(LSX4DualShockOverlayView)
 public final class DualShockOverlayView: UIView {
-    // Both app hosts draw the same controller. The full runtime supplies its
-    // own input sink; the existing app keeps its native bridge by default.
+
+
     @objc public var inputHandler: ((UInt32, Data, Bool, UInt64, Bool, UInt16, UInt16) -> Void)?
     @objc public func setInputReady(_ ready: Bool) {
         inputReady=ready
@@ -113,7 +113,7 @@ public final class DualShockOverlayView: UIView {
         boxes["options"] = CGRect(x: touch.maxX + cg, y: touch.midY - ch / 2, width: cw, height: ch)
         let cluster = max(112, min(m * 0.285, 156)), unit = cluster * 0.325
         let dx = margin + cluster * 0.46, dy = bottom - cluster * 0.54
-        // Face buttons: larger and further apart than the D-pad, moved inwards (same numbers on Android).
+
         let faceUnit = cluster * 0.375, faceSize = cluster * 0.44, faceReach = faceUnit + faceSize / 2
         let fx = w - margin - faceReach, fy = min(dy, bottom - faceReach)
         boxes["dpad"] = centered(dx, dy, cluster, cluster); boxes["face"] = centered(fx, fy, faceReach * 2, faceReach * 2)
@@ -166,7 +166,7 @@ public final class DualShockOverlayView: UIView {
         for p in points.dropFirst() { path.addLine(to: p) }; if close { path.close() }
         path.lineWidth = stroke * 1.25; path.lineCapStyle = .round; path.lineJoinStyle = .round; padColor(color).setStroke(); path.stroke()
     }
-    /// Closed polygon with every corner rounded by a quadratic curve (same geometry as Android `roundedPolygon`).
+
     private func rounded(_ points: [CGPoint], radius: CGFloat, color: UInt32) {
         let path = UIBezierPath(), n = points.count
         for i in 0..<n {
@@ -201,7 +201,7 @@ public final class DualShockOverlayView: UIView {
             let b = boxes[id]!, down = pressed(id), face = group(id) == "face", x = b.midX, y = b.midY, s = b.width * (face ? 0.22 : 0.17)
             shape(b, radius: b.width * (face ? 0.5 : 0.24), fill: face ? (down ? 0xee243044 : 0xdd05070a) : (down ? 0xdd344052 : 0xe3080a0d),
                   outline: face ? (down ? 0xffffffff : 0xaa89919c) : (down ? 0xfff0f5ff : 0xaa6c7480))
-            // Own face glyphs: rounded shapes in one neutral colour, the same as Android.
+
             let color: UInt32 = down ? 0xffffffff : (face ? 0xffd8dde5 : 0xccd8dde5)
             func point(_ dx: CGFloat, _ dy: CGFloat) -> CGPoint { CGPoint(x: x+dx*s, y: y+dy*s) }
             switch id {

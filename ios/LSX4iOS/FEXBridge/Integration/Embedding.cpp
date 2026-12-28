@@ -1,4 +1,4 @@
-// Experimental full-runtime embedding; explicit opt-in and bounded allocation.
+
 #include "Adapter/PreparedPool.h"
 #include "host_signal_context.h"
 #include "Integration/AppleFaultRouting.h"
@@ -29,8 +29,8 @@ extern "C" bool executor_lsx4_apple_fex_precheck_memory_owner(int sig, const sig
   return Lsx4::AppleFex::PrecheckMemoryOwner(sig, info);
 }
 
-// Called only by a failed normal-context deferred landing or its unreachable
-// resume fallback. Preserve the assembly's exact exit status.
+
+
 extern "C" [[noreturn]] void lsx4_fex2608_report_deferred_exit(uint32_t code) {
   char text[] = "[APPLE_FEX_DEFERRED_EXIT] code=0x00000000\n";
   constexpr char digits[] = "0123456789abcdef";

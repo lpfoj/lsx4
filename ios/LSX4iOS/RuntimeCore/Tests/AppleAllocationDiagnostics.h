@@ -15,17 +15,17 @@
 #include <unistd.h>
 
 static std::uintptr_t allocationDiagnosticImageBase{};
-// Observe failed upstream requests, including the size of a monotonic pool's
-// next chunk. Forward successful allocations unchanged; enabled only by the
-// explicit fixture switch below.
+
+
+
 class AppleAllocationDiagnosticResource final : public std::pmr::memory_resource {
     std::atomic<unsigned> failures_{};
     void* do_allocate(std::size_t bytes,std::size_t alignment) override {
         try { return std::pmr::new_delete_resource()->allocate(bytes,alignment); }
         catch(...) {
             if(failures_.fetch_add(1,std::memory_order_relaxed)>=4) throw;
-            // A temporary owned reservation distinguishes a failed malloc
-            // request from exhaustion of the same-sized anonymous VM range.
+
+
             void* probe=MAP_FAILED;int mapError=0;
             if(bytes && bytes<=64ULL<<20) {
                 probe=mmap(nullptr,bytes,PROT_NONE,MAP_PRIVATE|MAP_ANON,-1,0);
@@ -109,8 +109,8 @@ static void InstallAppleAllocationFailureDiagnostics() {
     });
 }
 
-// Current owns process-lifetime monotonic pools. Install the optional observer
-// before those pools capture their upstream resource during static startup.
+
+
 __attribute__((constructor)) static void InstallEarlyAppleAllocationDiagnostics() {
     InstallAppleAllocationFailureDiagnostics();
 }

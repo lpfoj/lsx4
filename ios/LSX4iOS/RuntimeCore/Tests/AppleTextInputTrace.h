@@ -70,8 +70,8 @@ static void ScheduleAppleTextInputTrace(const std::vector<AppleTextTraceEvent>& 
     for(const auto& event:events) {
         auto& entry=bindings[event.session];if(!entry)entry=std::make_shared<AppleTextTraceBinding>();
         const auto binding=entry;
-        // Objective-C blocks retain C++ reference variables as references.
-        // The caller's event vector ends before delayed callbacks execute.
+
+
         const auto ownedEvent=std::make_shared<const AppleTextTraceEvent>(event);
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,static_cast<int64_t>(event.seconds*NSEC_PER_SEC)),
             dispatch_get_main_queue(),^{

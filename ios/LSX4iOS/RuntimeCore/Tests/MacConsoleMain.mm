@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Host diagnostic only; no iPhone performance claims.
+
 #import <AppKit/AppKit.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/CAMetalLayer.h>
@@ -98,8 +98,8 @@ int main(int argc,char** argv) {
                 begin,end,interval);
             dispatch_resume(captureTimer);
         }
-        // Two atomic counter reads every five seconds; no per-frame logging,
-        // screenshots, GPU readbacks or full runtime-status serialization.
+
+
         __block auto previousTime=std::chrono::steady_clock::now();
         const auto observationStarted=previousTime;
         const bool traceMemoryOwners=std::getenv("LSX4_PROBE_MEMORY_OWNER_TRACE")!=nullptr;
@@ -124,7 +124,7 @@ int main(int argc,char** argv) {
                     reinterpret_cast<task_info_t>(&memory),&count);
                 malloc_statistics_t allocations{};malloc_zone_statistics(nullptr,&allocations);
                 const char* gpu=executor_lsx4_runtime_gpu_residency_metrics();
-                // Opt-in only; overlapping counters are not an additive breakdown.
+
                 std::fprintf(stderr,"[APPLE_HOST_MEMORY] seconds=%.3f footprint=%llu mallocInUse=%zu "
                     "mallocAllocated=%zu metalAllocated=%llu memoryQuery=%d queryMilliseconds=%.3f gpu=%s\n",
                     std::chrono::duration<double>(now-observationStarted).count(),memory.phys_footprint,
@@ -145,21 +145,21 @@ int main(int argc,char** argv) {
             std::printf("%s\n",LSX4SharedCoreProbeReport());std::fflush(stdout);
             CFRunLoopStop(CFRunLoopGetMain());
         });
-        // This diagnostic is bounded even if guest code or module bootstrap
-        // waits forever. Timeout is a failure/unfinished run, never a pass.
+
+
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW,int64_t(duration)*NSEC_PER_SEC),
             dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
-                // Do not fflush(nullptr): a blocking input FIFO may own its
-                // FILE lock. The timeout must terminate independently of it.
+
+
                 constexpr char message[]="LSX4_HOST_PROBE_TIMEOUT gameplay_not_verified=1\n";
                 (void)::write(STDERR_FILENO,message,sizeof(message)-1);
                 std::_Exit(124);
             });
         CFRunLoopRun();
         (void)window;
-        // Android keeps the runtime DSO loaded; the iPhone fixture keeps its
-        // application alive. This bounded host process checks execution only.
-        // Static runtime shutdown ordering is a separate, still pending gate.
+
+
+
         std::fflush(stdout);std::fflush(stderr);
         std::_Exit(result);
     }

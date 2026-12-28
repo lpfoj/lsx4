@@ -30,7 +30,7 @@ struct BufferSpecialization {
     u32 num_format : 4;
     u32 index_stride : 2;
     u32 element_size : 2;
-    u32 is_coherent : 1; // Uses the remaining bit in the original u32.
+    u32 is_coherent : 1;
     AmdGpu::CompMapping dst_select{};
     AmdGpu::NumberConversion num_conversion{};
 

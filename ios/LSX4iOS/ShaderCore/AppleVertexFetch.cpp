@@ -28,7 +28,7 @@ void Move(std::vector<std::uint32_t> &output, unsigned destination,
     throw std::runtime_error("GCN scalar move encoding changed");
   output.push_back(word[0]);
 }
-} // namespace
+}
 ResolvedVertexFetch ResolveVertexFetch(const GpuRegisters &values,
                                        std::span<const std::uint32_t> code,
                                        const GpuMemoryReader &read) {
@@ -91,8 +91,8 @@ ResolvedVertexFetch ResolveVertexFetch(const GpuRegisters &values,
     if (!read(fetchAddress + offset,
               {reinterpret_cast<std::uint8_t *>(words.data()), 4}))
       throw std::runtime_error("Fetch code GPU read failed");
-    // Decode using padding to determine the complete instruction length,
-    // then require and decode every actual byte before using it.
+
+
     auto ins = Decode(words);
     if (ins.length > 16 || ins.length > 4096-offset ||
         !read(fetchAddress + offset,
@@ -162,7 +162,7 @@ ResolvedVertexFetch ResolveVertexFetch(const GpuRegisters &values,
         ins.opcode != Opcode::S_WAITCNT && ins.opcode != Opcode::S_ENDPGM)
       throw std::runtime_error(
           "Vertex shader after fetch requires a general call adapter");
-    // The common inline-fetch route does not expose a native return PC.
+
     for (unsigned i = 0; i < ins.src_count; ++i)
       if (ins.src[i].field == OperandField::ScalarGPR && ins.src[i].code < 2)
         throw std::runtime_error(
@@ -177,4 +177,4 @@ ResolvedVertexFetch ResolveVertexFetch(const GpuRegisters &values,
   ValidateDirectGcn(result.code);
   return result;
 }
-} // namespace Lsx4::Apple
+}

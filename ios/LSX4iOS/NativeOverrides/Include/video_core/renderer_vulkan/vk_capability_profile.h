@@ -55,10 +55,10 @@ enum class CapabilityQuirk : u64 {
 #endif
 };
 
-// PA_SU_VTX_CNTL.PIX_CENTER=0 adds 0.5 to guest framebuffer X/Y before
-// rasterization (AMD CIK 3D registers, PA_SU_VTX_CNTL). This is guest state
-// translation, not a floating-point epsilon or a texture/shader-specific fix.
-// Preserve the legacy route for profiles and raster modes not validated yet.
+
+
+
+
 constexpr float GuestPixelCenterOffset(const bool emulate, const u32 vertex_control,
                                        const bool single_sample, const bool clip_disabled) {
     return emulate && !(vertex_control & 1u) && single_sample && !clip_disabled ? 0.5f : 0.f;
@@ -80,7 +80,7 @@ constexpr u64 RuntimeOnlyBarrierQuirks =
 
 constexpr u64 PipelineStorageDriverQuirks(const u64 driver_quirks) {
 #if defined(LSX4_APPLE_RUNTIME)
-    // Command emission policy does not change shader/pipeline cache identity.
+
     return driver_quirks & ~(RuntimeOnlyBarrierQuirks |
         static_cast<u64>(CapabilityQuirk::SkipEmptyDirectDispatch));
 #endif
@@ -110,11 +110,11 @@ constexpr PreferredSpatialUpscaler PreferredSpatialUpscalerForFamily(
                : PreferredSpatialUpscaler::Fsr1;
 }
 
-// Hardware and ICD are independent compatibility axes.  In particular,
-// Adreno 750 + Turnip must not inherit proprietary-A750 workarounds, while
-// Adreno 840 + Qualcomm must not inherit the measured A840+Turnip route.
-// Keep this classification data-only; renderer branches consume the resolved
-// CapabilityProfile instead of parsing device names or Android properties.
+
+
+
+
+
 enum class MobileGpuModel : u8 {
     Unknown,
     Mali,
@@ -123,12 +123,12 @@ enum class MobileGpuModel : u8 {
     Adreno840,
 };
 
-// Hardware generation is a separate compatibility layer from both the exact
-// model and the loaded ICD.  Mesa's device database is deliberately layered in
-// the same way: an A750 terminates at the A7xx-gen3 profile, while an A840 adds
-// A8xx-gen2 properties on top of the shared lineage.  Keep this data-only until
-// a feature/limit probe or a focused micro-test proves an LSX4 policy consumer.
-// Unknown Adreno devices are not guessed into a generation.
+
+
+
+
+
+
 enum class MobileGpuGeneration : u8 {
     Unknown,
     ArmMali,
@@ -136,15 +136,15 @@ enum class MobileGpuGeneration : u8 {
     Adreno8xxGen2,
 };
 
-// Canonical branch point for GPU compatibility policy.  The route is resolved
-// once from the actual VkPhysicalDevice identity and reported ICD family, then
-// carried by CapabilityProfile.  It deliberately does not contain a title ID:
-// guest/workload policy lives above the renderer, while driver workarounds and
-// memory topology branch here.  Unknown ICDs stay on PortableDefault even when
-// the vendor ID resembles a known device, so a missing driver identity cannot
-// silently inherit an exact-device/build policy.  A separately visible resolved
-// family may still retain conservative vendor-fallback safety quirks on Vulkan
-// implementations that do not report VkDriverId.
+
+
+
+
+
+
+
+
+
 enum class GpuCompatibilityRoute : u8 {
     PortableDefault,
     MaliArmProprietary,
@@ -156,125 +156,125 @@ enum class GpuCompatibilityRoute : u8 {
     Adreno840MesaTurnip,
 };
 
-// A driver family is not a sufficiently narrow compatibility boundary for
-// allocator topology.  Promote measured defaults only for an exact package
-// build that was also proven by the live Vulkan device identity.
+
+
+
 enum class MobileDriverBuild : u8 {
     Unknown,
     MesaTurnipA750Cf8e1b81a6,
     MesaTurnipA750Da14d65e44,
     MesaTurnipA750Da14d65e44Ib32Rollover,
     MesaTurnipA750Da14d65e44Ib32RolloverBoStats,
-    // D19 is byte-for-byte the D9 experiment outside tu_knl_kgsl.cc, where
-    // BO census formatting is retained but the dynamic liblog writes are
-    // removed.  Keep a distinct identity so the logger can be the sole A/B
-    // variable while app-side D9 policies remain equivalent.
+
+
+
+
     MesaTurnipA750D19FormattedNoLog,
-    // D20 removes ordinary-run BO accounting and census work while retaining
-    // the D9/D19 KGSL correctness changes.
+
+
     MesaTurnipA750D20NoBoCensus,
 };
 
-// Identity and promotion are deliberately separate. Recognizing a package is
-// enough to run a reversible exact-build experiment, but never enough to make
-// it a product default. This mirrors staged GPU workaround registries used by
-// ANGLE/Dawn and prevents a short successful smoke from escaping quarantine.
+
+
+
+
 enum class MobileDriverBuildPolicyState : u8 {
     Unrecognized,
     Candidate,
     ProductDefault,
 };
 
-// Memory topology is an independent compatibility axis.  Keep allocator policy
-// out of shader/barrier quirks: changing block geometry or budget accounting
-// must not alter pipeline identity or leak from one ICD family to another.
+
+
+
 enum class MemoryBudgetAccounting : u8 {
-    // Historical behavior: GetTotalMemoryBudget is both the cache-owned
-    // allowance and the absolute device-usage pressure threshold.
+
+
     LegacyRendererShare,
-    // VK_EXT_memory_budget heapUsage is absolute.  Compare it against the
-    // initial heapUsage baseline plus the renderer-owned incremental share,
-    // while cache sizing continues to use only the incremental share.
+
+
+
     ReportedUsageWithInitialBaseline,
-    // Exact imported-driver experiment: cache sizing retains the conservative
-    // renderer share, while the absolute heap-usage pressure ceiling is 70%
-    // of the driver's reported budget. This leaves measured headroom above
-    // the 2.4-2.5 GiB stable working set and below the 5.28 GiB kill point.
+
+
+
+
     ReportedBudget70Percent,
 };
 
 enum class ResidencyRetirementMode : u8 {
-    // Existing caches own their retirement and may use the established
-    // critical-pressure finish path.
+
+
     LegacyCacheLocal,
-    // Both caches select victims first; the rasterizer publishes their shared
-    // deferred lifetime epoch once without waiting for the GPU.
+
+
     CoordinatedNonBlocking,
-    // A driver can keep external backing alive while allocator-owned usage is
-    // flat. Re-run victim collection and publish deferred lifetimes at a
-    // bounded cadence while pressure remains high, still without a GPU wait.
+
+
+
     CoordinatedSustainedNonBlocking,
 };
 
 enum class BdaPageTableMode : u8 {
-    // Existing renderer contract: one 512 MiB storage-buffer descriptor backed
-    // by a fully resident allocation.
+
+
     FlatResident,
-    // Preserve the proven one-descriptor shader ABI while replacing only the
-    // physical 512 MiB backing with demand-bound sparse residency.  This is a
-    // distinct experiment from SegmentedSparse: no extra descriptor bindings,
-    // shader branches, or pipeline identities are introduced.
+
+
+
+
     FlatSparse,
-    // Preserve the full 40-bit guest address space while exposing the logical
-    // table through descriptor ranges accepted by the ICD. Physical residency
-    // is managed independently by sparse binds.
+
+
+
     SegmentedSparse,
 };
 
 enum class UploadReservationMode : u8 {
-    // Reserve the complete page-aligned guest span before dirty-range
-    // discovery. This remains the compatibility default for every unmeasured
-    // GPU/ICD pair.
+
+
+
     FullSpan,
-    // Measure the immutable snapshot plan first and reserve only the bytes
-    // that will actually be copied. This avoids ring turns and fence waits on
-    // large mostly-clean FEX buffer spans.
+
+
+
     ExactDirtyRanges,
 };
 
 enum class UploadReservationScope : u8 {
-    // Preserve the already-tested proprietary-A750 behavior: exact planning
-    // is used only while a FEX capture/snapshot boundary is active.
+
+
     CaptureBoundaryOnly,
-    // Use the same read-only measure + validated commit + race-retry protocol
-    // for ordinary CPU-dirty uploads. This is opt-in for one measured ICD
-    // build because it changes which reservations can avoid a full guest span.
+
+
+
     AllCpuDirtyUploads,
 };
 
-// Startup scheduling is a policy layer, not a renderer quirk.  Resolve it once
-// from the actual reported ICD and let the cache consumer execute the result
-// without re-discovering vendor identity.  The defaults preserve the existing
-// Android warmup behavior exactly.
+
+
+
+
 struct PipelineWarmupPolicy {
     u32 maximum_pipelines{8};
     u32 time_budget_ms{250};
     bool allow_background_warmup{true};
 };
 
-// Optional ImGui upload experiments must consume an already-resolved policy.
-// Keeping driver discovery here prevents utility/render-backend code from
-// growing its own independent vendor and driver taxonomy.
+
+
+
 struct ImGuiUploadPolicy {
     bool allow_persistent_mapping_ab{false};
-    // CPU atlas copies can retire only after the upload completion boundary.
+
     bool release_font_cpu_pixels{false};
 };
 
-// Descriptor-command elision is deliberately separate from feature support.
-// A driver may support push descriptors correctly while still requiring every
-// write to be re-emitted.  This policy only admits a marker-gated experiment;
-// it never enables the optimization by itself.
+
+
+
+
 struct DescriptorBindingPolicy {
     bool allow_exact_write_dedup_ab{false};
     u8 legacy_allocation_batch{32};
@@ -285,19 +285,19 @@ struct CompletionSidecarPolicy {
     bool elide_by_default{false};
 };
 
-// Command-buffer granularity is driver-facing policy, not a title workaround.
-// The proprietary A750 ICD retains substantially more command-stream backing
-// for a long recording than the measured A840 path.  Keep every ordering and
-// lifetime boundary intact, but publish a smaller bounded recording on that
-// exact GPU/ICD route so two in-flight recordings cannot grow into multi-GiB
-// driver-owned KGSL memory.
+
+
+
+
+
+
 struct CommandSubmissionPolicy {
     u32 maximum_deferred_guest_submit_boundaries{64};
 };
 
-// Cache pressure is resolved once from the actual GPU/ICD route, memory-budget
-// support and the selected retirement mode.  Hot cache collectors consume the
-// resulting booleans instead of reconstructing device identity every frame.
+
+
+
 struct AggregateMemoryPressurePolicy {
     bool cache_pressure_active{false};
     bool proprietary_vma_sampling{false};
@@ -305,11 +305,11 @@ struct AggregateMemoryPressurePolicy {
     bool combined_gc{false};
 };
 
-// Graphics-key lookup policy is resolved once from the canonical GPU/ICD
-// route. The marker admission intentionally remains behavior-compatible with
-// the existing reversible experiment; only the exact proprietary A750 route
-// receives the already-accepted default. Consumers must not rediscover the GPU
-// identity while hashing draw state.
+
+
+
+
+
 struct GraphicsLookupPolicy {
     bool structural_signature_reuse_default{false};
     bool allow_generation_guarded_reuse_ab{true};
@@ -334,12 +334,12 @@ struct MemoryPolicy {
 };
 
 
-// The existing ownership transaction measures and revalidates all dirty ranges.
-// Select its exact reservation independently of device-specific GPU barriers.
-// An explicit diagnostic request is required; other routes preserve defaults.
+
+
+
 #if defined(LSX4_APPLE_RUNTIME)
-// MoltenVK push descriptors use individual Metal slots. Ordinary descriptor
-// sets can use its argument-buffer route when a shader needs more slots.
+
+
 constexpr CapabilityRoute ResolveArgumentBufferDescriptorRoute(
     CapabilityRoute admitted, MobileDriverFamily family, bool requested) {
     return requested && family == MobileDriverFamily::MoltenVk
@@ -374,8 +374,8 @@ static_assert(ApplyExactDirtyUploadDiagnostic(MemoryPolicy{}, true).upload_reser
 static_assert(ApplyExactDirtyUploadDiagnostic(MemoryPolicy{}, true).budget_accounting ==
               MemoryBudgetAccounting::LegacyRendererShare);
 
-// Limit transient storage for the explicitly selected exact CPU-upload policy.
-// A caller-supplied mapping lease is forwarded unchanged to every child.
+
+
 constexpr u64 ExactDirtyUploadChunkLimit(const MemoryPolicy& policy) {
     return policy.upload_reservation == UploadReservationMode::ExactDirtyRanges &&
            policy.upload_reservation_scope == UploadReservationScope::AllCpuDirtyUploads
@@ -386,8 +386,8 @@ static_assert(ExactDirtyUploadChunkLimit(MemoryPolicy{}) == 0);
 static_assert(ExactDirtyUploadChunkLimit(ApplyExactDirtyUploadDiagnostic(MemoryPolicy{}, true)) == 32ULL * 1024 * 1024);
 
 #if defined(LSX4_APPLE_RUNTIME)
-// The admitted exact-upload policy can also bound superseded cache generations.
-// Retirement waits use the existing scheduler timeline; live buffers stay owned.
+
+
 constexpr u64 ExactDirtyUploadRetirementWatermark(const MemoryPolicy& policy) {
     return policy.upload_reservation == UploadReservationMode::ExactDirtyRanges &&
            policy.upload_reservation_scope == UploadReservationScope::AllCpuDirtyUploads
@@ -499,8 +499,8 @@ constexpr GraphicsLookupPolicy ResolveGraphicsLookupPolicy(
         .structural_signature_reuse_default =
             route == GpuCompatibilityRoute::Adreno750QualcommProprietary &&
             !qcom_a750_structural_reuse_disabled,
-        // Preserve the previous process-lifetime marker semantics on every
-        // route. Device-specific promotion remains a separate proof decision.
+
+
         .allow_generation_guarded_reuse_ab = true,
     };
 }
@@ -686,11 +686,11 @@ constexpr bool HasCandidateA750TurnipComposedMemoryPolicy(
            MobileDriverBuildPolicyState::Candidate;
 }
 
-// A recognized package is only the identity boundary for an isolated experiment.
-// Product-default promotion additionally requires repeated long-load/gameplay passes.
-// The c694 build reduced short-run residency, but two marker-free product smokes were
-// killed under system-wide memory pressure and one exposed a corrupt first gameplay
-// frame. Keep the composed route opt-in until that acceptance gate is closed.
+
+
+
+
+
 constexpr bool HasProductDefaultA750TurnipComposedMemoryPolicy(
     const MobileDriverBuild driver_build) {
     return ResolveMobileDriverBuildPolicyState(driver_build) ==
@@ -772,12 +772,12 @@ constexpr MemoryPolicy ResolveMobileMemoryPolicy(
             HasCandidateA750TurnipComposedMemoryPolicy(driver_build);
         const bool sustained_residency =
             bounded_residency && turnip_a750_sustained_residency_requested;
-        // Bloodborne's loading-to-gameplay transition creates many small image
-        // and buffer allocations at once.  D9 measurements on A750 showed
-        // 2.50 GiB of unused VMA capacity with the allocator default and
-        // 1.02 GiB with 64 MiB blocks. Keep the existing candidate gate and
-        // halve only this exact bounded D9 route; A840, other Turnip packages
-        // and marker-free A750 remain on their established allocator policy.
+
+
+
+
+
+
         const bool compact_d9_blocks =
             bounded_residency && IsMesaTurnipA750D9LineageBuild(driver_build);
         return MemoryPolicy{
@@ -914,10 +914,10 @@ constexpr u64 ExactMesaTurnipAdreno840RuntimeQuirks(
     if (!IsExactMesaTurnipAdreno840(reported_family, vendor_id, device_id)) {
         return 0;
     }
-    // Managed completion labels are CPU retirement sidecars. On A840 Turnip,
-    // their remaining global ALL_COMMANDS barriers repeatedly terminate
-    // dynamic rendering even though buffer/image hazards keep their own
-    // dependencies. Keep this runtime-only and exact to the measured route.
+
+
+
+
     return static_cast<u64>(CapabilityQuirk::ElideCpuCompletionSidecarBarrier);
 }
 
@@ -940,10 +940,10 @@ constexpr u64 ExactProprietaryAdreno750RuntimeQuirks(
     if (!IsExactProprietaryAdreno750(reported_family, vendor_id, device_id)) {
         return 0;
     }
-    // The proprietary A750 ICD does not reliably make consecutive read/write SSBO
-    // accesses visible inside one command buffer without an explicit dependency.
-    // Keep this separate from pipeline-storage identity: it changes synchronization
-    // only and must never leak into A840, Turnip, or Mali routes.
+
+
+
+
     return static_cast<u64>(CapabilityQuirk::RequireStorageBufferReadWriteBarrier);
 }
 
@@ -955,11 +955,11 @@ constexpr u64 ExactProprietaryAdreno750PipelineQuirks(
     if (!IsExactProprietaryAdreno750(reported_family, vendor_id, device_id)) {
         return 0;
     }
-    // Keep proprietary A750 compiler refinements compile-time only. Formatted
-    // buffers retain only the raw type selected by lowering. Mixed U32/U64 LDS
-    // views avoid an overlapping explicit-layout U64 variable when all U64
-    // accesses are non-atomic. The failed subgroup-size omission A/B remains
-    // available as infrastructure but is not enabled here.
+
+
+
+
+
     return (defer_formatted_buffer_types
                 ? static_cast<u64>(
                       CapabilityQuirk::DeferFormattedBufferTypesUntilLowering)
@@ -974,13 +974,13 @@ constexpr u64 ExactProprietaryAdreno840PipelineQuirks(
     if (!IsExactProprietaryAdreno840(reported_family, vendor_id, device_id)) {
         return 0;
     }
-    // The proprietary A840 compiler can crash while consuming an unnecessary
-    // required-subgroup-size pNext for subgroup-independent compute shaders.
-    // It also dereferences null for explicit-layout LDS with non-32-bit views.
-    // Lower non-atomic U16/U64 accesses to U32 operations, matching the
-    // device-tested missing-explicit-layout simplification while keeping the
-    // advertised capability available to unaffected shaders. Both workarounds
-    // remain exact to this proprietary GPU.
+
+
+
+
+
+
+
     return static_cast<u64>(
                CapabilityQuirk::AvoidRequiredSubgroupSizeForSubgroupIndependentCompute) |
            static_cast<u64>(CapabilityQuirk::LowerNon32BitSharedToU32);
@@ -1025,20 +1025,20 @@ constexpr u64 DriverQuirksForFamily(const MobileDriverFamily family) {
                static_cast<u64>(CapabilityQuirk::AllowManualBufferBoundsOverride) |
                static_cast<u64>(CapabilityQuirk::CompactLegacyUnusedColorAttachments);
     case MobileDriverFamily::MesaTurnip:
-        // Turnip runs on Qualcomm hardware, but it must not inherit workarounds for the
-        // proprietary Qualcomm driver. Deferred replacement remains required because our
-        // live pipeline hand-off can otherwise race the old pipeline lifetime after
-        // VK_PIPELINE_COMPILE_REQUIRED_EXT. Physical DRS must also remain disabled until its
-        // unmap-time resolve lifetime is fixed: Turnip otherwise faults in the first
-        // scale=60 resolve on the GPU communication thread.
+
+
+
+
+
+
         return static_cast<u64>(CapabilityQuirk::AvoidInRenderingBarrier) |
                static_cast<u64>(CapabilityQuirk::DisablePhysicalDrsResolve) |
                static_cast<u64>(CapabilityQuirk::DeferAsyncPipelineReplacement);
 #if defined(LSX4_APPLE_RUNTIME)
     case MobileDriverFamily::MoltenVk:
-        // Carry Android's physical-DRS lifetime quarantine across the bridge.
-        // All Android ICD families above already exclude this scratch-resolve
-        // path. Fixed source/output scaling and spatial upscalers stay enabled.
+
+
+
         return static_cast<u64>(CapabilityQuirk::DisablePhysicalDrsResolve) |
                static_cast<u64>(CapabilityQuirk::SkipEmptyDirectDispatch);
 #endif
@@ -1207,9 +1207,9 @@ struct CapabilityProfile {
     bool robustness2{};
     bool memory_budget{};
     bool shader_float16{};
-    // VK_EXT_multisampled_render_to_single_sampled is kept as a complete
-    // extension+feature route. Consumers may use it only with dynamic rendering;
-    // the legacy render-pass path retains the established sample-count fallback.
+
+
+
     bool multisampled_render_to_single_sampled{};
     PreferredSpatialUpscaler preferred_spatial_upscaler{PreferredSpatialUpscaler::Fsr1};
     bool exact_proprietary_adreno750{};
@@ -1217,9 +1217,9 @@ struct CapabilityProfile {
     bool exact_mesa_turnip_adreno750{};
     bool exact_mesa_turnip_adreno840{};
     bool exact_mesa_turnip_a750_d9_lineage{};
-    // Default-OFF exact D9/D19/D20 A750 experiment. Both cache collectors may
-    // skip only a proven all-identities-protected LRU scan, never a pressure,
-    // emergency, critical, or periodic audit scan.
+
+
+
     bool optimization_a750_protected_gc_fast_noop_ab{};
     bool diagnostic_a750_barrier_capture{};
     bool diagnostic_a750_residency_telemetry{};
@@ -1228,32 +1228,32 @@ struct CapabilityProfile {
     bool diagnostic_a750_videoout_slot0_tracking{};
     bool diagnostic_a750_descriptor_topology{};
     bool diagnostic_a750_image_topology{};
-    // Default-OFF exact A750/Turnip experiment. Restricts mutable texture-cache
-    // images to the alias domain already accepted by LSX4 compatibility logic.
+
+
     bool optimization_a750_bounded_image_format_list{};
-    // Default-OFF exact A750/Turnip experiment. EXTENDED_USAGE is omitted only
-    // when the selected base format natively supports every declared image
-    // usage. Mutable compatible views remain available; unsupported base
-    // formats retain the historical flag.
+
+
+
+
     bool optimization_a750_narrow_image_flags{};
-    // Default-OFF exact Turnip A750/D9 experiment. Create texture-cache
-    // images with the binding role known at first use instead of declaring
-    // sampled+storage+attachment on every small texture. A rare later role
-    // expansion copies the full backing before deferred owner retirement.
+
+
+
+
     bool optimization_a750_role_image_usage{};
-    // The proprietary A750 process has a materially smaller Android memory
-    // envelope than the validated A840 route. Keep large sparse host metadata
-    // demand-backed there and release font-atlas CPU pixels after the completed
-    // Vulkan upload. This never changes guest data or GPU image lifetime.
+
+
+
+
     bool optimization_a750_host_metadata_compaction{};
-    // Initially enabled for the physically validated Metal viewport route.
+
     bool emulate_integer_pixel_centers{false};
     u64 driver_quirks{};
 
 #if defined(LSX4_APPLE_RUNTIME)
     [[nodiscard]] constexpr bool ShouldSubmitDirectDispatch(u32 x, u32 y, u32 z) const {
-        // Vulkan permits zero workgroups; Metal rejects the direct empty grid.
-        // Test dimensions individually to avoid multiplication overflow.
+
+
         return !(driver_quirks & static_cast<u64>(CapabilityQuirk::SkipEmptyDirectDispatch)) ||
                (x != 0 && y != 0 && z != 0);
     }
@@ -1261,8 +1261,8 @@ struct CapabilityProfile {
 
     [[nodiscard]] constexpr bool RequiresSoftwareComputeBufferBounds(
         const bool enabled_buffer_access2) const {
-        // Robustness1 does not guarantee zero-valued out-of-range reads.
-        // Keep the hardware path only with admitted robustness2 and its bit.
+
+
         return !robustness2 || !enabled_buffer_access2;
     }
 
@@ -1454,7 +1454,7 @@ static_assert(ResolveGpuCompatibilityRoute(
                   MobileDriverFamily::MesaTurnip, QualcommVendorId,
                   Adreno840DeviceId) ==
               GpuCompatibilityRoute::Adreno840MesaTurnip);
-// Unknown ICD identity cannot inherit either A750 or A840 policy by vendor ID.
+
 static_assert(ResolveGpuCompatibilityRoute(
                   MobileDriverFamily::Unknown, QualcommVendorId,
                   Adreno750DeviceId) == GpuCompatibilityRoute::PortableDefault);
@@ -1476,7 +1476,7 @@ static_assert((DriverQuirksForFamily(MobileDriverFamily::QualcommProprietary) &
                    CapabilityQuirk::CompactLegacyUnusedColorAttachments)) != 0);
 static_assert(IsExactProprietaryAdreno750(MobileDriverFamily::QualcommProprietary,
                                          QualcommVendorId, Adreno750DeviceId));
-// Adreno 840 / Snapdragon 8 Elite Gen 5 must never match A750-only experiments.
+
 static_assert(!IsExactProprietaryAdreno750(MobileDriverFamily::QualcommProprietary,
                                            QualcommVendorId, 0x44050a31));
 static_assert(IsExactProprietaryAdreno840(MobileDriverFamily::QualcommProprietary,
@@ -1500,7 +1500,7 @@ static_assert((ExactMesaTurnipAdreno840RuntimeQuirks(
 static_assert(ExactMesaTurnipAdreno840RuntimeQuirks(
                   MobileDriverFamily::MesaTurnip, QualcommVendorId,
                   Adreno750DeviceId) == 0);
-// Turnip must not inherit experiments for the proprietary Qualcomm ICD.
+
 static_assert(!IsExactProprietaryAdreno750(MobileDriverFamily::MesaTurnip, QualcommVendorId,
                                           Adreno750DeviceId));
 static_assert(!IsExactProprietaryAdreno750(MobileDriverFamily::ArmProprietary, 0x13b5,
@@ -2064,4 +2064,4 @@ static_assert(!CapabilityProfile{
                    .buffer_device_address = CapabilityRoute::Legacy,
                }.RuntimeCompatible());
 
-} // namespace Vulkan
+}

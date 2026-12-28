@@ -6,8 +6,8 @@
 namespace Lsx4::Apple {
 std::vector<std::uint32_t> CompileShaderProbe() {
     const std::array<u32,16> user{};
-    // S_MOV_B32 vcc_hi, literal; S_ENDPGM. No resources, lane operations or
-    // optional hardware features are required by this test shader.
+
+
     const std::array<u32,3> code{0xbeeb03ff,0,0xbf810000};
     Shader::ShaderParams params{std::span<const u32,16>(user),code,0};
     Shader::Info info(Shader::Stage::Compute,Shader::LogicalStage::Compute,params);

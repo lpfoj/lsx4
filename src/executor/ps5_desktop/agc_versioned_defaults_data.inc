@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: Copyright AnyPS5 contributors
 // SPDX-License-Identifier: GPL-2.0-only
-// Register-default tables from AnyPS5, pinned revision
-// 88d7bb6211c3299ee2777e061c232c4ed351eb32, retrieved 2026-10-10.
+
+
 // https://github.com/oneandonlydean/AnyPS5/blob/88d7bb6211c3299ee2777e061c232c4ed351eb32/core/libs/prx/libSceAgc/Command/include/RegisterDefaultsData.hpp
-// Original constants and version mapping preserved verbatim. Included inside
-// Lsx4::Ps5Desktop::VersionedAgcDefaults::Data with ABI-compatible local types.
+
+
 
 #ifndef CORE_LIBS_PRX_LIBSCEAGC_COMMAND_INCLUDE_REGISTERDEFAULTSDATA_HPP
 #define CORE_LIBS_PRX_LIBSCEAGC_COMMAND_INCLUDE_REGISTERDEFAULTSDATA_HPP

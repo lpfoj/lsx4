@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// A watched access must reach the in-process owner instead of becoming a
-// failed Mach copy. This fixture owns its page and its temporary signal handlers.
+
+
 #include "executor/dynamic_translation/process_memory.h"
 #include <csignal>
 #include <cstdio>

@@ -1,5 +1,5 @@
-# This migration target consumes Funnel's complete production source inventory.
-# Keep it opt-in until the Apple platform adapters pass linking/device gates.
+
+
 include("${LSX4_FUNNEL_ROOT}/cmake/lsx4_arm_desktop_layer.cmake")
 lsx4_define_android_desktop_profile()
 lsx4_assert_arm_desktop_ownership(${LSX4_ARM_DESKTOP_SOURCES})
@@ -15,8 +15,8 @@ set(EXECUTOR_ANDROID_NATIVE_CORE_PROBE_NO_DESKTOP_MEDIA_USB ON)
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
 set(SDL_STATIC ON CACHE BOOL "" FORCE)
 set(TRACY_ENABLE OFF CACHE BOOL "" FORCE)
-# The complete upstream export may retain CRLF text. Normalize only host-tool
-# input views; do not rewrite the pinned external sources.
+
+
 set(AWK "${CMAKE_CURRENT_LIST_DIR}/awk_lf.py" CACHE FILEPATH "Apple host awk input adapter" FORCE)
 add_subdirectory("${LSX4_DEPENDENCY_ROOT}/externals" full-externals)
 set(LSX4_ARM_ASR_ROOT "${LSX4_DEPENDENCY_ROOT}/externals/arm-asr")
@@ -24,8 +24,8 @@ include("${LSX4_ROOT}/cmake/lsx4_arm_asr.cmake")
 target_compile_options(lsx4_arm_asr PRIVATE -include cstddef)
 include(FetchContent)
 set(BUILD_SHARED_LIBS OFF)
-# Conservative timer quirk route for the cross-compiled Darwin target. Device
-# semantics are checked separately; CMake cannot execute an iPhone binary.
+
+
 set(ALLOWS_ONESHOT_TIMERS_WITH_TIMEOUT_ZERO 0 CACHE STRING "" FORCE)
 FetchContent_Declare(epoll_shim
     URL https://codeload.github.com/jiixyj/epoll-shim/tar.gz/5187f4b51316f61ca78c74db117071607a98069c
@@ -45,11 +45,11 @@ string(TIMESTAMP BUILD_DATE "%Y-%m-%dT%H:%M:%SZ" UTC)
 configure_file("${LSX4_FUNNEL_ROOT}/src/common/scm_rev.cpp.in"
     "${CMAKE_CURRENT_BINARY_DIR}/apple_scm_rev.cpp" @ONLY)
 set(CONSOLE_SOURCES ${LSX4_ARM_DESKTOP_SOURCES})
-# The CPU target already owns this shared decoder wrapper.
+
 list(REMOVE_ITEM CONSOLE_SOURCES "${LSX4_ARM_DESKTOP_SOURCE_DIR}/common/x86_decoder.cpp")
-# Android's optional SwanStation launcher owns ANativeWindow/AAudio and is
-# separate from the shared PS4/PS5 runtime. The Apple adapter reports core
-# unavailability until an Apple SwanStation implementation is linked.
+
+
+
 add_library(lsx4_apple_console_runtime STATIC ${CONSOLE_SOURCES}
     "${CMAKE_CURRENT_LIST_DIR}/AppleConsoleInput.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/AppleTextInput.cpp"
@@ -129,13 +129,13 @@ if(LSX4_APPLE_FULL_CONSOLE_LINK_PROBE)
             target_compile_definitions(lsx4_console_overlay PRIVATE LSX4_FULL_CONSOLE_UI)
             target_compile_options(lsx4_console_overlay PRIVATE
                 -emit-objc-header-path "${CMAKE_CURRENT_BINARY_DIR}/LSX4Overlay-Swift.h")
-            # Ninja's target ordering does not wait for a Swift archive before
-            # compiling ObjC++. The archive build emits the imported header.
+
+
             set_source_files_properties(Tests/DeviceProbeMain.mm PROPERTIES
                 OBJECT_DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/liblsx4_console_overlay.a")
             add_executable(lsx4_full_console_link_probe Tests/FullConsoleRuntimeProbe.cpp Tests/DeviceProbeMain.mm AppleSystemTextInput.mm)
-            # Only the new UIKit responder owns weak delegates/timer callbacks.
-            # Existing probe/capture translation units retain their MRC contract.
+
+
             set_source_files_properties(AppleSystemTextInput.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
             add_dependencies(lsx4_full_console_link_probe lsx4_console_overlay)
             set(LSX4_APPLE_LIBRARY_CATALOG_DIR "" CACHE PATH "Catalog and artwork copied from the user's Vivo")
@@ -147,8 +147,8 @@ if(LSX4_APPLE_FULL_CONSOLE_LINK_PROBE)
             endif()
             target_include_directories(lsx4_full_console_link_probe PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
             target_link_libraries(lsx4_full_console_link_probe PRIVATE lsx4_console_overlay)
-            # The core's dependency graph publishes Clang linker options.
-            # Keep its linker driver and add Swift's compatibility archives.
+
+
             set_target_properties(lsx4_full_console_link_probe PROPERTIES LINKER_LANGUAGE CXX)
             get_filename_component(LSX4_SWIFT_BIN "${CMAKE_Swift_COMPILER}" DIRECTORY)
             target_link_directories(lsx4_full_console_link_probe PRIVATE
@@ -196,9 +196,9 @@ if(LSX4_APPLE_FULL_CONSOLE_LINK_PROBE)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/check_macho_tls.py"
             "$<TARGET_FILE:lsx4_full_console_link_probe>"
         VERBATIM)
-    # Mach-O requires explicit allowance for weak imports absent from the link
-    # inputs. Only optional legacy backend hooks qualify, never game HLEs.
-    # The shared device fixture verifies that an absent weak import is nullptr.
+
+
+
     foreach(OPTIONAL_BACKEND_HOOK
         executor_box64_embed_get_guest_thread_full_regs_by_pthread
         executor_box64_embed_get_guest_thread_regs_by_pthread

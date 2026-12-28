@@ -23,7 +23,7 @@ int main() {
     assert(executor_lsx4_apple_text_backspace(42,2)==1&&receivedAction==1&&receivedCount==2&&receivedText.empty());
     assert(executor_lsx4_apple_text_submit(42)==1&&receivedAction==2&&receivedCount==1);
     assert(executor_lsx4_apple_text_cancel(42)==1&&receivedAction==3&&receivedCount==1);
-    assert(executor_lsx4_apple_text_submit(41)==0); // Backend refusal is preserved.
+    assert(executor_lsx4_apple_text_submit(41)==0);
     assert(executor_lsx4_apple_text_submit(0)==0);
     std::puts("APPLE_TEXT_BRIDGE routing=1 exactUtf8Bytes=1 backspace=1 submit=1 cancel=1 refusal=1 passed=1");
 #else

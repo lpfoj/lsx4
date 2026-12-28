@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Fixed LSX4 protocol for the on-device helper. No user-provided scripts.
-// Only existing fresh RX slabs are touched; the app owns allocation/aliasing.
+
+
 function register(reply, index) {
     const match = new RegExp('(?:^T[0-9a-fA-F]{2}|;)' + index + ':([0-9a-fA-F]{16});').exec(reply);
     if (!match) throw new Error('Missing register ' + index);
@@ -43,12 +43,12 @@ while (!detached) {
                 || address + bytes > 9007199254740991n) {
             throw new Error('Invalid fresh JIT slab');
         }
-        // Native helper: exact one-byte zero write per 16 KiB page, pipelined
-        // in batches. Its implementation verifies every debugserver response.
+
+
         if (prepare_memory_region(Number(address), Number(bytes)) !== 'OK') {
             throw new Error('Page preparation failed');
         }
-        // Publish the existing runtime acknowledgement only after ALL pages.
+
         okay('M' + address.toString(16) + ',8:4c5358344a495421');
         if (send_command('m' + address.toString(16) + ',8') !== '4c5358344a495421') {
             throw new Error('JIT acknowledgement readback failed');

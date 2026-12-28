@@ -28,9 +28,9 @@ std::unique_ptr<AmdGpu::Regs> ReadRegisters(const GpuRegisters &values) {
       throw std::runtime_error("Graphics register outside range");
     words[key] = value;
   }
-  // Copy the complete object representation before reading typed fields.
-  // Writing reg_array and then reading a different union view in this local
-  // function allowed Clang to reuse fields from value initialization.
+
+
+
   std::memcpy(regs.get(), words.data(), sizeof(*regs));
   return regs;
 }
@@ -97,7 +97,7 @@ void FillRasterState(const AmdGpu::Regs *regs, DepthClearDrawState &out) {
   out.instanceCount = regs->num_instances.NumInstances();
 }
 
-} // namespace
+}
 CompiledGraphicsShader CompileGraphicsShader(const GraphicsShaderInput &input) {
   auto regs = ReadRegisters(input.registers);
   if (regs->num_interp > 32 || regs->reg_array[0xa207] ||
@@ -194,8 +194,8 @@ CompiledGraphicsShader CompileGraphicsShader(const GraphicsShaderInput &input) {
     profile.max_shared_memory_size = 16384;
     profile.max_viewport_width = 16384;
     profile.max_viewport_height = 16384;
-    // Use the shared hardware-interpolation route; no barycentric extension is
-    // enabled.
+
+
     profile.needs_manual_interpolation = false;
     Shader::Pools pools;
     auto program = Shader::TranslateProgram(code, pools, info, rt, profile);
@@ -205,9 +205,9 @@ CompiledGraphicsShader CompileGraphicsShader(const GraphicsShaderInput &input) {
     if (bindings.user_data + info.ud_mask.NumRegs() >
         Shader::NUM_USER_DATA_REGS)
       throw std::runtime_error("Graphics push constants exceed portable limit");
-    // The Vulkan 1.0 route keeps a positive viewport. Reflect clip-space Y
-    // for a negative guest Y scale, preserving the same framebuffer mapping.
-    // This uses the shared IR and does not require an optional Vulkan route.
+
+
+
     if (!fragment && !regs->IsClipDisabled() && push.yscale < 0) {
       if (regs->primitive_type != AmdGpu::PrimitiveType::TriangleList)
         throw std::runtime_error(
@@ -332,7 +332,7 @@ CompiledGraphicsShader CompileGraphicsShader(const GraphicsShaderInput &input) {
   std::memcpy(result.pushConstants.data(), &push, sizeof(push));
   return result;
 }
-} // namespace Lsx4::Apple
+}
 namespace Lsx4::Apple {
 GuestDepthClearDraw BuildDepthClearDraw(const GpuRegisters &values,
                                         std::uint32_t hint) {
@@ -372,7 +372,7 @@ GuestDepthClearDraw BuildDepthClearDraw(const GpuRegisters &values,
   FillRasterState(regs.get(), out);
   return result;
 }
-} // namespace Lsx4::Apple
+}
 
 namespace Lsx4::Apple {
 GuestColorDraw BuildColorDraw(const GpuRegisters &values) {
@@ -421,7 +421,7 @@ GuestColorDraw BuildColorDraw(const GpuRegisters &values) {
   }
   return result;
 }
-} // namespace Lsx4::Apple
+}
 
 namespace Lsx4::Apple {
 DisplaySurfaceGeometry DisplaySurface(std::uint32_t width,std::uint32_t height,std::uint32_t pitch,bool tiled) {

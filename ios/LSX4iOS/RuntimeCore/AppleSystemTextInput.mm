@@ -61,7 +61,7 @@ static uint32_t CodePoints(NSString* value,NSUInteger start) {
 - (void)dealloc {[_poll invalidate];[NSNotificationCenter.defaultCenter removeObserver:self];}
 - (void)background:(NSNotification*)notification {
     (void)notification;
-    // Lifecycle dismissal never submits/cancels the guest dialog.
+
     [self endKeyboard];
 }
 - (void)endKeyboard {
@@ -96,7 +96,7 @@ static uint32_t CodePoints(NSString* value,NSUInteger start) {
             if([prefix hasPrefix:_committed] && prefix.length>_committed.length &&
                 [self appendCommitted:[prefix substringFromIndex:_committed.length]])_committed=prefix;
         }
-        return; // Never forward provisional composition as committed text.
+        return;
     }
     const NSUInteger common=SharedPrefix(_committed,current);
     if(common<_committed.length) {
@@ -117,18 +117,18 @@ static uint32_t CodePoints(NSString* value,NSUInteger start) {
 - (void)deleteBackward {
     if(!self.text.length && !self.markedTextRange && _session &&
        executor_lsx4_apple_text_session()==_session) {
-        // The hidden keyboard starts empty even when the guest field contains
-        // an existing name. A deletion here must still reach that guest field.
+
+
         executor_lsx4_apple_text_backspace(_session,1);
         return;
     }
-    [super deleteBackward]; // Nonempty edits are forwarded once by the delegate.
+    [super deleteBackward];
 }
 - (void)submitText {
     if(!_session || self.markedTextRange)return;
     [self textViewDidChange:self];
-    // Queue pressure or a stale session can reject a pending edit. Do not
-    // submit a partially forwarded name; leave the keyboard available to retry.
+
+
     if(![_committed isEqualToString:self.text?:@""])return;
     const uint64_t token=_session;
     if(executor_lsx4_apple_text_submit(token)>0){_suppressed=token;[self endKeyboard];}

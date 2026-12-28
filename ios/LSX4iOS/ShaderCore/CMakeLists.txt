@@ -22,8 +22,8 @@ add_subdirectory("${EXTERNALS}/glslang" glslang)
 file(READ "${SHARED}/video_core/host_shaders/tiling.comp" LSX4_TILING_SOURCE)
 configure_file(HostTilingShader.h.in HostTilingShader.h @ONLY)
 file(GLOB_RECURSE SHADER_SOURCES CONFIGURE_DEPENDS "${SHARED}/shader_recompiler/*.cpp")
-# Compile the repository's original shader compiler without the Android app,
-# guest CPU engine, or platform renderer. The Apple host adapter is separate.
+
+
 add_library(lsx4_apple_shader_core STATIC ${SHADER_SOURCES})
 target_include_directories(lsx4_apple_shader_core PUBLIC
     "${SHARED}" "${LSX4_ROOT}/funnel-arm" "${LSX4_ROOT}/src"

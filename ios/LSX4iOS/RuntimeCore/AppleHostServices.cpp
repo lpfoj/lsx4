@@ -29,8 +29,8 @@ extern "C" void __clear_cache(void* first,void* last) {
 }
 
 extern "C" int __android_log_vprint(int priority,const char* tag,const char* format,va_list args) {
-    // Normal play does not format or write info/debug logs. Explicit opt-in is
-    // process-scoped so diagnostics cannot silently remain on in later runs.
+
+
     static const bool verbose=std::getenv("LSX4_RUNTIME_VERBOSE")!=nullptr;
     if(!verbose && priority<ANDROID_LOG_WARN) return 0;
     std::fprintf(stderr,"[%s] ",tag?tag:"LSX4");
@@ -45,8 +45,8 @@ extern "C" int __android_log_print(int priority,const char* tag,const char* form
 extern "C" int __android_log_write(int priority,const char* tag,const char* text) {
     return __android_log_print(priority,tag,"%s",text?text:"");
 }
-// The memory-only probe does not link the translation core. In the full app
-// these readers expose its last published fault instruction without decoding.
+
+
 #if defined(LSX4_APPLE_RUNTIME)
 extern "C" std::uint64_t executor_jit_current_fault_guest_rip();
 extern "C" std::uint64_t executor_jit_current_fault_active_block_rip();
@@ -55,8 +55,8 @@ extern "C" std::uint32_t executor_jit_current_fault_instruction_meta();
 #endif
 extern "C" bool executor_lsx4_apple_current_hle_call(std::uint64_t*) noexcept
     __attribute__((weak_import));
-// Called only after memory/coherency owners rejected a synchronous fault.
-// Avoid allocation, stdio locks and symbol lookup in the signal handler.
+
+
 static void WriteAppleFaultContext(const char* label, int signal,
     const siginfo_t* info, const void* rawContext, bool nativeFrames=false) noexcept {
     char buffer[4096];char* out=buffer;
@@ -81,9 +81,9 @@ static void WriteAppleFaultContext(const char* label, int signal,
         for(unsigned index=0;index<29;++index) { if(index)text(",");hex(state.__x[index]); }
         text("]");
         if(nativeFrames) {
-            // Failure path only. Mach reads cannot recursively fault on stale frames.
-            // A bounded monotonic chain also rejects cycles and pointers outside the
-            // interrupted native stack neighborhood, without libc unwinding/locks.
+
+
+
             text(" native_frames=[");
             std::uint64_t frame=state.__fp;
             for(unsigned index=0;index<32;++index) {
@@ -98,7 +98,7 @@ static void WriteAppleFaultContext(const char* label, int signal,
             }
             text("]");
         }
-        // Read through Mach so an unmapped PC cannot fault the diagnostic.
+
         std::uint32_t nativeWords[12]{};vm_size_t copied{};
         if(state.__pc>=16 && vm_read_overwrite(mach_task_self(),state.__pc-16,
             sizeof(nativeWords),reinterpret_cast<vm_address_t>(nativeWords),&copied)==KERN_SUCCESS &&
@@ -136,8 +136,8 @@ static void WriteAppleFaultContext(const char* label, int signal,
     text("\n");
     (void)write(STDERR_FILENO,buffer,static_cast<std::size_t>(out-buffer));
 }
-// Explicit terminal-only probe. This is not the guest fault/repair owner.
-// Install only for a diagnostic launch; no work is added to successful calls.
+
+
 static void AppleProbeAbortStack(int signal, siginfo_t* info, void* context) noexcept {
     WriteAppleFaultContext("[APPLE_UNHANDLED_SIGNAL]", signal, info, context, true);
     _exit(128 + signal);
@@ -149,7 +149,7 @@ __attribute__((constructor)) static void InstallAppleProbeAbortStack() {
     action.sa_sigaction = AppleProbeAbortStack;
     sigemptyset(&action.sa_mask);
     action.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESETHAND;
-    // A launch without a successfully installed probe must fail visibly.
+
     if (sigaction(SIGABRT, &action, nullptr) != 0) _exit(125);
 }
 extern "C" void executor_lsx4_apple_note_unhandled_signal(
@@ -158,8 +158,8 @@ extern "C" void executor_lsx4_apple_note_unhandled_signal(
 }
 extern "C" void executor_lsx4_apple_note_guest_signal(
     int signal, const siginfo_t* info, const void* rawContext) noexcept {
-    // Preserve the original context before a nested guest handler can replace
-    // its published state or fail itself. Benign guest null probes are bounded.
+
+
     static std::atomic<unsigned> count{0};
     static_assert(decltype(count)::is_always_lock_free);
     if(count.load(std::memory_order_relaxed)>=4 ||
@@ -176,7 +176,7 @@ DiagnosticFrameCapture TakeDiagnosticFrameCapture() noexcept {
     return frameCapture.exchange(nullptr, std::memory_order_acquire);
 }
 std::uint64_t ContinuousTimeNanoseconds() noexcept {
-    // mach_continuous_time includes system sleep, matching Linux BOOTTIME.
+
     static const auto scale=[] {
         mach_timebase_info_data_t value{};
         mach_timebase_info(&value);
@@ -187,8 +187,8 @@ std::uint64_t ContinuousTimeNanoseconds() noexcept {
 }
 bool QueryHostRange(std::uint64_t address,int requiredProtection,std::uint64_t& first,std::uint64_t& last) noexcept {
     first=last=0;
-    // The dyld shared cache is a submap. Its outer protection is not the
-    // permission of a contained libSystem/libm function; inspect the leaf.
+
+
     natural_t depth=0;
     while(depth<64) {
         vm_address_t base=address;vm_size_t bytes{};

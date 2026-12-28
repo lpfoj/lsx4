@@ -6,8 +6,8 @@
 #include <unordered_map>
 
 extern "C" {
-// Exported, retained counters are inspected after the FPS window; no debugger
-// evaluation or periodic file I/O is required in the gameplay hot path.
+
+
 __attribute__((used,visibility("default"))) std::atomic<std::uint64_t> lsx4_producer_readback_hits{0};
 __attribute__((used,visibility("default"))) std::atomic<std::uint64_t> lsx4_producer_readback_bytes{0};
 __attribute__((used,visibility("default"))) std::atomic<std::uint64_t> lsx4_producer_readback_queries{0};
@@ -86,16 +86,16 @@ std::optional<std::uint64_t> FindSealedProducer(const void* cache, const void* s
     lsx4_producer_readback_queries.fetch_add(1,std::memory_order_relaxed);
     std::scoped_lock lock{proof_mutex}; auto c = caches.find(cache); auto t = timelines.find(scheduler);
     if (c == caches.end() || t == timelines.end()) return {};
-    // The ceiling is recorded visibility, rather than current completion.
-    // Callback registration + WaitRetirement publishes pending ended submits
-    // and completes the selected producer before its mapped bytes are read.
+
+
+
     return c->second.ledger.CompletedProducer(begin,size,allocation,t->second.identity,
         t->second.visible,t->second.visible);
 }
 void RecordProducerReadbackHit(std::uint64_t bytes, std::uint64_t producer_tick, std::uint64_t tail_tick) {
     const auto count = lsx4_producer_readback_hits.fetch_add(1,std::memory_order_relaxed) + 1;
     lsx4_producer_readback_bytes.fetch_add(bytes,std::memory_order_relaxed);
-    // One receipt proves the real backend route; counters supply subsequent totals.
+
     if (count == 1) std::fprintf(stderr,"[PORTABLE_PRODUCER_READBACK] first=1 bytes=%llu producer=%llu tail=%llu\n",
         static_cast<unsigned long long>(bytes),static_cast<unsigned long long>(producer_tick),
         static_cast<unsigned long long>(tail_tick));

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Standalone headless test of the production session queue, ImGui event routing
-// and shared guest IME dialog. It does not initialize a Vulkan device.
+
+
 #include <array>
 #include <cstdio>
 #include <cstdlib>
@@ -189,8 +189,8 @@ void SubmitWithUnrelatedInput() {
     Require(Send(token,Action::Text,"Player"),"continuous-input text queued");
     Require(Send(token,Action::Submit),"continuous-input submit queued");
     for(unsigned i=0;i<12;++i) {
-        // A renderer/controller can publish pointer updates on every frame.
-        // Those unrelated events must not starve a completed text session.
+
+
         ImGui::GetIO().AddMousePosEvent(20.f+i,20.f);Frames();
     }
     Require(dialog->Text()==u"Player","text stays ordered under continuous unrelated input");
@@ -214,7 +214,7 @@ void StaleAfterDrain() {
     Frames(1);
     Require(ImGui::GetCurrentContext()->InputEventsQueue.Size>0,"actual ImGui trickle backlog exists");
     first.reset();auto second=std::make_unique<Dialog>();
-    // This pre-existing route must survive pruning of unrelated stale sessions.
+
     Require(executor_lsx4_runtime_system_ui_text_input("legacy")==1,"legacy text route still accepts");
     Frames(12);
     Require(second->status==OrbisImeDialogStatus::Running,"stale submit cannot finish replacement");
@@ -228,10 +228,10 @@ void StaleAfterDrain() {
 int main() {
     int exit_code=1;
     try {
-        // The shared text-filter dispatcher first classifies callback addresses
-        // through Core::Memory. Match its normal initialization prerequisites;
-        // the fixture callback itself is native host code and takes the existing
-        // direct-callback path, not guest JIT execution.
+
+
+
+
         Common::ElfInfo::Instance().InitializeForAndroidProbe(".",Common::ElfInfo::FW_45);
         Require(Core::AeroLib::ExecutorConfigureLibcAllocatorOwner(false),"callback address-classifier allocator owner");
         QueueContracts();

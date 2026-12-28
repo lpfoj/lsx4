@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Synthetic Metal frames: no guest assets, independent decoder validates RGB.
+
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 #include <vector>
@@ -32,7 +32,7 @@ int main(int argc,char** argv) {
    }
    [texture release];[device release];
   }
-  if(interrupted)std::_Exit(17); // Simulate guest/process crash without finalization.
+  if(interrupted)std::_Exit(17);
   AppleFrameVideo::Finish();
   NSString* report=[path stringByAppendingPathComponent:@"recording.json"];
   for(int i=0;i<100 && ![NSFileManager.defaultManager fileExistsAtPath:report];++i)[NSThread sleepForTimeInterval:.05];

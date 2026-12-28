@@ -30,12 +30,12 @@ static void PS4_SYSV_ABI Observe(void* opaque, AvPlayerEvents event, s32 source,
     observed.calls.fetch_add(1, std::memory_order_release);
 }
 static void Run(Core::MemoryManager* memory, const std::filesystem::path& root) {
-    // Kernel::Thread allocates real guest TLS from module zero. Supply a tiny
-    // owned ELF instead of bypassing thread creation or using a commercial game.
+
+
     const auto token = Core::AeroLib::GetAndroidX64HleStubForNative("apple-avplayer-observe", &Observe);
     std::vector<u8> code{0x48, 0xb8};
     AppleCurrentHleTokenFixture::Put64(code, token);
-    code.insert(code.end(), {0xff, 0xe0}); // x64 MOV RAX, HLE token; JMP RAX.
+    code.insert(code.end(), {0xff, 0xe0});
     elf_header header{};
     std::memcpy(header.e_ident.magic, "\177ELF", 4);
     header.e_ident.ei_class = ELF_CLASS_64;
@@ -116,8 +116,8 @@ static void Run(Core::MemoryManager* memory, const std::filesystem::path& root) 
         init.event_replacement.event_callback = route == 0 ? &Observe :
             reinterpret_cast<AvPlayerEventCallback>(mapping);
         {
-            // Public decoder notification follows the production queue and the real
-            // Kernel::Thread controller, including native DefaultEventCallback.
+
+
             AvPlayerState state(init);
             static_cast<AvPlayerStateCallback&>(state).OnWarning(0x87654321);
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);

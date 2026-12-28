@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Exercise Android's actual typed marshaller against Apple's native C++ ABI.
+
 #include "core/aerolib/hle_abi.h"
 #include <bit>
 #include <stdexcept>

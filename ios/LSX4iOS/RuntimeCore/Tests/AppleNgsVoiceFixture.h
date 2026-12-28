@@ -54,7 +54,7 @@ static void Run() {
             Require(std::abs(value - (audible ? 0.25f : 0.0f)) < 0.0001f,
                     "NGS render read an inactive voice or lost active PCM");
     };
-    event(5); // Resume cannot create a playback lifetime.
+    event(5);
     Require(flags() == 0, "NGS Resume started a sampler that was never played");
     render(false);
     event(0); render(true);
@@ -68,7 +68,7 @@ static void Run() {
         event(5);
         Require(flags() == 0, "NGS Resume revived a stopped sampler");
         render(false);
-        bind(); event(0); render(true); // Explicit Play starts a new lifetime.
+        bind(); event(0); render(true);
     }
     std::fprintf(stderr, "[APPLE_NGS_VOICE_TEST] initialResumeSilent=1 pauseResumePcm=1 stopResumeSilent=1 stopImmediateResumeSilent=1 killResumeSilent=1 explicitPlayPcm=1\n");
 }

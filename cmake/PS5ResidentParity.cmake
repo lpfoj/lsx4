@@ -1,5 +1,5 @@
-# Preserve the per-file R143 recipe used by the resident-v30 handoff.
-# These files belong only to the PS5 target. Runtime experiments remain title-scoped.
+
+
 option(LSX4_PS5_RESIDENT_PARITY_PROFILE "Build the qualified PS5 resident profile" ON)
 if(LSX4_PS5_RESIDENT_PARITY_PROFILE)
     set_property(SOURCE src/executor/ps5_desktop/runtime_api.cpp APPEND PROPERTY COMPILE_DEFINITIONS

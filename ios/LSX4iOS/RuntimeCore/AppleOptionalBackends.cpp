@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// The Android SwanStation .so cannot be loaded on iOS. Preserve package
-// detection and report the same unavailable-core result as Android LoadCore.
-// No PS1 frames or successful launches are manufactured by this backend.
+
+
+
 #include "executor/ps1_classic_runtime.h"
 #include "executor/ps1_classic_package.h"
 #include "android/log.h"

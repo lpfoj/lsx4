@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Host test allocator only. iPhone builds use debugger-prepared RX/RW aliases.
+
 #include "executor/dynamic_translation/code_memory.h"
 #include "executor/dynamic_translation/apple_signal_code_ranges.h"
 #include <algorithm>

@@ -7,8 +7,8 @@
 #include <vector>
 
 namespace PortableGpu {
-// No graphics API or guest-platform dependencies. Unknown, pending, evicted,
-// reused allocation and mismatched timeline evidence all deny admission.
+
+
 struct ProducerAllocation {
     std::uint64_t object{}, handle{};
     bool operator==(const ProducerAllocation&) const = default;

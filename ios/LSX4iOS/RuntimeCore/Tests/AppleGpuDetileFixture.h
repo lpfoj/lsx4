@@ -4,10 +4,10 @@
 #include "video_core/texture_cache/image_info.h"
 #include <vector>
 
-// Exercise the production compute pipeline and Metal buffer bindings against
-// a fixed 8x8 thin-tile address vector, not another copy of the GLSL compiler.
-// Two mip levels, two slices, and nonzero input offsets catch layout/stride
-// errors which compiling SPIR-V alone cannot detect.
+
+
+
+
 static void TestAppleGpuDetile(const Vulkan::Instance& instance,
                                Vulkan::Scheduler& scheduler) {
     constexpr std::array<u8,64> tile{
@@ -43,7 +43,7 @@ static void TestAppleGpuDetile(const Vulkan::Instance& instance,
             }
             base+=mip_bytes;
         }
-        // Leave a prefix so this also verifies the descriptor's input offset.
+
         std::array<u8,256> prefix{};stream.Copy(prefix.data(),prefix.size(),256);
         const auto offset=stream.Copy(tiled.data(),tiled.size(),instance.StorageMinAlignment());
         const auto result=tiler.DetileImage(stream.Handle(),static_cast<u32>(offset),info);

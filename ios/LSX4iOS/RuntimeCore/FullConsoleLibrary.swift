@@ -8,7 +8,7 @@ struct ConsoleLanguage: Identifiable {
     var flag:String {["en":"🇬🇧","es":"🇪🇸","fr":"🇫🇷","de":"🇩🇪","pt-BR":"🇧🇷","ru":"🇷🇺","zh-Hans":"🇨🇳"][id] ?? "🌐"}
 }
 enum ConsoleLocalization {
-    // Preserve existing languages. Russian stays immediately before Chinese.
+
     static let languages = [ConsoleLanguage(id:"en",label:"English"),
         ConsoleLanguage(id:"de",label:"Deutsch"), ConsoleLanguage(id:"es",label:"Español"),
         ConsoleLanguage(id:"fr",label:"Français"), ConsoleLanguage(id:"pt-BR",label:"Português (Brasil)"),
@@ -59,8 +59,8 @@ enum ConsoleRenderResolution: String, CaseIterable, Identifiable {
     }
 }
 
-// One persisted selection drives both the UIKit/Metal surface and the existing
-// runtime display configuration. No renderer ABI or guest-memory path changes.
+
+
 @objc(LSX4RenderResolutionSettings) @MainActor
 public final class LSX4RenderResolutionSettings: NSObject {
     @objc public static var width: Int { ConsoleRenderResolution.selected.dimensions.0 }
@@ -69,8 +69,8 @@ public final class LSX4RenderResolutionSettings: NSObject {
         let selected=ConsoleRenderResolution.selected
         let (width,height)=selected.dimensions
         let directory=URL.documentsDirectory.appendingPathComponent("shared-runtime/runtime-config",isDirectory:true)
-        // Version2 is supported by the actual linked runtime. Equal source and
-        // output plus upscaler OFF avoids a hidden second resolution step.
+
+
         let ini="version=2\nfsr_enabled=0\nsource_width=\(width)\nsource_height=\(height)\noutput_width=\(width)\noutput_height=\(height)\n"
         do {
             try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
